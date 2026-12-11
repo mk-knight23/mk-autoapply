@@ -238,6 +238,110 @@ def _value_for_named_field(name: str, profile: dict[str, Any]) -> str:
     return ""
 
 
+PHONE_COUNTRY_BY_PREFIX: dict[str, str] = {
+    "+971": "United Arab Emirates",
+    "+91": "India",
+    "+44": "United Kingdom",
+    "+1": "United States",
+    "+61": "Australia",
+    "+65": "Singapore",
+    "+49": "Germany",
+    "+33": "France",
+    "+353": "Ireland",
+    "+64": "New Zealand",
+    "+92": "Pakistan",
+    "+880": "Bangladesh",
+    "+94": "Sri Lanka",
+    "+977": "Nepal",
+}
+
+
+def _sanitize_phone(value: Any) -> str:
+    """One dialable number: first segment only, digits and a leading +.
+
+    Indeed pre-fills this field and React appends on repeated fill(), which produced
+    '+91 …, +971 …, +1 …' and froze the contact module at 13-14% with
+    'Add a valid phone number to continue'.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    first = text.split(",")[0].split(";")[0].strip()
+    cleaned = re.sub(r"[^\d+]", "", first)
+    if cleaned.count("+") > 1:
+        cleaned = "+" + cleaned.replace("+", "")
+    return cleaned
+
+
+def _phone_country_for(phone: str) -> str:
+    """Longest-prefix match so +971 wins over +97 and +1 does not shadow +971."""
+    clean = _sanitize_phone(phone)
+    for prefix in sorted(PHONE_COUNTRY_BY_PREFIX, key=len, reverse=True):
+        if clean.startswith(prefix):
+            return PHONE_COUNTRY_BY_PREFIX[prefix]
+    return ""
+
+
+def _replace_value(field: Locator, value: str) -> bool:
+    """Replace a React-controlled input instead of appending to it."""
+    try:
+        if (field.input_value() or "").strip() == value.strip():
+            return True
+        field.click(timeout=2000)
+        field.press("ControlOrMeta+a")
+        field.press("Backspace")
+        field.fill(value)
+        return True
+    except Exception:
+        return False
+
+
+def _ensure_phone_country(page: Page, root: Page | FrameLocator, profile: dict[str, Any]) -> bool:
+    """Point the dial-code selector at the number's own country.
+
+    The selector defaults to the job's country (e.g. +44 for a UK posting) while the
+    candidate's number is +91/+1/+971. Validation then rejects the phone and Continue
+    does nothing, which looks exactly like a CAPTCHA gate. Match the *number's* country,
+    never the posting's.
+    """
+    target_country = _phone_country_for(str(profile.get("phone") or ""))
+    if not target_country:
+        return False
+    try:
+        combos = root.locator('[role="combobox"], button[aria-haspopup="listbox"]')
+        for i in range(min(combos.count(), 12)):
+            combo = combos.nth(i)
+            if not combo.is_visible():
+                continue
+            current = (combo.inner_text() or "").strip()
+            if not re.match(r"^\+\d", current):
+                continue
+            if _phone_country_for(current) == target_country:
+                return True
+            combo.scroll_into_view_if_needed(timeout=1500)
+            combo.click(timeout=3000)
+            page.wait_for_timeout(500)
+            # Searchable listbox: type to filter when nothing renders.
+            opts = page.locator('[role="option"]:visible')
+            if opts.count() == 0:
+                try:
+                    combo.fill(target_country)
+                except Exception:
+                    page.keyboard.type(target_country, delay=25)
+                page.wait_for_timeout(700)
+                opts = page.locator('[role="option"]:visible')
+            for oi in range(min(opts.count(), 400)):
+                text = (opts.nth(oi).inner_text() or "").strip()
+                if target_country.lower() in text.lower():
+                    opts.nth(oi).click(timeout=2500)
+                    page.wait_for_timeout(500)
+                    return True
+            page.keyboard.press("Escape")
+    except Exception:
+        return False
+    return False
+
+
 def _fill_smartapply_step(
     root: Page | FrameLocator,
     page: Page,
@@ -271,31 +375,31 @@ def _fill_smartapply_step(
             except Exception:
                 pass
 
+    # Align the dial-code selector with the number itself before validation runs.
+    _ensure_phone_country(page, root, profile)
+
     # 2. Text / numeric / date / textarea inputs
     inputs = root.locator(
         'input[type="text"], input[type="email"], input[type="tel"], input[type="number"], input[type="date"], textarea'
     )
     for idx in range(inputs.count()):
         field = inputs.nth(idx)
-        if not field.is_visible() or (field.input_value() or "").strip():
+        if not field.is_visible():
+            continue
+        name_attr = field.get_attribute("name") or ""
+        current_value = (field.input_value() or "").strip()
+        named_val = _value_for_named_field(name_attr, profile)
+        if named_val:
+            # Replace even when a value is already present: Indeed pre-fills contact
+            # fields, and a previous run can leave a contaminated value (three phone
+            # numbers comma-joined) that validation rejects forever. Skipping non-empty
+            # fields is what kept the step frozen at 13%.
+            target_val = _sanitize_phone(named_val) if "phone" in name_attr.lower() else str(named_val).strip()
+            _replace_value(field, target_val)
+            continue
+        if current_value:
             continue
         label_text = _extract_field_label(root, field)
-        named_val = _value_for_named_field(field.get_attribute("name") or "", profile)
-        if named_val:
-            try:
-                # Replace, do not append. This input is React-controlled and repeated
-                # fill() calls accumulate the previous value, producing
-                # "<country1 number>, <country2 number>, …" which fails validation and
-                # silently freezes the step at 14%.
-                current = (field.input_value() or "").strip()
-                if current != str(named_val).strip():
-                    field.click(timeout=1500)
-                    field.press("ControlOrMeta+a")
-                    field.press("Backspace")
-                    field.fill(str(named_val))
-            except Exception:
-                pass
-            continue
         if not label_text:
             continue
         val = (
@@ -420,6 +524,47 @@ def _fill_smartapply_step(
     return True, ""
 
 
+def _await_apply_tab(page: Page, timeout_s: float = 12.0) -> Page:
+    """Return the tab that actually holds the SmartApply flow.
+
+    Indeed opens the apply wizard in its own tab. Clicking through on the original page
+    reloads the module, and the post-apply confirmation appears in the tab nobody is
+    watching — measured cause of a successful submission being logged as a failure.
+    """
+    try:
+        ctx = page.context
+    except Exception:
+        return page
+    deadline = time.time() + timeout_s
+    while time.time() < deadline:
+        for candidate in ctx.pages:
+            url = (candidate.url or "").lower()
+            if "smartapply.indeed.com" not in url and "indeedapply" not in url:
+                continue
+            try:
+                if candidate.locator("form input, fieldset, [data-testid]").count() > 0:
+                    return candidate
+            except Exception:
+                continue
+        page.wait_for_timeout(400)
+    return page
+
+
+def _is_submitted_anywhere(page: Page) -> bool:
+    """Check every tab for a confirmation, then the current page.
+
+    The wizard can spawn a second tab, so scoping the check to one page object reports
+    real submissions as unknown.
+    """
+    try:
+        for candidate in page.context.pages:
+            if _is_submitted(candidate):
+                return True
+    except Exception:
+        pass
+    return _is_submitted(page)
+
+
 def _is_submitted(page: Page) -> bool:
     """Return True when SmartApply shows the post-application confirmation screen."""
     try:
@@ -511,13 +656,18 @@ def apply_to_job(
             trigger.click()
         page.wait_for_timeout(1400)
 
+    # The apply flow often opens its own tab. Driving the original page reloads the
+    # module and loses its state — and worse, the confirmation lands in the tab we are
+    # not watching, so a real submission gets recorded as a failure.
+    page = _await_apply_tab(page)
+
     if is_blocked(page):
         return {"status": "skipped", "reason": "blocked_captcha", "url": page.url, "company": company}
     if "secure.indeed.com/auth" in (page.url or "").lower():
         return {"status": "skipped", "reason": "login_required", "url": page.url, "company": company}
 
     for _step in range(max_steps):
-        if _is_submitted(page):
+        if _is_submitted_anywhere(page):
             return {"status": "submitted", "reason": "", "application_id": job_id, "url": url, "company": company}
         if is_blocked(page):
             return {"status": "skipped", "reason": "blocked_captcha", "url": page.url, "company": company}
@@ -565,7 +715,7 @@ def apply_to_job(
                 }
             submit_btn.click(timeout=5000)
             page.wait_for_timeout(2000)
-            if _is_submitted(page):
+            if _is_submitted_anywhere(page):
                 return {"status": "submitted", "reason": "", "application_id": job_id, "url": url, "company": company}
             continue
 
@@ -586,7 +736,7 @@ def apply_to_job(
 
         break
 
-    if _is_submitted(page):
+    if _is_submitted_anywhere(page):
         return {"status": "submitted", "reason": "", "application_id": job_id, "url": url, "company": company}
     return {"status": "skipped", "reason": "modal_incomplete_after_submit", "url": url, "company": company}
 
