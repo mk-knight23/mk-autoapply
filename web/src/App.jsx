@@ -1,0 +1,179 @@
+import React, { useEffect, useState } from 'react'
+import {
+  LayoutDashboard,
+  Layers,
+  GitBranch,
+  Table2,
+  BrainCircuit,
+  RefreshCw,
+  TerminalSquare,
+  Radio,
+  Activity,
+} from 'lucide-react'
+import staticSnapshot from './data/snapshot.json'
+import OverviewSection from './components/OverviewSection'
+import PlatformsSection from './components/PlatformsSection'
+import ArchitectureSection from './components/ArchitectureSection'
+import LedgerSection from './components/LedgerSection'
+import KnowledgeSection from './components/KnowledgeSection'
+import SessionSection from './components/SessionSection'
+
+const TABS = [
+  { id: 'session', label: 'Today', icon: Activity },
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'platforms', label: 'Platforms', icon: Layers },
+  { id: 'architecture', label: 'Architecture', icon: GitBranch },
+  { id: 'ledger', label: 'Applications Log', icon: Table2 },
+  { id: 'knowledge', label: 'Q&A & Config', icon: BrainCircuit },
+]
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState('session')
+  const [data, setData] = useState(staticSnapshot)
+  const [liveMode, setLiveMode] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const syncFromLiveServer = async () => {
+    setRefreshing(true)
+    try {
+      const res = await fetch('/api/overview')
+      if (res.ok) {
+        const fresh = await res.json()
+        setData(fresh)
+        setLiveMode(true)
+      }
+    } catch {
+      setLiveMode(false)
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  useEffect(() => {
+    syncFromLiveServer()
+  }, [])
+
+  return (
+    <div className="min-h-screen bg-[#050814] bg-console-grid text-slate-100">
+      {/* Top Sticky Console Bar */}
+      <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#050814]/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-500/40 bg-blue-600/20 text-blue-400">
+              <TerminalSquare className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-bold tracking-tight text-white">MK AutoApply</span>
+                <span className="rounded bg-blue-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-blue-300">
+                  V2 ENGINE
+                </span>
+              </div>
+              <p className="font-mono text-[11px] text-slate-400">
+                Built by {data.profile?.fullName || 'Jane Doe'} · Snapshot {data.generatedAt?.replace('T', ' ')}
+              </p>
+            </div>
+          </div>
+
+          <nav aria-label="Primary sections" className="flex flex-wrap items-center gap-1.5">
+            {TABS.map((tab) => {
+              const Icon = tab.icon
+              const active = activeTab === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`cursor-pointer inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium transition ${
+                    active
+                      ? 'bg-blue-600 text-white shadow-md shadow-blue-600/25'
+                      : 'text-slate-300 hover:bg-slate-900 hover:text-white'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{tab.label}</span>
+                </button>
+              )
+            })}
+          </nav>
+
+          <div className="flex items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] ${
+                liveMode
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                  : 'border-slate-700 bg-slate-900 text-slate-400'
+              }`}
+              title={liveMode ? 'Reading directly from applications.csv via API' : 'Viewing compiled JSON snapshot'}
+            >
+              <Radio className="h-3 w-3" aria-hidden="true" />
+              {liveMode ? 'LIVE CSV API' : 'SNAPSHOT'}
+            </span>
+            <button
+              type="button"
+              onClick={syncFromLiveServer}
+              disabled={refreshing}
+              aria-label="Refresh telemetry from local API"
+              className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-[11px] text-slate-200 transition hover:border-blue-500 hover:text-white disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3 w-3 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
+              Sync
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        {activeTab === 'session' && <SessionSection report={data.sessionReport} />}
+        {activeTab === 'overview' && <OverviewSection data={data} onNavigate={setActiveTab} />}
+        {activeTab === 'platforms' && (
+          <PlatformsSection platforms={data.platforms} atsBreakdown={data.atsBreakdown} />
+        )}
+        {activeTab === 'architecture' && (
+          <ArchitectureSection evolutionStages={data.evolutionStages} repoInventory={data.repoInventory} />
+        )}
+        {activeTab === 'ledger' && (
+          <LedgerSection
+            recentApplications={data.recentApplications}
+            liveMode={liveMode}
+            daily={data.daily}
+          />
+        )}
+        {activeTab === 'knowledge' && (
+          <KnowledgeSection
+            answers={data.answers}
+            profile={data.profile}
+            configHighlights={data.configHighlights}
+            topUnknown={data.topUnknown}
+          />
+        )}
+      </main>
+
+      <footer className="mt-12 border-t border-slate-800/80 bg-[#050814]/80 py-6">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 text-xs text-slate-500 sm:px-6 lg:px-8">
+          <div>
+            MK AutoApply V2 Showcase · Built from live repository logs (<code className="font-mono text-slate-400">applications.csv</code>, <code className="font-mono text-slate-400">answers.json</code>, <code className="font-mono text-slate-400">queue/</code>).
+          </div>
+          <div className="flex items-center gap-4 font-mono">
+            {data.profile?.website && (
+              <a href={data.profile.website} target="_blank" rel="noreferrer" className="text-slate-400 hover:text-blue-400">
+                Portfolio
+              </a>
+            )}
+            {data.profile?.github && (
+              <a href={data.profile.github} target="_blank" rel="noreferrer" className="text-slate-400 hover:text-blue-400">
+                GitHub
+              </a>
+            )}
+            {data.profile?.linkedin && (
+              <a href={data.profile.linkedin} target="_blank" rel="noreferrer" className="text-slate-400 hover:text-blue-400">
+                LinkedIn
+              </a>
+            )}
+          </div>
+        </div>
+      </footer>
+    </div>
+  )
+}

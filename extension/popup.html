@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MK Auto Apply</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div>
+        <h1>MK Auto Apply</h1>
+        <p class="subtitle">Multi-Tab Mass Engine V2</p>
+      </div>
+      <span id="status-badge" class="badge badge-idle">IDLE</span>
+    </header>
+
+    <section class="stats-bar">
+      <div class="stat">
+        <span class="stat-label">Progress</span>
+        <span id="counter-display" class="stat-value">Applied: 0 / Total: 0</span>
+      </div>
+      <label class="toggle">
+        <input type="checkbox" id="auto-submit-toggle" checked />
+        <span>Auto-submit</span>
+      </label>
+    </section>
+
+    <section class="controls-3">
+      <button id="start-btn" class="btn btn-primary">Start</button>
+      <button id="stop-btn" class="btn btn-secondary">Stop</button>
+      <button id="panic-btn" class="btn btn-danger">PANIC</button>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <label for="urls-input">Job URLs Queue (one URL or JSONL line per row)</label>
+        <label class="file-link">
+          Import file
+          <input type="file" id="queue-file" accept=".txt,.jsonl" hidden />
+        </label>
+      </div>
+      <textarea id="urls-input" rows="5" placeholder="https://www.linkedin.com/jobs/view/...&#10;https://boards.greenhouse.io/..."></textarea>
+      <div class="panel-actions">
+        <button id="load-urls-btn" class="btn btn-secondary">Load URLs</button>
+        <button id="clear-urls-btn" class="btn btn-ghost">Clear</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <label for="answers-input">answers.json (auto-saves on blur)</label>
+        <label class="file-link">
+          Import JSON
+          <input type="file" id="answers-file" accept=".json" hidden />
+        </label>
+      </div>
+      <textarea id="answers-input" rows="5" spellcheck="false"></textarea>
+      <div class="panel-actions">
+        <button id="save-answers-btn" class="btn btn-secondary">Save Answers</button>
+        <label class="file-link">
+          Import profile.json
+          <input type="file" id="profile-file" accept=".json" hidden />
+        </label>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <span>Activity Log</span>
+        <span id="save-msg" class="save-msg"></span>
+      </div>
+      <pre id="activity-log" class="log-box">Ready.</pre>
+      <p class="footer-note">
+        Python runner logs every submission to <code>applications.csv</code> in your MK Auto Apply folder.
+      </p>
+    </section>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

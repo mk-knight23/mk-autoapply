@@ -1,0 +1,136 @@
+# Operations runbook
+
+How to start, watch, stop and repair the engine. Written so that someone who has never
+seen this project can run a batch without creating a duplicate application.
+
+---
+
+## 1. Before any batch
+
+```bash
+.venv/bin/python scripts/start_chrome.py                  # one persistent Chrome on :9222
+.venv/bin/python scripts/ops/verify_session.py --platform all
+```
+
+`verify_session` prints one line per platform with `ALIVE=` and `BLOCKED=`. A platform with
+`ALIVE=False` is signed out: run `scripts/setup/setup_login.py --platform <name>`, sign in by
+hand in the Chrome window that opens, then re-verify. Never automate the login itself.
+
+Do not start a batch while another batch is running on the same platform. Check first:
+
+```bash
+pgrep -af "scripts/run.py --platform"
+```
+
+---
+
+## 2. Running a batch
+
+Single platform, unattended:
+
+```bash
+.venv/bin/python -u scripts/run.py --platform ats --send --target-sent 50
+```
+
+Crash-resilient (recommended for anything long):
+
+```bash
+.venv/bin/python -u scripts/ops/supervise.py --platform ziprecruiter --target 100 --never-skip
+```
+
+`supervise.py` reads today's confirmed submissions from the ledger, runs the platform until that
+target is met, restarts on crash with a 20 s pause, and gives up after `--max-attempts`
+(default 15). Restarts are safe because the queue ledger marks submitted jobs and
+`exclude_ambiguous.py` removes the jobs whose submit outcome was never confirmed.
+
+Never launch a multi-platform run and single-platform runs at the same time, and never start
+several runners from one shell `for` loop — they share a process group, so one death takes the
+rest with it.
+
+---
+
+## 3. Watching
+
+```bash
+.venv/bin/python scripts/ops/summary.py            # today, per platform
+tail -f logs/runs/<newest>.log                     # live progress
+grep -o 'unanswered_required_question: [^)]*' <log> | sort | uniq -c | sort -rn | head
+```
+
+The second-to-last command is the most useful tool in the project: the skip histogram tells you
+which question phrasing to add next. Address the top entry before touching any selector.
+
+---
+
+## 4. Stopping
+
+```bash
+touch STOP                                  # every loop exits at its next check
+pkill -f "scripts/run.py --platform"        # or kill a specific run
+pkill -f "scripts/supervise.py"             # supervisors must be stopped too, or they restart the run
+rm -f .ats_run.lock                         # only after confirming nothing is running
+```
+
+Order matters: stop the supervisors first, otherwise they restart the runner you just killed.
+
+---
+
+## 5. After every batch
+
+```bash
+.venv/bin/python scripts/ops/exclude_ambiguous.py --dry   # review
+.venv/bin/python scripts/ops/exclude_ambiguous.py         # apply
+```
+
+This marks jobs whose submit outcome was ambiguous (`captcha_after_submit`,
+`ashby_no_confirmation`, `*_after_submit`) as completed, so no future run re-applies to them.
+Skipping this step is how duplicate applications happen.
+
+Then check for duplicates directly:
+
+```bash
+awk -F, '$1 ~ /^2026-12-11T/ && $0 ~ /,submitted,/ {print $2"|"$3}' applications.csv \
+  | sort | uniq -d
+```
+
+Expect zero. One known historical duplicate (Anthropic, 2026-12-10) is permanent.
+
+---
+
+## 6. When a platform "is not working"
+
+Diagnose in this order, and only then touch code:
+
+1. **Session** — `verify_session`. Signed out looks exactly like a broken driver.
+2. **Quota** — Wellfound refuses every new application at ~257 active. The log says
+   `Active Ongoing applications on account: 272`. That is a platform cap, not a bug.
+3. **Skip histogram** — if one question family dominates, the answer bank is missing a phrasing.
+4. **One-form inspection** — `scripts/tools/ats_doctor.py <job-url>` opens the form, runs the real
+   filler and prints every field with its resolved answer plus what would block submission.
+
+---
+
+## 7. Escalation rules
+
+- **CAPTCHA or challenge** → stop that platform, tell the user. Never solve, bypass or outsource
+  it.
+- **Honeypot** (e.g. *solve for X: 1 + X = 3*, "if you are an AI select the word…") → skip and
+  record. Answering marks the account as a bot.
+- **A question asking for a fact we do not hold** (clearance, degree, salary history,
+  self-identification) → never invent. `never-skip` fills "N/A" for free text only.
+- **A duplicate discovered after the fact** → record it, do not hide it. The ledger's value is
+  that it is true.
+
+---
+
+## 8. Useful tools
+
+| Tool | Use |
+|---|---|
+| `scripts/ops/supervise.py` | Restart-until-target runner |
+| `scripts/ops/exclude_ambiguous.py` | Remove unconfirmed submits from future runs |
+| `scripts/ops/summary.py` | Daily per-platform totals and top skip reasons |
+| `scripts/ops/verify_session.py` | Login/blocked state per platform |
+| `scripts/tools/ats_doctor.py` | Inspect one application form without submitting |
+| `scripts/tools/inspect_smartapply.py` | Dump an Indeed SmartApply step; `--try` fills and clicks |
+| `scripts/tools/indeed_assist.py` | Co-pilot: fills each Indeed step as a human advances it |

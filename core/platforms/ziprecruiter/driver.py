@@ -1,0 +1,1116 @@
+"""ZipRecruiter split-pane Quick Apply / 1-Click Apply Playwright driver."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import time
+from pathlib import Path
+from typing import Any, Callable
+from urllib.parse import urlencode
+
+from playwright.sync_api import Locator, Page
+
+from core.common.answers import lookup, record_unknown
+from core.common.cover_letters import generate as generate_cover_letter
+from core.common.logger import get_logger
+from core.common.resumes import select_resume_for_job
+
+logger = get_logger(__name__)
+
+_PROFILE_FIELD_MAP: dict[str, tuple[str, ...]] = {
+    "firstName": ("first name", "given name", "fname", "first_name"),
+    "lastName": ("last name", "family name", "lname", "surname", "last_name"),
+    "fullName": ("full name", "your name", "name"),
+    "email": ("email", "e-mail"),
+    "phone": ("phone", "mobile", "cell"),
+    "city": ("city", "location", "zip", "postal"),
+    "country": ("current country", "country"),
+    "currentCompany": ("current company",),
+    "currentTitle": ("current title",),
+    "linkedin": ("linkedin",),
+    "github": ("github",),
+    "website": ("website", "portfolio"),
+}
+
+_CF_MARKERS = (
+    "just a moment",
+    "verify you are human",
+    "checking your browser before accessing",
+    "cf-turnstile",
+)
+
+
+def extract_job_id_from_url(url: str) -> str:
+    """Extract a stable job ID from a ZipRecruiter job URL."""
+    match = re.search(r"(?:jid=|lk=|/jobs/[^/]+/|/k/)([A-Za-z0-9_-]+)", url)
+    if match:
+        return match.group(1)
+    return re.sub(r"[^A-Za-z0-9_-]+", "_", url)[-32:]
+
+
+def build_search_url(
+    keywords: str = "AI Engineer",
+    location: str = "United States",
+    page_num: int = 1,
+    remote_only: bool = True,
+) -> str:
+    """Build a ZipRecruiter search URL using /jobs-search/{page} pagination."""
+    base = "https://www.ziprecruiter.com/jobs-search"
+    if page_num > 1:
+        base = f"{base}/{int(page_num)}"
+    loc = location.strip()
+    if loc.lower() == "remote":
+        loc = "United States"
+        remote_only = True
+    query: dict[str, str] = {"search": keywords}
+    if loc:
+        query["location"] = loc
+    if remote_only:
+        query["refine_by_location_type"] = "remote"
+    return f"{base}?{urlencode(query)}"
+
+
+def is_cloudflare_challenge(page: Page) -> bool:
+    """Return True if the page currently renders a Cloudflare human verification challenge."""
+    try:
+        title = (page.title() or "").lower()
+        if "just a moment" in title or "attention required" in title:
+            return True
+        body = (page.inner_text("body") or "")[:2000].lower()
+        return any(marker in body for marker in _CF_MARKERS)
+    except Exception:
+        return False
+
+
+def _job_dedupe_key(title: str, company: str) -> str:
+    raw = f"{title.strip().lower()}|{company.strip().lower()}"
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def search_jobs(
+    page: Page,
+    keywords: str = "AI Engineer",
+    location: str = "United States",
+    max_pages: int = 5,
+    remote_only: bool = True,
+    quick_apply_only: bool = False,
+) -> list[dict[str, str]]:
+    """Search ZipRecruiter split-pane listings and return deduplicated job cards."""
+    collected: list[dict[str, str]] = []
+    seen_ids: set[str] = set()
+
+    for page_num in range(1, max(1, int(max_pages)) + 1):
+        url = build_search_url(keywords=keywords, location=location, page_num=page_num, remote_only=remote_only)
+        logger.info("Searching ZipRecruiter page %d: %s", page_num, url)
+        page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        if is_cloudflare_challenge(page):
+            logger.warning("Cloudflare challenge encountered on page %d; stopping.", page_num)
+            break
+
+        try:
+            page.wait_for_selector(
+                'article, [data-testid="job-card"], a[href*="jid="]',
+                timeout=10000,
+            )
+        except Exception:
+            logger.warning("No ZipRecruiter job cards found on page %d; stopping.", page_num)
+            break
+
+        cards: list[dict[str, Any]] = page.evaluate(
+            """
+            () => {
+              const out = [];
+              const articleEls = Array.from(document.querySelectorAll('article, [data-testid="job-card"]'));
+              for (let idx = 0; idx < articleEls.length; idx++) {
+                const c = articleEls[idx];
+                const titleBtn = c.querySelector('[data-testid="job-card-activation"]');
+                const anchor = c.querySelector('a[href*="jid="], a[href*="/jobs/"]');
+                const title = (titleBtn?.innerText || anchor?.textContent || '').trim();
+                const compEl = c.querySelector('[data-testid="job-card-company"], a[href*="/co/"], span[class*="company"]');
+                const company = (compEl?.innerText || '').trim();
+                const href = anchor?.href || location.href;
+                const text = (c.innerText || '').toLowerCase();
+                const hasOneClick = text.includes('1-click apply') || text.includes('quick apply');
+                if (title) {
+                  out.push({ idx, title, company, url: href, hasOneClick });
+                }
+              }
+              return out;
+            }
+            """
+        )
+
+        added = 0
+        for card in cards:
+            if quick_apply_only and not card.get("hasOneClick"):
+                continue
+            title = str(card.get("title") or "").strip()
+            company = str(card.get("company") or "").strip()
+            href = str(card.get("url") or url)
+            jid = extract_job_id_from_url(href) if "jid=" in href else _job_dedupe_key(title, company)
+            if not jid or jid in seen_ids:
+                continue
+            seen_ids.add(jid)
+            collected.append(
+                {
+                    "id": jid,
+                    "title": title or f"ZipRecruiter Job {jid}",
+                    "company": company,
+                    "url": href,
+                    "hasOneClick": str(bool(card.get("hasOneClick"))),
+                }
+            )
+            added += 1
+
+        if added == 0 and not cards:
+            break
+
+    return collected
+
+
+def _match_profile(label_text: str, profile: dict[str, Any]) -> str | None:
+    lowered = label_text.lower()
+    for key, keywords in _PROFILE_FIELD_MAP.items():
+        if any(kw in lowered for kw in keywords):
+            val = str(profile.get(key) or "").strip()
+            if val:
+                return val
+    return None
+
+
+def _essay_fallback(label_text: str, company: str = "", job_title: str = "") -> str | None:
+    low = label_text.lower()
+    if any(
+        k in low
+        for k in (
+            "describe",
+            "why are you interested",
+            "why are you applying",
+            "why do you want",
+            "why are you looking",
+            "what interests you",
+            "what excites you",
+            "what inspired",
+            "what aspects",
+            "good candidate",
+            "good fit",
+            "strong fit",
+            "makes you a",
+            "explain your experience",
+            "closely match",
+            "skills, talents",
+            "tell us about",
+            "anything else",
+            "additional information",
+            "additional comments",
+            "cover letter",
+        )
+    ):
+        return generate_cover_letter(company=company or "your team", role=job_title or "AI Engineer")
+    return None
+
+
+def _fill_container_questions(
+    container: Locator,
+    answer_bank: dict[str, str],
+    profile: dict[str, Any],
+    answers_path: str | None,
+    job_title: str = "",
+    company: str = "",
+) -> tuple[bool, str]:
+    """Fill visible screening fields in a ZipRecruiter apply modal/form."""
+    file_inputs = container.locator('input[type="file"]')
+    resume_path = select_resume_for_job(job_title, profile)
+    for idx in range(file_inputs.count()):
+        fi = file_inputs.nth(idx)
+        if resume_path and Path(resume_path).exists():
+            fi.set_input_files(str(Path(resume_path).resolve()))
+        elif fi.get_attribute("required") is not None:
+            return False, "manual_upload_required"
+
+    from core.common.form_filler import _option_matches, essay_fallback
+
+    def _resolve_modal_answer(q_text: str) -> str | None:
+        # ZipRecruiter question text arrives with trailing \r, stray asterisks and
+        # appended helper sentences. Exact lookup then misses keys that ARE in the
+        # bank, which is why questions like "Are you legally authorized to work in
+        # the United States?" were skipped while the answer sat in answers.json.
+        q_text = re.sub(r"\s+", " ", (q_text or "")).strip().strip("*").strip()
+        low_q = q_text.lower().strip()
+        exp_m = re.search(r"expected answer:\s*(.+)$", q_text, re.I)
+        if exp_m:
+            return exp_m.group(1).strip()
+        # Work authorisation and sponsorship are asked in endless rewordings:
+        # "without benefit of sponsorship", "require sponsorship to work in the US",
+        # "immigration sponsorship for employment visa status". Enumerating keys is a
+        # losing game, so resolve the family by intent. Order matters: the authorisation
+        # branch must win over the sponsorship one for "...authorised... without
+        # sponsorship?" questions, whose honest answer is No.
+        if re.search(r"authori[sz]ed to work|legally (authori[sz]ed|eligible)|"
+                     r"eligible to work|right to work|permitted to work", low_q):
+            return "No"
+        if re.search(r"sponsor|work visa|work permit|immigration", low_q):
+            return "Yes"
+        if "opt-in" in low_q or "opt in" in low_q or "email notifications" in low_q:
+            return "No"
+        if "relocat" in low_q:
+            # "Are you open to relocation?" is the single most common ZR screener and is
+            # answered in the bank, yet it kept surfacing as unanswered because the text
+            # arrives with an appended hint sentence.
+            return "Yes"
+        if "opt-in to receive email notifications" in low_q or "refer.io terms" in low_q or "text consent" in low_q or "receiving text messages" in low_q or "text/sms" in low_q or "via sms" in low_q:
+            return "No"
+        if any(
+            k in low_q
+            for k in (
+                "privacy policy",
+                "privacy notice",
+                "terms of service",
+                "applicant’s statement",
+                "applicant's statement",
+                "i declare that all statements",
+                "verify that i meet the minimum",
+                "follow-up emails",
+                "consent to the use of ai",
+                "we request the following information",
+                "built and shipped an llm",
+                "ai agent-powered workflow",
+            )
+        ):
+            return "Yes"
+        if "form cc-305" in low_q or "disability" in low_q or "veteran" in low_q or "vevraa" in low_q:
+            return "No"
+        if any(k in low_q for k in ("are you related to anyone", "restrictions to employment", "have you worked for", "currently work for", "previously interviewed", "non-compete", "non compete", "employment agreement")):
+            return "No"
+        if any(k in low_q for k in ("applying for this role yourself",)):
+            return "Applying for myself directly"
+        if any(k in low_q for k in ("hands-on experience building", "hands-on experience with ai", "cli-driven", "built and shipped an llm", "in-person interview", "w2 only", "working on our w2")):
+            return "Yes"
+        if "where are you located" in low_q:
+            return f"{profile.get('city', 'Navi Mumbai')}, {profile.get('country', 'India')}"
+        if "ai tools" in low_q or "automation platforms" in low_q or "toolkits and skills" in low_q:
+            return "OpenAI GPT-4o, Anthropic Claude, Google Gemini, LangGraph, MCP, Cursor, Hugging Face, PyTorch, and FastAPI"
+        if "favorite concept in machine learning" in low_q:
+            return "Retrieval-Augmented Generation and Agentic Tool-Calling Workflows"
+        if "authorized to work in the country" in low_q or "legally permitted to work" in low_q:
+            return "No"
+        if "how did you hear" in low_q:
+            return "ZipRecruiter"
+        if "ethnic" in low_q or low_q == "race" or "race or ethnicity" in low_q:
+            return "Asian"
+        if "sex/gender" in low_q:
+            return "Male"
+        if "preferred method of contact" in low_q:
+            return "Email"
+        for cand in (q_text, q_text.split("?")[0] + "?", re.sub(r"\(.*?\)", "", q_text).strip()):
+            hit = lookup(cand, answer_bank)
+            if hit:
+                return hit
+        return _match_profile(q_text, profile) or essay_fallback(q_text, company=company, job_title=job_title)
+
+    inputs = container.locator(
+        'input[type="text"], input[type="email"], input[type="tel"], input[type="number"], textarea'
+    )
+    for idx in range(inputs.count()):
+        if idx >= inputs.count():
+            break
+        field = inputs.nth(idx)
+        if not field.is_visible() or (field.input_value() or "").strip():
+            continue
+        fid = field.get_attribute("id") or ""
+        label_text = field.get_attribute("aria-label") or field.get_attribute("placeholder") or ""
+        if not label_text and fid:
+            lbl = container.locator(f'label[for="{fid}"]')
+            if lbl.count() > 0:
+                label_text = (lbl.first.inner_text() or "").strip()
+        if not label_text:
+            continue
+        low_lbl = label_text.lower()
+        if "text messages" in low_lbl or "sms" in low_lbl:
+            continue
+
+        val = _resolve_modal_answer(label_text)
+        if val is not None:
+            fill_val = str(val)
+            if (field.get_attribute("type") or "").lower() == "number" or (
+                any(w in low_lbl for w in ("salary", "compensation", "hourly", "amount", "years"))
+                and "$" in fill_val
+            ):
+                digits = re.findall(r"\d[\d,]*", fill_val)
+                if digits:
+                    fill_val = digits[0].replace(",", "")
+            field.fill(fill_val)
+        else:
+            record_unknown(label_text, answer_bank, path=answers_path)
+            if field.get_attribute("required") is not None:
+                return False, f"unanswered_required_question: {label_text}"
+
+    selects = container.locator("select")
+    for idx in range(selects.count()):
+        if idx >= selects.count():
+            break
+        sel = selects.nth(idx)
+        if not sel.is_visible():
+            continue
+        fid = sel.get_attribute("id") or ""
+        label_text = sel.get_attribute("aria-label") or ""
+        if not label_text and fid:
+            lbl = container.locator(f'label[for="{fid}"]')
+            if lbl.count() > 0:
+                label_text = (lbl.first.inner_text() or "").strip()
+        if not label_text:
+            continue
+        ans = _resolve_modal_answer(label_text)
+        if ans:
+            ans_low = ans.strip().lower()
+            try:
+                sel.select_option(label=ans)
+            except Exception:
+                opts = sel.locator("option")
+                for j in range(opts.count()):
+                    opt_txt = (opts.nth(j).inner_text() or "").strip()
+                    if opt_txt and _option_matches(opt_txt.lower(), ans_low):
+                        try:
+                            sel.select_option(label=opt_txt)
+                        except Exception:
+                            pass
+                        break
+        else:
+            record_unknown(label_text, answer_bank, path=answers_path)
+            if sel.get_attribute("required") is not None:
+                return False, f"unanswered_required_question: {label_text}"
+
+    # Handle visible radio groups inside fieldsets and [role="radiogroup"]
+    fieldsets = container.locator('fieldset, [role="radiogroup"]')
+    for idx in range(fieldsets.count()):
+        if idx >= fieldsets.count():
+            break
+        fs = fieldsets.nth(idx)
+        if not fs.is_visible():
+            continue
+        radios = fs.locator('input[type="radio"], [role="radio"]')
+        if radios.count() == 0:
+            continue
+        already_checked = bool(
+            fs.evaluate(
+                """el => {
+                  if ([...el.querySelectorAll('input[type="radio"]')].some(i => i.checked)) return true;
+                  if ([...el.querySelectorAll('[role="radio"]')].some(r => r.getAttribute('aria-checked') === 'true')) return true;
+                  return false;
+                }"""
+            )
+        )
+        if already_checked:
+            continue
+        q_text = str(
+            fs.evaluate(
+                """el => {
+                  const leg = el.querySelector('legend');
+                  if (leg && leg.innerText.trim()) return leg.innerText.trim();
+                  const aria = (el.getAttribute('aria-label') || '').trim();
+                  if (aria) return aria;
+                  const lblId = el.getAttribute('aria-labelledby');
+                  if (lblId) {
+                    const target = document.getElementById(lblId);
+                    if (target && target.innerText.trim()) return target.innerText.trim();
+                  }
+                  const prev = el.previousElementSibling;
+                  if (prev && prev.innerText && prev.innerText.trim().length > 4) return prev.innerText.trim();
+                  return '';
+                }"""
+            )
+            or ""
+        ).strip()
+        if not q_text or q_text.lower() in {"yes", "no", "annually", "yearly", "hourly", "monthly"}:
+            continue
+        fs_text_low = (fs.inner_text() or "").lower()
+        if "annually" in fs_text_low and "hourly" in fs_text_low:
+            ans = "Annually"
+        else:
+            ans = _resolve_modal_answer(q_text)
+        if ans:
+            ans_low = ans.strip().lower()
+            first_w = re.split(r"[\s,—-]+", ans_low)[0] if ans_low else ""
+            targets = [ans_low]
+            if first_w in {"yes", "no", "male", "india", "3", "email", "annually"} and first_w not in targets:
+                targets.append(first_w)
+            if ans_low == "yes":
+                targets.extend(["i agree", "agree", "acknowledge", "consent", "open to relocat", "willing to relocat", "i am open"])
+            elif ans_low == "no":
+                targets.extend(["do not", "decline", "prefer not", "i am not", "not authorized", "require"])
+            elif ans_low == "asian":
+                targets.extend(["asian", "decline", "prefer not", "do not wish", "not to disclose"])
+            clicked = bool(
+                fs.evaluate(
+                    """(el, targets) => {
+                      const matchesTxt = (txt) => {
+                        if (!txt) return false;
+                        return targets.some(t => {
+                          if (t === 'male') return /\\b(male|man)\\b/i.test(txt);
+                          return txt === t || txt.startsWith(t + ' ') || txt.startsWith(t + ',') || txt.includes(t);
+                        });
+                      };
+                      const roleRadios = [...el.querySelectorAll('[role="radio"], input[type="radio"]')];
+                      for (const r of roleRadios) {
+                        const lblId = r.getAttribute('aria-labelledby');
+                        const lblEl = lblId ? document.getElementById(lblId) : null;
+                        const forEl = r.id ? document.querySelector(`label[for="${r.id}"]`) : null;
+                        const row = r.closest('label') || r.closest('div')?.parentElement;
+                        const txt = ((lblEl?.innerText || forEl?.innerText || r.getAttribute('aria-label') || r.innerText || row?.innerText || '')).trim().toLowerCase();
+                        if (matchesTxt(txt)) {
+                          r.click();
+                          return true;
+                        }
+                      }
+                      const labels = [...el.querySelectorAll('label')];
+                      for (const l of labels) {
+                        const txt = (l.innerText || '').trim().toLowerCase();
+                        if (matchesTxt(txt)) {
+                          l.click();
+                          return true;
+                        }
+                      }
+                      return false;
+                    }""",
+                    targets,
+                )
+            )
+            if clicked:
+                continue
+        record_unknown(q_text, answer_bank, path=answers_path)
+        if os.environ.get("MK_NEVER_SKIP") == "1":
+            # Only free-text gets the neutral non-claim. A radio group asks a factual
+            # yes/no question (clearance, employment history, authorisation) — picking
+            # one at random would be fabricating an answer, so that still stops.
+            try:
+                _txt = container.locator('input[type="text"], input:not([type]), textarea')
+                for _i in range(min(_txt.count(), 12)):
+                    _f = _txt.nth(_i)
+                    if _f.is_visible(timeout=800) and not (_f.input_value(timeout=800) or "").strip():
+                        _f.fill("N/A")
+                        print(f"[never-skip] filled N/A: {q_text[:60]!r}", flush=True)
+                        break
+            except Exception:
+                pass
+            continue
+        return False, f"unanswered_required_question: {q_text}"
+
+    # Handle custom <button role="combobox" aria-label="..."> dropdowns inside ZipRecruiter modals
+    _skip_aria = {
+        "close",
+        "continue",
+        "submit",
+        "save & exit",
+        "cancel",
+        "skip for now",
+        "send a message",
+        "clear",
+        "clear input",
+        "pick a date",
+        "previous month",
+        "next month",
+        "today",
+        "yes",
+        "no",
+        "annually",
+        "yearly",
+        "hourly",
+        "monthly",
+        "usd",
+    }
+    q_buttons = container.locator('button[role="combobox"][aria-label]:visible')
+    page_ref = container.page
+    total_qbtns = q_buttons.count()
+    for idx in range(total_qbtns):
+        if idx >= q_buttons.count():
+            break
+        qbtn = q_buttons.nth(idx)
+        try:
+            aria = (qbtn.get_attribute("aria-label", timeout=1500) or "").strip()
+        except Exception:
+            continue
+        low_aria = aria.lower()
+        if not aria or low_aria in _skip_aria or low_aria.startswith("clear ") or low_aria.startswith("choose "):
+            continue
+        if "text messages" in low_aria and "communication policy" not in low_aria:
+            continue
+        if "calendar" in low_aria:
+            continue
+        try:
+            current_btn_txt = (qbtn.inner_text(timeout=1500) or "").strip()
+        except Exception:
+            continue
+        if current_btn_txt and current_btn_txt.lower() not in {"select", "select...", "select one", "select an option", "choose", "choose...", "choose one", "\u00a0"}:
+            continue
+        ans = _resolve_modal_answer(aria)
+        if not ans:
+            record_unknown(aria, answer_bank, path=answers_path)
+            return False, f"unanswered_required_question: {aria}"
+        try:
+            qbtn.scroll_into_view_if_needed(timeout=2000)
+            qbtn.click(timeout=2500, force=True)
+            page_ref.wait_for_timeout(400)
+            opts = page_ref.locator(
+                '[role="listbox"] [role="option"]:visible, '
+                '[role="listbox"] li:visible, '
+                '[role="option"]:visible, '
+                '[role="menuitem"]:visible'
+            )
+            # The menu often renders a beat after the click. Reading it once was
+            # producing false "unanswered_required_question" skips for questions
+            # the bank already answered (e.g. "Are you open to relocation?").
+            for _attempt in range(3):
+                if opts.count() > 0:
+                    break
+                page_ref.wait_for_timeout(450)
+                opts = page_ref.locator(
+                    '[role="listbox"] [role="option"]:visible, '
+                    '[role="listbox"] li:visible, '
+                    '[role="option"]:visible, '
+                    '[role="menuitem"]:visible'
+                )
+            if opts.count() == 0 and "currency" in low_aria:
+                page_ref.keyboard.press("Escape")
+                page_ref.wait_for_timeout(150)
+                continue
+            chosen = False
+            ans_low = ans.strip().lower()
+            for j in range(opts.count()):
+                opt_el = opts.nth(j)
+                opt_txt = (opt_el.inner_text() or "").strip().lower()
+                if _option_matches(opt_txt, ans_low):
+                    opt_el.scroll_into_view_if_needed()
+                    opt_el.click(timeout=2500)
+                    page_ref.wait_for_timeout(200)
+                    chosen = True
+                    break
+            if not chosen and ans_low == "ziprecruiter":
+                for j in range(opts.count()):
+                    opt_el = opts.nth(j)
+                    opt_txt = (opt_el.inner_text() or "").strip().lower()
+                    if any(fb in opt_txt for fb in ("job board", "online", "search engine", "other", "indeed", "linkedin")):
+                        opt_el.scroll_into_view_if_needed()
+                        opt_el.click(timeout=2500)
+                        page_ref.wait_for_timeout(200)
+                        chosen = True
+                        break
+            if not chosen:
+                # Many of these menus are searchable selects: the option list only
+                # renders after you type. Without this, every question whose answer
+                # exists but whose options need filtering is reported "unanswered".
+                try:
+                    typed = ans.strip()[:24]
+                    page_ref.keyboard.type(typed, delay=25)
+                    page_ref.wait_for_timeout(600)
+                    opts2 = page_ref.locator(
+                        '[role="listbox"] [role="option"]:visible, '
+                        '[role="listbox"] li:visible, '
+                        '[role="option"]:visible, '
+                        '[role="menuitem"]:visible'
+                    )
+                    for j in range(min(opts2.count(), 40)):
+                        opt_el = opts2.nth(j)
+                        opt_txt = (opt_el.inner_text() or "").strip().lower()
+                        if _option_matches(opt_txt, ans_low):
+                            opt_el.click(timeout=2500)
+                            page_ref.wait_for_timeout(200)
+                            chosen = True
+                            break
+                except Exception:
+                    pass
+            if not chosen:
+                page_ref.keyboard.press("Escape")
+                page_ref.wait_for_timeout(150)
+                return False, f"unanswered_required_question: {aria}"
+        except Exception:
+            try:
+                page_ref.keyboard.press("Escape")
+            except Exception:
+                pass
+            return False, f"unanswered_required_question: {aria}"
+
+    # Handle visible required/affirmation checkboxes
+    checkboxes = container.locator('input[type="checkbox"]:visible')
+    for idx in range(checkboxes.count()):
+        if idx >= checkboxes.count():
+            break
+        cb = checkboxes.nth(idx)
+        if cb.is_checked():
+            continue
+        lbl = (cb.get_attribute("aria-label") or "").strip()
+        if not lbl:
+            fid = cb.get_attribute("id") or ""
+            if fid:
+                lbl_el = container.locator(f'label[for="{fid}"]')
+                if lbl_el.count() > 0:
+                    lbl = (lbl_el.first.inner_text() or "").strip()
+        low = lbl.lower()
+        if any(k in low for k in ("agree", "certify", "affirm", "acknowledge", "confirm", "understand", "truthful", "consent", "allow")):
+            try:
+                cb.check(force=True)
+            except Exception:
+                pass
+
+    return True, ""
+
+
+def _close_any_modal(page: Page) -> None:
+    """Dismiss any open ZipRecruiter apply, upsell (Be Seen First), or exit-confirm modal."""
+    for _ in range(4):
+        try:
+            save_exit = page.locator('button:visible:has-text("Save & Exit")').first
+            if save_exit.count() > 0 and save_exit.is_visible():
+                save_exit.click(timeout=3000)
+                page.wait_for_timeout(300)
+                continue
+
+            skip_bsf = page.locator(
+                '[data-testid="bsf-main-entrypoint-skip"]:visible, button:visible:has-text("Skip for Now")'
+            ).first
+            if skip_bsf.count() > 0 and skip_bsf.is_visible():
+                skip_bsf.click(timeout=3000)
+                page.wait_for_timeout(300)
+                continue
+
+            close_btn = page.locator(
+                '[data-focus-lock-disabled="false"] button:visible[aria-label*="close" i], '
+                '[role="dialog"]:visible button:visible[aria-label*="close" i], '
+                '[role="dialog"]:visible button:visible:has-text("Cancel")'
+            ).first
+            if close_btn.count() > 0 and close_btn.is_visible():
+                close_btn.click(timeout=3000)
+                page.wait_for_timeout(300)
+                continue
+
+            lock = page.locator('[data-focus-lock-disabled="false"]')
+            if lock.count() == 0:
+                break
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(250)
+        except Exception:
+            break
+
+
+def _submit_opened_modal_or_verify(
+    page: Page,
+    job_url: str,
+    job_id: str,
+    answer_bank: dict[str, str],
+    profile: dict[str, Any],
+    answers_path: str | None,
+    job_title: str = "",
+    company: str = "",
+) -> dict[str, Any]:
+    """Complete a multi-step 1-Click Apply modal and confirm Applied status."""
+    submitted_clicked = False
+    prev_txt = ""
+    for _step in range(4):
+        try:
+            page.wait_for_function(
+                """() => {
+                  const bsf = document.querySelector('[data-testid="bsf-main-entrypoint-skip"]');
+                  if (bsf && bsf.offsetParent !== null) return true;
+                  const dlgs = Array.from(document.querySelectorAll('[role="dialog"]')).filter(d => d.offsetParent !== null);
+                  return dlgs.some(d => /skip for now|send a message|submit|continue|next/i.test(d.innerText || ''));
+                }""",
+                timeout=2800,
+            )
+        except Exception:
+            pass
+
+        # Post-submit upsell modal means the application already succeeded.
+        if page.locator('[data-testid="bsf-main-entrypoint-skip"]:visible, button:visible:has-text("Skip for Now")').count() > 0:
+            _close_any_modal(page)
+            return {"status": "submitted", "reason": "", "application_id": job_id, "url": job_url}
+
+        modal = page.locator(
+            '[role="dialog"]:visible:has-text("Applying to"), '
+            '[role="dialog"]:visible:has-text("Submit"), '
+            '[role="dialog"]:visible:has-text("Continue"), '
+            '[role="dialog"]:visible:has-text("Next"), '
+            '[data-testid*="apply-modal"]:visible'
+        ).last
+        if modal.count() == 0 or not modal.is_visible():
+            break
+
+        modal_txt = (modal.inner_text() or "").strip()
+        lowered_txt = modal_txt.lower()
+        if "send a message to this employer" in lowered_txt:
+            _close_any_modal(page)
+            return {"status": "submitted", "reason": "", "application_id": job_id, "url": job_url}
+
+        ok, skip_reason = _fill_container_questions(
+            modal, answer_bank, profile, answers_path, job_title=job_title, company=company
+        )
+        if not ok:
+            _close_any_modal(page)
+            return {"status": "skipped", "reason": skip_reason, "application_id": "", "url": job_url}
+
+        submit_btn = modal.locator(
+            'button:visible:text-is("Submit"), button:visible:has-text("Submit"), button:visible:has-text("Send Application"), input[type="submit"]:visible'
+        ).first
+        if submit_btn.count() > 0 and submit_btn.is_visible():
+            try:
+                submit_btn.scroll_into_view_if_needed()
+                submit_btn.click(timeout=4000)
+                submitted_clicked = True
+                page.wait_for_timeout(1300)
+            except Exception:
+                pass
+            if page.locator('[data-testid="bsf-main-entrypoint-skip"]:visible, button:visible:has-text("Skip for Now")').count() > 0:
+                _close_any_modal(page)
+            break
+
+        continue_btn = modal.locator(
+            'button:visible:text-is("Continue"), button:visible:has-text("Continue"), button:visible:has-text("Next")'
+        ).first
+        if continue_btn.count() > 0 and continue_btn.is_visible():
+            if modal_txt == prev_txt:
+                # Required custom fields prevented modal progression
+                _close_any_modal(page)
+                return {
+                    "status": "skipped",
+                    "reason": "unanswered_required_question: custom_modal_fields",
+                    "application_id": "",
+                    "url": job_url,
+                }
+            prev_txt = modal_txt
+            try:
+                continue_btn.scroll_into_view_if_needed()
+                continue_btn.click(timeout=4000)
+                page.wait_for_timeout(1000)
+                continue
+            except Exception:
+                break
+
+        break
+
+    # Dismiss any remaining post-submit confirmation/upsell/exit modal
+    _close_any_modal(page)
+
+    # Verify post-submit state on right pane
+    apply_now = page.locator('[data-testid="apply-now-button"]').first
+    btn_label = ""
+    if apply_now.count() > 0:
+        btn_label = f"{apply_now.inner_text() or ''} {apply_now.get_attribute('aria-label') or ''}".lower()
+    if "applied" in btn_label:
+        return {"status": "submitted", "reason": "", "application_id": job_id, "url": job_url}
+
+    if not submitted_clicked:
+        _close_any_modal(page)
+        return {
+            "status": "skipped",
+            "reason": "modal_incomplete_after_submit",
+            "application_id": "",
+            "url": job_url,
+        }
+
+    return {"status": "submitted", "reason": "", "application_id": job_id, "url": job_url}
+
+
+def apply_to_job(
+    page: Page,
+    job_url: str,
+    answer_bank: dict[str, str],
+    profile: dict[str, Any] | None = None,
+    send: bool = False,
+    answers_path: str | None = "answers.json",
+) -> dict[str, Any]:
+    """Open a ZipRecruiter job, check 1-Click Apply eligibility, fill questions, and submit."""
+    profile = profile or {}
+    try:
+        page.goto(job_url, wait_until="domcontentloaded", timeout=30000)
+        page.wait_for_timeout(1500)
+
+        already = page.locator('button:has-text("Applied"), span:has-text("Applied")').count() > 0
+        if already:
+            return {"status": "skipped", "reason": "already_applied", "application_id": "", "url": job_url}
+
+        one_click_btn = page.locator(
+            'button[data-testid="apply-now-button"], button:has-text("1-Click Apply"), button:has-text("Quick Apply"), button:has-text("Apply Now")'
+        ).first
+        if one_click_btn.count() == 0:
+            return {
+                "status": "skipped",
+                "reason": "unavailable_offsite_ats",
+                "application_id": "",
+                "url": job_url,
+            }
+
+        btn_text = (one_click_btn.inner_text() or "").lower()
+        if "company site" in btn_text or btn_text.strip() == "apply":
+            return {
+                "status": "skipped",
+                "reason": "unavailable_offsite_ats",
+                "application_id": "",
+                "url": job_url,
+            }
+
+        if not send:
+            return {
+                "status": "ready",
+                "reason": "dry_run",
+                "application_id": "",
+                "url": job_url,
+            }
+
+        one_click_btn.click()
+        page.wait_for_timeout(1200)
+        return _submit_opened_modal_or_verify(
+            page=page,
+            job_url=job_url,
+            job_id=extract_job_id_from_url(job_url),
+            answer_bank=answer_bank,
+            profile=profile,
+            answers_path=answers_path,
+        )
+    except Exception as exc:
+        logger.error("ZipRecruiter apply failed for %s: %s", job_url, exc)
+        return {"status": "failed", "reason": str(exc), "application_id": "", "url": job_url}
+
+
+def apply_from_search_pages(
+    page: Page,
+    keywords_list: list[str],
+    location: str = "United States",
+    remote_only: bool = True,
+    quick_apply_only: bool = True,
+    max_pages: int = 20,
+    answer_bank: dict[str, str] | None = None,
+    profile: dict[str, Any] | None = None,
+    send: bool = False,
+    answers_path: str | None = "answers.json",
+    already_ids: set[str] | None = None,
+    limit: int | None = None,
+    target_sent: int | None = None,
+    stop_check: Callable[[], bool] | None = None,
+    on_result: Callable[[dict[str, Any]], None] | None = None,
+    wait_fn: Callable[[], None] | None = None,
+) -> dict[str, Any]:
+    """Run split-pane 1-Click Apply across ZipRecruiter search pages."""
+    answer_bank = answer_bank if answer_bank is not None else {}
+    profile = profile or {}
+    already = set(already_ids or set())
+    counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
+    processed = 0
+    blocked_reason = ""
+
+    for kw in keywords_list:
+        for page_num in range(1, max(1, int(max_pages)) + 1):
+            if target_sent is not None and counts["submitted"] >= target_sent:
+                return {**counts, "blocked": blocked_reason}
+            if limit is not None and processed >= limit:
+                return {**counts, "blocked": blocked_reason}
+            if stop_check and stop_check():
+                return {**counts, "blocked": blocked_reason}
+
+            search_url = build_search_url(
+                keywords=kw,
+                location=location,
+                page_num=page_num,
+                remote_only=remote_only,
+            )
+            logger.info("ZipRecruiter split-pane search [%s p.%d]: %s", kw, page_num, search_url)
+            if page.is_closed():
+                page = page.context.new_page()
+            page_load_failed = False
+            for _attempt in range(2):
+                try:
+                    page.goto(search_url, wait_until="domcontentloaded", timeout=30000)
+                    break
+                except Exception as exc:
+                    msg = str(exc).lower()
+                    if "closed" in msg:
+                        page = page.context.new_page()
+                        continue
+                    if "timeout" in msg and _attempt == 0:
+                        page.wait_for_timeout(1500)
+                        continue
+                    logger.warning("ZipRecruiter search page failed (%s): %s — skipping page.", search_url, exc)
+                    page_load_failed = True
+                    break
+            else:
+                page_load_failed = True
+            if page_load_failed:
+                continue
+            page.wait_for_timeout(1800)
+
+            if is_cloudflare_challenge(page):
+                blocked_reason = "cloudflare_challenge"
+                logger.warning("Cloudflare challenge detected on %s — halting immediately.", search_url)
+                return {**counts, "blocked": blocked_reason}
+
+            cards = page.locator("article")
+            total_cards = cards.count()
+            if total_cards == 0:
+                logger.info("No cards on %s page %d; moving to next query.", kw, page_num)
+                break
+
+            page_cards: list[dict[str, Any]] = page.evaluate(
+                """
+                () => Array.from(document.querySelectorAll('article')).map((c, idx) => {
+                  const titleBtn = c.querySelector('[data-testid="job-card-activation"]');
+                  const compEl = c.querySelector('[data-testid="job-card-company"], a[href*="/co/"], span[class*="company"]');
+                  const text = (c.innerText || '').toLowerCase();
+                  return {
+                    idx,
+                    title: (titleBtn?.innerText || '').trim(),
+                    company: (compEl?.innerText || '').trim(),
+                    hasOneClick: text.includes('1-click apply') || text.includes('quick apply'),
+                  };
+                })
+                """
+            )
+
+            eligible_cards = [
+                c for c in page_cards
+                if c.get("title") and (not quick_apply_only or c.get("hasOneClick"))
+            ]
+            if not eligible_cards:
+                continue
+
+            for card in eligible_cards:
+                if target_sent is not None and counts["submitted"] >= target_sent:
+                    return {**counts, "blocked": blocked_reason}
+                if limit is not None and processed >= limit:
+                    return {**counts, "blocked": blocked_reason}
+                if stop_check and stop_check():
+                    return {**counts, "blocked": blocked_reason}
+
+                title = str(card["title"])
+                company = str(card.get("company") or "")
+                dedupe_key = _job_dedupe_key(title, company)
+                if dedupe_key in already:
+                    continue
+
+                idx = int(card["idx"])
+                card_loc = cards.nth(idx)
+                act_btn = card_loc.locator('[data-testid="job-card-activation"]').first
+                if act_btn.count() == 0:
+                    continue
+
+                processed += 1
+                try:
+                    _close_any_modal(page)
+                    act_btn.scroll_into_view_if_needed()
+                    act_btn.click(timeout=4000)
+                    try:
+                        page.wait_for_selector('[data-testid="apply-now-button"]', timeout=2000)
+                    except Exception:
+                        pass
+                    page.wait_for_timeout(450)
+                except Exception as exc:
+                    counts["failed"] += 1
+                    already.add(dedupe_key)
+                    if on_result:
+                        on_result({
+                            "job_id": dedupe_key,
+                            "title": title,
+                            "company": company,
+                            "url": search_url,
+                            "status": "failed",
+                            "reason": str(exc),
+                            "application_id": "",
+                        })
+                    continue
+
+                if is_cloudflare_challenge(page):
+                    blocked_reason = "cloudflare_challenge"
+                    return {**counts, "blocked": blocked_reason}
+
+                current_url = page.url
+                job_id = extract_job_id_from_url(current_url) if "lk=" in current_url else dedupe_key
+                if job_id in already:
+                    already.add(dedupe_key)
+                    continue
+
+                apply_btn = page.locator('[data-testid="apply-now-button"]').first
+                if apply_btn.count() == 0:
+                    res = {"status": "skipped", "reason": "unavailable_offsite_ats", "application_id": "", "url": current_url}
+                else:
+                    try:
+                        page.wait_for_function(
+                            """() => {
+                              const b = document.querySelector('[data-testid="apply-now-button"]');
+                              return b && b.getAttribute('aria-disabled') !== 'true' && b.getAttribute('aria-busy') !== 'true';
+                            }""",
+                            timeout=2500,
+                        )
+                    except Exception:
+                        pass
+                    tag_name = (apply_btn.evaluate("e => e.tagName") or "").upper()
+                    btn_text = (apply_btn.inner_text() or "").strip().lower()
+                    btn_aria = (apply_btn.get_attribute("aria-label") or "").strip().lower()
+
+                    if "applied" in btn_text or "applied" in btn_aria:
+                        res = {"status": "skipped", "reason": "already_applied", "application_id": "", "url": current_url}
+                    elif tag_name == "A" or "opens in new tab" in btn_aria or "company site" in btn_text:
+                        offsite_href = (apply_btn.get_attribute("href") or "").strip() if tag_name == "A" else ""
+                        res = {
+                            "status": "skipped",
+                            "reason": "unavailable_offsite_ats",
+                            "application_id": "",
+                            "url": current_url,
+                            "offsite_url": offsite_href,
+                        }
+                    elif not any(
+                        tok in btn_text or tok in btn_aria
+                        for tok in ("1-click apply", "quick apply", "continue")
+                    ):
+                        res = {"status": "skipped", "reason": "unavailable_offsite_ats", "application_id": "", "url": current_url}
+                    elif not send:
+                        res = {"status": "ready", "reason": "dry_run", "application_id": "", "url": current_url}
+                    else:
+                        try:
+                            apply_btn.click(timeout=4000)
+                            try:
+                                page.wait_for_function(
+                                    """() => {
+                                      const ab = document.querySelector('[data-testid="apply-now-button"]');
+                                      if (ab && /applied/i.test((ab.innerText||'') + ' ' + (ab.getAttribute('aria-label')||''))) return true;
+                                      const bsf = document.querySelector('[data-testid="bsf-main-entrypoint-skip"]');
+                                      if (bsf && bsf.offsetParent !== null) return true;
+                                      const dlgs = Array.from(document.querySelectorAll('[role="dialog"]'));
+                                      return dlgs.some(d => d.offsetParent !== null && /submit|continue|next|skip for now|send a message/i.test(d.innerText || ''));
+                                    }""",
+                                    timeout=4000,
+                                )
+                            except Exception:
+                                pass
+                            res = _submit_opened_modal_or_verify(
+                                page=page,
+                                job_url=current_url,
+                                job_id=job_id,
+                                answer_bank=answer_bank,
+                                profile=profile,
+                                answers_path=answers_path,
+                                job_title=title,
+                                company=company,
+                            )
+                        except Exception as exc:
+                            _close_any_modal(page)
+                            res = {"status": "failed", "reason": str(exc), "application_id": "", "url": current_url}
+
+                log_status = "dry_run" if res["status"] == "ready" else res["status"]
+                counts[log_status] += 1
+                already.add(dedupe_key)
+                already.add(job_id)
+
+                if on_result:
+                    on_result({
+                        "job_id": job_id,
+                        "title": title,
+                        "company": company,
+                        "url": res.get("url") or current_url,
+                        "status": log_status,
+                        "reason": res.get("reason", ""),
+                        "application_id": res.get("application_id", ""),
+                        "offsite_url": res.get("offsite_url", ""),
+                    })
+
+                if wait_fn and log_status in {"submitted", "dry_run"}:
+                    wait_fn()
+
+    return {**counts, "blocked": blocked_reason}

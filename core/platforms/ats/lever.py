@@ -1,0 +1,143 @@
+"""Lever ATS form driver."""
+
+from __future__ import annotations
+
+import logging
+import re
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+from playwright.sync_api import Page
+
+from core.common.browser import goto_with_retry
+from core.common.form_filler import fill_form_fields, find_visible_submit_button, is_visible_captcha
+from core.common.resumes import select_resume_for_job
+
+logger = logging.getLogger(__name__)
+
+_CONFIRM_RE = re.compile(
+    r"(application submitted|thank you for applying|thanks for submitting|we've received your application|received your application)",
+    re.I,
+)
+_LEVER_SUBMIT_SELECTORS = (
+    "#btn-submit",
+    'button.postings-btn:has-text("SUBMIT APPLICATION")',
+    'button:has-text("Submit application")',
+    'button:has-text("Submit Application")',
+)
+
+
+def _extract_company_from_url(job_url: str) -> str:
+    parts = [p for p in urlparse(job_url).path.split("/") if p]
+    return parts[0].replace("-", " ").title() if parts else ""
+
+
+def apply_to_job(
+    page: Page,
+    job_url: str,
+    answer_bank: dict[str, str],
+    profile: dict[str, Any],
+    send: bool = False,
+    answers_path: str = "logs/unknown_questions.json",
+    job_title: str = "",
+    company: str = "",
+) -> dict[str, Any]:
+    """Open a Lever job URL, fill the application form, and optionally submit."""
+    target_url = job_url.strip()
+    if "jobs.lever.co" in target_url and not target_url.rstrip("/").endswith("/apply"):
+        target_url = f"{target_url.rstrip('/')}/apply"
+
+    goto_with_retry(page, target_url)
+    try:
+        page.wait_for_selector('#btn-submit, input[name="name"], a.postings-btn', timeout=5000)
+    except Exception:
+        pass
+    page.wait_for_timeout(800)
+
+    if is_visible_captcha(page):
+        return {"status": "blocked", "reason": "captcha_challenge", "url": job_url}
+
+    apply_link = page.locator('a.postings-btn:has-text("Apply for this job"), a[href$="/apply"]').first
+    if find_visible_submit_button(page, _LEVER_SUBMIT_SELECTORS) is None and apply_link.count() and apply_link.is_visible():
+        apply_link.click()
+        page.wait_for_timeout(1200)
+
+    comp = company or _extract_company_from_url(job_url)
+    title = job_title
+    if not title:
+        try:
+            h2 = page.locator("h2").first
+            if h2.count():
+                title = (h2.inner_text() or "").strip()
+        except Exception:
+            pass
+
+    full_name = str(profile.get("fullName") or f"{profile.get('firstName', '')} {profile.get('lastName', '')}").strip()
+    field_map = {
+        'input[name="name"]': full_name,
+        'input[name="email"]': str(profile.get("email") or ""),
+        'input[name="phone"]': str(profile.get("phone") or ""),
+        'input[name="org"]': str(profile.get("currentCompany") or ""),
+        'input[name="urls[LinkedIn]"]': str(profile.get("linkedin") or ""),
+        'input[name="urls[GitHub]"]': str(profile.get("github") or ""),
+        'input[name="urls[Portfolio]"]': str(profile.get("website") or ""),
+    }
+    for selector, value in field_map.items():
+        if not value:
+            continue
+        loc = page.locator(selector).first
+        try:
+            if loc.count() and loc.is_visible() and not (loc.input_value() or "").strip():
+                loc.fill(value)
+        except Exception:
+            pass
+
+    resume_path = select_resume_for_job(title, profile)
+    file_input = page.locator('input[type="file"]').first
+    if resume_path and Path(resume_path).exists() and file_input.count():
+        try:
+            file_input.set_input_files(str(Path(resume_path).resolve()))
+            page.wait_for_timeout(500)
+        except Exception:
+            pass
+
+    ok, filled, skip_reason = fill_form_fields(
+        page,
+        page,
+        answer_bank,
+        profile,
+        answers_path=answers_path,
+        job_title=title,
+        company=comp,
+        require_all_required=False,
+    )
+    if not ok:
+        return {"status": "skipped", "reason": skip_reason or "form_incomplete", "url": job_url, "filled": filled}
+
+    if is_visible_captcha(page):
+        return {"status": "blocked", "reason": "captcha_challenge", "url": job_url, "filled": filled}
+
+    submit_btn = find_visible_submit_button(page, _LEVER_SUBMIT_SELECTORS)
+    if submit_btn is None:
+        return {"status": "skipped", "reason": "no_submit_button", "url": job_url, "filled": filled}
+
+    if not send:
+        return {"status": "dry_run", "reason": "send_disabled", "url": job_url, "filled": filled}
+
+    submit_btn.click()
+    page.wait_for_timeout(2500)
+
+    if is_visible_captcha(page):
+        return {"status": "blocked", "reason": "captcha_after_submit", "url": job_url, "filled": filled}
+
+    body_text = ""
+    try:
+        body_text = page.locator("body").inner_text()[:2500]
+    except Exception:
+        pass
+
+    if "/thanks" in page.url.lower() or _CONFIRM_RE.search(body_text):
+        return {"status": "submitted", "reason": "lever_submitted", "url": job_url, "filled": filled}
+
+    return {"status": "failed", "reason": "lever_no_confirmation", "url": job_url, "filled": filled}

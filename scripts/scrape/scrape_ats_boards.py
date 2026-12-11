@@ -1,0 +1,339 @@
+"""Scrape public unauthenticated Greenhouse, Lever, and Ashby AI company JSON feeds into queue/ats_overflow.jsonl."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+import yaml
+from curl_cffi import requests as curl_requests
+
+ROOT_DIR = Path(__file__).resolve().parent.parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from core.common.logger import get_logger
+from core.platforms.ats.overflow import classify_ats, record_overflow_url
+
+logger = get_logger(__name__)
+
+DEFAULT_TITLE_KEYWORDS: tuple[str, ...] = (
+    "ai",
+    "llm",
+    "ml",
+    "nlp",
+    "genai",
+    "agent",
+    "agentic",
+    "machine learning",
+    "artificial intelligence",
+    "generative",
+    "deep learning",
+    "computer vision",
+    "mlops",
+    "rag",
+    "foundation model",
+    "research scientist",
+)
+
+DEFAULT_SLUGS: dict[str, list[str]] = {
+    # Expanded 2026-12-11: 20 slugs produced 923 jobs and then went dry. Bad slugs cost
+    # one warning line each, so breadth is cheap and directly increases supply.
+    "greenhouse": [
+        "anthropic",
+        "scaleai",
+        "databricks",
+        "stripe",
+        "cloudflare",
+        "coreweave",
+        "coinbase",
+        "airbnb",
+        "figma",
+        "discord",
+        "reddit",
+        "robinhood",
+        "doordash",
+        "instacart",
+        "affirm",
+        "brex",
+        "gusto",
+        "flexport",
+        "samsara",
+        "asana",
+        "dropbox",
+        "pinterest",
+        "duolingo",
+        "benchling",
+        "gitlab",
+        "hashicorp",
+        "dbtlabs",
+        "vercel",
+        "mongodb",
+        "confluent",
+        "datadog",
+        "elastic",
+        "okta",
+        "twilio",
+        "wiz",
+        "snyk",
+        "fivetran",
+        "airtable",
+        "rippling",
+        "checkr",
+        "carta",
+        "plaid",
+        "amplitude",
+        "segment",
+        "retool",
+        "grafanalabs",
+        "clickhouse",
+        "snowflake",
+        "astronomer",
+        "temporal",
+    ],
+    "lever": [
+        "palantir",
+        "zoox",
+        "spotify",
+        "mistral",
+        "attentive",
+        "kraken",
+        "netlify",
+        "pave",
+        "cerebral",
+        "away",
+        "podium",
+        "outreach",
+        "highspot",
+        "xai",
+        "sardine",
+    ],
+    "ashby": [
+        "openai",
+        "harvey",
+        "sierra",
+        "ramp",
+        "notion",
+        "perplexity",
+        "cognition",
+        "cohere",
+        "langchain",
+        "elevenlabs",
+        "modal",
+        "supabase",
+        "linear",
+        "clay",
+        "hex",
+        "writer",
+        "glean",
+        "cursor",
+        "anysphere",
+        "replit",
+        "vanta",
+        "rippling-ashby",
+        "deel",
+        "mercury",
+        "together-ai",
+        "fireworks-ai",
+        "baseten",
+        "fal",
+    ],
+}
+
+
+def matches_ai_title(title: str, keywords: list[str] | tuple[str, ...] | None = None) -> bool:
+    """Return True if a job title matches AI/ML/LLM/Agent keywords using word boundaries for short acronyms."""
+    low = (title or "").lower()
+    terms = keywords or DEFAULT_TITLE_KEYWORDS
+    for kw in terms:
+        term = str(kw).strip().lower()
+        if not term:
+            continue
+        if len(term) <= 4 and term.isalpha():
+            if re.search(rf"\b{re.escape(term)}\b", low):
+                return True
+        elif term in low:
+            return True
+    return False
+
+
+def _load_existing_urls(queue_path: Path) -> set[str]:
+    seen: set[str] = set()
+    if not queue_path.exists():
+        return seen
+    for line in queue_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        raw = line.strip()
+        if not raw:
+            continue
+        try:
+            url = str(json.loads(raw).get("url") or "").strip()
+            if url:
+                seen.add(url)
+        except json.JSONDecodeError:
+            pass
+    return seen
+
+
+def discover_slugs_from_overflow(queue_path: Path) -> dict[str, set[str]]:
+    """Extract Greenhouse, Lever, and Ashby company board slugs from existing overflow items."""
+    discovered: dict[str, set[str]] = {"greenhouse": set(), "lever": set(), "ashby": set()}
+    if not queue_path.exists():
+        return discovered
+    for line in queue_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        raw = line.strip()
+        if not raw:
+            continue
+        try:
+            url = str(json.loads(raw).get("url") or "").strip()
+        except json.JSONDecodeError:
+            continue
+        if not url:
+            continue
+        ats = classify_ats(url)
+        parsed = urlparse(url)
+        parts = [p for p in parsed.path.split("/") if p]
+        if not parts:
+            continue
+        if ats == "greenhouse" and "greenhouse.io" in parsed.netloc.lower() and parts[0] != "embed":
+            discovered["greenhouse"].add(parts[0].lower())
+        elif ats == "lever" and "lever.co" in parsed.netloc.lower():
+            discovered["lever"].add(parts[0].lower())
+        elif ats == "ashby" and "ashbyhq.com" in parsed.netloc.lower():
+            discovered["ashby"].add(parts[0].lower())
+    return discovered
+
+
+def fetch_greenhouse_board(slug: str, title_keywords: list[str] | tuple[str, ...] | None = None) -> list[dict[str, str]]:
+    """Fetch AI jobs from public Greenhouse boards-api JSON."""
+    url = f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs"
+    resp = curl_requests.get(url, impersonate="chrome124", timeout=15)
+    if resp.status_code != 200:
+        return []
+    jobs = (resp.json() or {}).get("jobs") or []
+    out: list[dict[str, str]] = []
+    for job in jobs:
+        title = str(job.get("title") or "").strip()
+        job_url = str(job.get("absolute_url") or "").strip()
+        if not title or not job_url or not matches_ai_title(title, title_keywords):
+            continue
+        out.append({"ats": "greenhouse", "source": f"boards_api:{slug}", "title": title, "company": slug.title(), "url": job_url})
+    return out
+
+
+def fetch_lever_board(slug: str, title_keywords: list[str] | tuple[str, ...] | None = None) -> list[dict[str, str]]:
+    """Fetch AI jobs from public Lever postings JSON."""
+    url = f"https://api.lever.co/v0/postings/{slug}?mode=json"
+    resp = curl_requests.get(url, impersonate="chrome124", timeout=15)
+    if resp.status_code != 200:
+        return []
+    jobs = resp.json() or []
+    if not isinstance(jobs, list):
+        return []
+    out: list[dict[str, str]] = []
+    for job in jobs:
+        title = str(job.get("text") or "").strip()
+        job_url = str(job.get("applyUrl") or job.get("hostedUrl") or "").strip()
+        if not title or not job_url or not matches_ai_title(title, title_keywords):
+            continue
+        out.append({"ats": "lever", "source": f"lever_api:{slug}", "title": title, "company": slug.title(), "url": job_url})
+    return out
+
+
+def fetch_ashby_board(slug: str, title_keywords: list[str] | tuple[str, ...] | None = None) -> list[dict[str, str]]:
+    """Fetch AI jobs from public Ashby job-board JSON."""
+    url = f"https://api.ashbyhq.com/posting-api/job-board/{slug}"
+    resp = curl_requests.get(url, impersonate="chrome124", timeout=15)
+    if resp.status_code != 200:
+        return []
+    jobs = (resp.json() or {}).get("jobs") or []
+    out: list[dict[str, str]] = []
+    for job in jobs:
+        title = str(job.get("title") or "").strip()
+        job_url = str(job.get("applicationUrl") or job.get("jobUrl") or "").strip()
+        if not title or not job_url or not matches_ai_title(title, title_keywords):
+            continue
+        out.append({"ats": "ashby", "source": f"ashby_api:{slug}", "title": title, "company": slug.title(), "url": job_url})
+    return out
+
+
+def scrape_ats_boards(
+    queue_path: str = "queue/ats_overflow.jsonl",
+    config_path: str = "config.yaml",
+    max_per_run: int = 500,
+    dry_run: bool = False,
+) -> dict[str, int]:
+    """Scrape public AI company ATS feeds and append deduplicated AI roles to queue/ats_overflow.jsonl."""
+    cfg: dict[str, Any] = {}
+    if Path(config_path).exists():
+        cfg = yaml.safe_load(Path(config_path).read_text(encoding="utf-8")) or {}
+
+    title_keywords = list((cfg.get("wellfound") or {}).get("title_must_contain") or DEFAULT_TITLE_KEYWORDS)
+    ats_cfg = cfg.get("ats_boards") or {}
+
+    target = Path(queue_path)
+    seen = _load_existing_urls(target)
+    discovered = discover_slugs_from_overflow(target)
+
+    slugs_by_ats: dict[str, list[str]] = {}
+    for ats_name in ("greenhouse", "lever", "ashby"):
+        merged = list(dict.fromkeys(list(ats_cfg.get(ats_name) or DEFAULT_SLUGS[ats_name]) + sorted(discovered.get(ats_name) or set())))
+        slugs_by_ats[ats_name] = merged
+
+    fetchers = {
+        "greenhouse": fetch_greenhouse_board,
+        "lever": fetch_lever_board,
+        "ashby": fetch_ashby_board,
+    }
+
+    counts = {"greenhouse": 0, "lever": 0, "ashby": 0, "total_added": 0, "fetched": 0}
+    for ats_name, slugs in slugs_by_ats.items():
+        fetcher = fetchers[ats_name]
+        for slug in slugs:
+            if counts["total_added"] >= max_per_run:
+                break
+            try:
+                rows = fetcher(slug, title_keywords=title_keywords)
+            except Exception as exc:
+                logger.warning("ATS board fetch failed (%s/%s): %s", ats_name, slug, exc)
+                continue
+            for row in rows:
+                counts["fetched"] += 1
+                if row["url"] in seen:
+                    continue
+                seen.add(row["url"])
+                if not dry_run:
+                    record_overflow_url(
+                        source=row["source"],
+                        title=row["title"],
+                        company=row["company"],
+                        url=row["url"],
+                        queue_path=str(target),
+                    )
+                counts[ats_name] += 1
+                counts["total_added"] += 1
+                if counts["total_added"] >= max_per_run:
+                    break
+    return counts
+
+
+def main() -> int:
+    """CLI entry point for direct public ATS AI job ingestion."""
+    parser = argparse.ArgumentParser(description="Fetch direct public Greenhouse/Lever/Ashby AI jobs into queue/ats_overflow.jsonl.")
+    parser.add_argument("--queue", default="queue/ats_overflow.jsonl", help="Destination ATS overflow JSONL path")
+    parser.add_argument("--config", default="config.yaml", help="Config YAML path")
+    parser.add_argument("--max", type=int, default=500, help="Maximum new AI jobs to queue")
+    parser.add_argument("--dry-run", action="store_true", help="Count matching jobs without writing to queue")
+    args = parser.parse_args()
+
+    stats = scrape_ats_boards(queue_path=args.queue, config_path=args.config, max_per_run=args.max, dry_run=args.dry_run)
+    print(json.dumps(stats))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

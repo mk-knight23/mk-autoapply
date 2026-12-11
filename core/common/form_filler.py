@@ -1,0 +1,902 @@
+"""Shared form-filling & anti-bot helper reused across ATS and job-board Playwright drivers."""
+
+from __future__ import annotations
+
+import os
+import re
+from pathlib import Path
+from typing import Any
+
+from playwright.sync_api import FrameLocator, Locator, Page
+
+from core.common.answers import lookup, record_unknown
+from core.common.cover_letters import generate as generate_cover_letter
+from core.common.resumes import select_resume_for_job
+
+_PROFILE_FIELD_MAP: dict[str, tuple[str, ...]] = {
+    "firstName": ("first name", "given name", "fname", "first_name"),
+    "lastName": ("last name", "family name", "lname", "surname", "last_name"),
+    "fullName": ("full name", "legal name", "your name", "applicant name"),
+    "email": ("email", "e-mail"),
+    "phone": ("phone", "mobile", "telephone", "cell", "contact number"),
+    "headline": ("headline",),
+    "city": ("city", "town", "locality"),
+    "country": ("current country", "country of origin", "country do you reside", "country"),
+    "currentCompany": ("current company", "employer", "most recent company"),
+    "currentTitle": ("current title", "job title", "most recent title"),
+    "linkedin": ("linkedin",),
+    "github": ("github",),
+    "website": ("website", "portfolio", "personal url"),
+}
+
+_SKIP_INPUT_LABELS = {"clear", "clear input", "search", "close"}
+
+
+def is_visible_captcha(page: Page) -> bool:
+    """Return True only when a visible interactive Cloudflare/Turnstile/hCaptcha/reCAPTCHA gate blocks the page."""
+    try:
+        title = (page.title() or "").lower()
+    except Exception:
+        title = ""
+    if any(m in title for m in ("just a moment", "verify you are human", "checking your browser")):
+        return True
+    try:
+        vis_txt = (
+            page.evaluate("() => (document.body && document.body.innerText) ? document.body.innerText.slice(0, 2500) : ''")
+            or ""
+        ).lower()
+    except Exception:
+        vis_txt = ""
+    if any(m in vis_txt for m in ("verify you are human", "additional verification required", "unusual traffic from your computer")):
+        return True
+    try:
+        vis_frames = page.locator(
+            'iframe[src*="challenges.cloudflare.com"]:visible, '
+            'iframe[src*="hcaptcha.com/captcha"]:visible, '
+            '[class*="cf-turnstile"]:visible'
+        ).count()
+        if vis_frames > 0:
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def _clean_phone(value: Any) -> str:
+    """Reduce any phone value to one dialable number.
+
+    Live screenshots showed a SmartApply phone input holding
+    "<number A>, <number B>, <number C>" with a +1 country selector — a list where
+    a single number belongs. Employers see that as a broken application, so every phone
+    fill now passes through here: first segment only, digits/+ preserved, nothing else.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    first = text.split(",")[0].split(";")[0].split("/")[0].strip()
+    cleaned = re.sub(r"[^\d+]", "", first)
+    if cleaned.count("+") > 1:
+        cleaned = "+" + cleaned.replace("+", "")
+    return cleaned
+
+
+def match_profile_value(label_text: str, profile: dict[str, Any]) -> str | None:
+    """Match a field label/name against known candidate profile fields."""
+    low = (label_text or "").lower()
+    for key, keywords in _PROFILE_FIELD_MAP.items():
+        if any(kw in low for kw in keywords):
+            val = str(profile.get(key) or "").strip()
+            if val:
+                return _clean_phone(val) if key == "phone" else val
+    return None
+
+
+def dismiss_cookie_banner(page: Page) -> None:
+    """Close cookie-consent overlays that intercept ATS form Submit clicks.
+
+    The previous version only matched OneTrust's specific ids. A generic
+    `div[role="dialog"][data-ui="cookie-consent"]` therefore survived and every click
+    on the page was intercepted — the ATS run reported one job failure per attempt and
+    produced nothing. The shared helper covers both shapes.
+    """
+    try:
+        from core.common.overlays import dismiss_cookie_consent
+        dismiss_cookie_consent(page)
+    except Exception:
+        pass
+
+
+def essay_fallback(label_text: str, company: str = "", job_title: str = "") -> str | None:
+    """Return a concise tailored AI engineering summary for open-ended screening prompts."""
+    low = (label_text or "").lower().strip()
+    if low.startswith("why ") or any(
+        k in low
+        for k in (
+            "describe",
+            "why are you interested",
+            "why are you applying",
+            "why do you want",
+            "why are you looking",
+            "what interests you",
+            "what excites you",
+            "what inspired",
+            "what aspects",
+            "why would you like to work",
+            "good candidate",
+            "good fit",
+            "strong fit",
+            "makes you a",
+            "explain your experience",
+            "closely match",
+            "skills, talents",
+            "tell us about",
+            "tell us",
+            "most technically complex",
+            "most impactful",
+            "toolkits",
+            "what tools",
+            "key highlights",
+            "academic/industry career",
+            "explain why",
+            "strong match",
+            "specific role feels",
+            "complex technical problem",
+            "ai tools to help",
+            "how do you utilize ai",
+            "coding agents",
+            "proven track record",
+            "share one agent",
+            "what attracted you",
+            "anything else",
+            "additional information",
+            "additional comments",
+            "cover letter",
+        )
+    ):
+        return generate_cover_letter(company=company or "your team", role=job_title or "AI Engineer")
+    return None
+
+
+def resolve_field_answer(
+    label_text: str,
+    answer_bank: dict[str, str],
+    profile: dict[str, Any],
+    company: str = "",
+    job_title: str = "",
+) -> str | None:
+    """Resolve standardized policy/EEO/profile/answer_bank/essay responses for a field label."""
+    low = (label_text or "").lower()
+    if "opt out of ai" in low:
+        return "No"
+    if any(k in low for k in ("prefer to receive updates", "preferred method of contact", "receive updates about your application")):
+        return "Email"
+    if any(k in low for k in ("opt-in to receive email notifications", "refer.io terms", "text consent", "receiving text messages", "recruiting sms", "sms messages")):
+        return "No"
+    if any(
+        k in low
+        for k in (
+            "privacy policy",
+            "privacy notice",
+            "terms of service",
+            "applicant’s statement",
+            "applicant's statement",
+            "i declare that all statements",
+            "verify that i meet the minimum",
+            "consent to the use of ai",
+            "automated employment decision tools",
+            "communication policy",
+            "ai policy",
+            "brighthire",
+            "i certify that all information",
+            "true and complete",
+            "give my consent to these statements",
+            "arbitration",
+            "agreement to arbitrate",
+        )
+    ):
+        return "Yes"
+    if any(
+        k in low
+        for k in (
+            "form cc-305",
+            "disability",
+            "veteran",
+            "vevraa",
+            "hispanic",
+            "interviewed at",
+            "close personal relationship",
+            "outside employment or activity",
+            "related to anyone",
+            "friends or relatives",
+            "know anyone who works",
+            "related employee",
+            "employee of a government",
+            "currently employed or contracted",
+            "previously been employed or contracted",
+            "previously hold a position",
+            "ever been employed",
+        )
+    ):
+        return "No"
+    # Answer bank takes precedence over broad heuristics so that explicit,
+    # curated answers (e.g. "Do you reside in Poland?" -> "No") are honored
+    # instead of being hijacked by generic location/proficiency rules.
+    bank_hit = lookup(label_text, answer_bank)
+    if bank_hit is not None:
+        return bank_hit
+    if ("authorized to work" in low or "legal right to live and work" in low or "legally authorized" in low) and "india" not in low:
+        return "No"
+    if "programming languages" in low or "used in the last" in low:
+        return "Python"
+    if "last ship production code" in low or "ship production code" in low:
+        return "Currently shipping production AI and full-stack code daily (2025-2026)"
+    if "state/province" in low or "state of residence" in low or "which state" in low:
+        return "Maharashtra, India"
+    if low.rstrip(" *:") in {"location", "city", "location city", "current location"}:
+        return "Pune, Maharashtra, India"
+    if any(k in low for k in ("currently live", "currently located", "city of residence", "current residence")):
+        return "Pune, Maharashtra, India"
+    if "working location" in low or "relocate to" in low:
+        return "Remote (Open to Relocation)"
+    if any(k in low for k in ("what is your address", "mailing address", "home address", "street address")):
+        return "Pune, Maharashtra, India"
+    if "programming languages" in low:
+        return "Python (Expert, 3+ yrs), TypeScript/JavaScript (Advanced, 3+ yrs), SQL (Advanced)"
+    if "level of proficiency" in low and ("english" in low or "language" in low):
+        return "Professional / Fluent (C1)"
+    if "which of these have you used" in low or "ai language/framework" in low:
+        return "Python, TypeScript/JavaScript, OpenAI/Anthropic/Gemini APIs, LangGraph, RAG, FastAPI, Docker"
+    if "how did you hear" in low or "first hear" in low:
+        return "Job Board"
+    if "relocation" in low or "willing to relocate" in low or "open to relocat" in low:
+        return "Willing to relocate"
+    if "office" in low and ("days per week" in low or "days/week" in low):
+        return "No"
+    if "authorized to work in the country" in low:
+        return "No"
+    if "require sponsorship" in low or re.search(r"require\w*.*?\bsponsor\w*", low):
+        return "Yes"
+    if "ethnic" in low or low.strip() == "race" or "race or ethnicity" in low:
+        return "Asian"
+    if "sex/gender" in low or low.strip() == "gender":
+        return "Male"
+    return (
+        match_profile_value(label_text, profile)
+        or essay_fallback(label_text, company=company, job_title=job_title)
+    )
+
+
+_GENERIC_PLACEHOLDERS = {
+    "type here...",
+    "type here",
+    "start typing...",
+    "start typing",
+    "pick date...",
+    "pick date",
+    "hello@example.com...",
+    "select...",
+    "choose...",
+}
+
+
+def extract_field_label(root: Page | FrameLocator | Locator, field: Locator) -> str:
+    """Extract readable text label for an input/select/textarea while ignoring generic placeholders and UUID names."""
+    fid = field.get_attribute("id", timeout=1500) or ""
+    candidates: list[str] = []
+    if fid:
+        try:
+            lbl = root.locator(f'label[for="{fid}"]')
+            if lbl.count() > 0:
+                candidates.append((lbl.first.inner_text() or "").strip())
+        except Exception:
+            pass
+    aria_val = (field.get_attribute("aria-label") or "").strip()
+    if aria_val:
+        candidates.append(aria_val)
+    aria_by = (field.get_attribute("aria-labelledby") or "").strip()
+    if aria_by:
+        try:
+            by_txt = field.evaluate(
+                """(el, ids) => ids.split(/\\s+/).map(i => document.getElementById(i)?.innerText || '').join(' ').trim()""",
+                aria_by,
+            )
+            if by_txt:
+                candidates.append(str(by_txt).strip())
+        except Exception:
+            pass
+    try:
+        parent_lbl = field.evaluate(
+            """el => {
+              const p = el.closest('.select__container, .select, [class*="fieldEntry"], .ashby-application-form-field-entry, .field, .application-question, [data-field-id], fieldset, label, div');
+              const l = p ? p.querySelector('label, legend') : null;
+              if (l && l.innerText && l.innerText.trim()) return l.innerText.trim();
+              const sp = p ? p.querySelector('span') : null;
+              return sp ? (sp.innerText || '').trim() : '';
+            }"""
+        )
+        if parent_lbl:
+            candidates.append(str(parent_lbl).strip())
+    except Exception:
+        pass
+    for attr in ("placeholder", "name"):
+        val = (field.get_attribute(attr) or "").strip()
+        if not val:
+            continue
+        if attr == "placeholder" and val.lower() in _GENERIC_PLACEHOLDERS:
+            continue
+        if attr == "name" and re.match(r"^[0-9a-f-]{16,}$", val, re.I):
+            continue
+        candidates.append(val)
+
+    for cand in candidates:
+        low = cand.lower().strip()
+        if low and low not in _SKIP_INPUT_LABELS and not low.startswith("clear "):
+            return cand
+    return ""
+
+
+def _option_matches(opt_txt: str, ans_low: str) -> bool:
+    """Return True if a dropdown or radio option text semantically matches the intended answer."""
+    first_word = re.split(r"[\s,—-]+", ans_low)[0] if ans_low else ""
+    sal_match = False
+    if "120000" in ans_low or "120,000" in ans_low or "100,000" in ans_low:
+        nums = [int(n.replace(",", "")) for n in re.findall(r"\b\d{2,3},\d{3}\b|\b\d{5,6}\b", opt_txt)]
+        k_nums = [int(n) * 1000 for n in re.findall(r"\b(\d{2,3})k\b", opt_txt)]
+        all_nums = nums + k_nums
+        if len(all_nums) >= 2 and min(all_nums) <= 120000 <= max(all_nums):
+            sal_match = True
+        elif len(all_nums) == 1 and abs(all_nums[0] - 120000) <= 30000:
+            sal_match = True
+    yrs_range_match = False
+    if ans_low == "3":
+        rng = re.search(r"(\d+)\s*(?:-|to)\s*(\d+)", opt_txt)
+        if rng and int(rng.group(1)) <= 3 <= int(rng.group(2)):
+            yrs_range_match = True
+    return bool(
+        opt_txt == ans_low
+        or yrs_range_match
+        or (ans_low not in {"male", "india"} and ans_low in opt_txt)
+        or (ans_low == "male" and (re.search(r"\b(male|man)\b", opt_txt) is not None or "decline" in opt_txt or "prefer not" in opt_txt))
+        or (ans_low == "india" and re.search(r"^india(\b|\s|\+)", opt_txt) is not None)
+        or (first_word in {"yes", "no", "india", "3", "email", "asian", "annually"} and opt_txt.startswith(first_word))
+        or (ans_low == "job board" and any(p in opt_txt for p in ("job board", "greenhouse", "career", "online", "other")))
+        or ("relocate" in ans_low and ("willing to relocat" in opt_txt or "open to relocat" in opt_txt or opt_txt.startswith("yes")))
+        or ("sponsor" in ans_low and ("sponsor" in opt_txt or "visa" in opt_txt or opt_txt == "other"))
+        or ("bachelor" in ans_low and "bachelor" in opt_txt)
+        or (first_word == "no" and any(p in opt_txt for p in ("do not", "don't", "decline", "prefer not", "i am not", "not a", "not authorized", "require", "sponsorship", "none of the above")))
+        or (first_word == "yes" and any(p in opt_txt for p in ("i agree", "agree", "acknowledge", "accept", "consent", "open to relocat", "willing to relocat")))
+        or (ans_low == "asian" and any(p in opt_txt for p in ("asian", "decline", "prefer not", "do not wish", "not to disclose")))
+        or (ans_low == "3" and (re.search(r"\b3\b", opt_txt) is not None or any(r in opt_txt for r in ("2-4", "2 - 4", "2 to 4", "3-4", "3 - 4", "3 to 4", "3-5", "3 - 5", "3 to 5", "1-3", "1 - 3", "1 to 3", "3+", "4 years", "2+ years"))))
+        or sal_match
+    )
+
+
+def _menu_options(page: Page):
+    """Options inside a visible react-select menu.
+
+    A global `[role="option"]` query is poisoned by the phone country picker,
+    which renders ~246 options and sits on the same page. Scoping to
+    `.select__menu` is what makes "Yes"/"No" findable at all.
+    """
+    try:
+        menu = page.locator(".select__menu:visible")
+        if menu.count() > 0:
+            return menu.last.locator('[role="option"]')
+    except Exception:
+        pass
+    return page.locator('[role="option"]:visible')
+
+
+def _commit_dropdown_choice(page: Page, root: Page | FrameLocator | Locator, answer: str) -> bool:
+    """Commit an option after typing into a searchable select.
+
+    Greenhouse's React board renders required yes/no questions as ordinary text
+    inputs; typing the answer only filters an option list, which then has to be
+    clicked. Without this the field looks filled in the DOM snapshot but the form
+    state is empty and submit fails validation.
+    """
+    ans_low = (answer or "").strip().lower()
+    if not ans_low:
+        return False
+
+    option_sel = '[role="listbox"] [role="option"]:visible, [role="option"]:visible'
+    for attempt in range(3):
+        try:
+            opts = _menu_options(page)
+            if opts.count() == 0:
+                page.wait_for_timeout(250 + attempt * 150)
+                opts = _menu_options(page)
+            if opts.count() == 0:
+                continue
+            for j in range(min(opts.count(), 30)):
+                opt_txt = (opts.nth(j).inner_text() or "").strip()
+                if _option_matches(opt_txt.lower(), ans_low):
+                    opts.nth(j).click(force=True, timeout=1500)
+                    page.wait_for_timeout(120)
+                    return True
+            # An open list with no textual match: take the first option only when
+            # the answer is a bare yes/no, otherwise leave it for a human.
+            if ans_low in {"yes", "no"} and opts.count() > 0:
+                first = opts.nth(0)
+                if _option_matches((first.inner_text() or "").strip().lower(), ans_low):
+                    first.click(force=True, timeout=1500)
+                    page.wait_for_timeout(120)
+                    return True
+        except Exception:
+            return False
+    return False
+
+
+def fill_form_fields(
+    root: Page | FrameLocator | Locator,
+    page: Page,
+    answer_bank: dict[str, str],
+    profile: dict[str, Any],
+    answers_path: str | None = "logs/unknown_questions.json",
+    job_title: str = "",
+    company: str = "",
+    require_all_required: bool = False,
+) -> tuple[bool, int, str]:
+    """Fill visible file, text, select, combobox, radio, and checkbox controls using core.common rules.
+
+    Returns (ok, filled_count, skip_reason).
+    """
+    filled = 0
+
+    dismiss_cookie_banner(page)
+
+    # 1. File uploads (title-aware resume variant)
+    resume_path = select_resume_for_job(job_title, profile)
+    file_inputs = root.locator('input[type="file"]')
+    for idx in range(file_inputs.count()):
+        fi = file_inputs.nth(idx)
+        try:
+            ctx_lbl = str(fi.evaluate("el => (el.closest('div')?.parentElement?.innerText || '').slice(0, 120)") or "").lower()
+            if "autofill" in ctx_lbl:
+                continue
+        except Exception:
+            pass
+        if resume_path and Path(resume_path).exists():
+            try:
+                fi.set_input_files(str(Path(resume_path).resolve()))
+                filled += 1
+                page.wait_for_timeout(400)
+            except Exception:
+                pass
+        elif fi.get_attribute("required") is not None and require_all_required:
+            return False, filled, "manual_upload_required"
+
+    # 2. Text / email / tel / url / number / date / textarea inputs (skip role="combobox" handled cleanly in Step 4)
+    inputs = root.locator(
+        'input[type="text"], input[type="email"], input[type="tel"], input[type="url"], input[type="number"], input[type="date"], textarea'
+    )
+    for idx in range(inputs.count()):
+        if idx >= inputs.count():
+            break
+        try:
+            field = inputs.nth(idx)
+            if not field.is_visible(timeout=1500) or (field.input_value(timeout=1500) or "").strip():
+                continue
+            if (field.get_attribute("role", timeout=1500) or "").lower() == "combobox":
+                continue
+            label_text = extract_field_label(root, field)
+            if not label_text:
+                continue
+            low_lbl = label_text.lower()
+            if "text messages" in low_lbl or "sms" in low_lbl:
+                continue
+
+            val = resolve_field_answer(label_text, answer_bank, profile, company=company, job_title=job_title)
+            if val is not None:
+                fill_val = str(val)
+                ftype = (field.get_attribute("type", timeout=1500) or "").lower()
+                ph_low = (field.get_attribute("placeholder", timeout=1500) or "").lower()
+                if ftype == "date" or "pick date" in ph_low:
+                    from datetime import date as _date
+                    fill_val = _date.today().isoformat()
+                elif ftype == "number" or (
+                    any(w in low_lbl for w in ("salary", "compensation", "hourly", "amount", "years")) and "$" in fill_val
+                ):
+                    digits = re.findall(r"\d[\d,]*", fill_val)
+                    if digits:
+                        fill_val = digits[0].replace(",", "")
+                try:
+                    field.fill("", timeout=2000)
+                    field.fill(fill_val, timeout=2000)
+                    # A text input may be a searchable select: typing only filters,
+                    # so the matching option still has to be chosen.
+                    if len(fill_val) <= 30:
+                        _commit_dropdown_choice(page, root, fill_val)
+                    filled += 1
+                    if "pick date" in ph_low:
+                        page.keyboard.press("Escape")
+                except Exception:
+                    pass
+            else:
+                record_unknown(label_text, answer_bank, path=answers_path)
+                is_required = (
+                    field.get_attribute("required", timeout=1500) is not None
+                    or field.get_attribute("aria-required", timeout=1500) == "true"
+                )
+                if require_all_required and is_required:
+                    if os.environ.get("MK_NEVER_SKIP") == "1":
+                        # Free-text only. A neutral non-claim ("N/A") is a declined
+                        # answer, not an invented fact — never do this for yes/no,
+                        # clearance, degree, salary or any factual field.
+                        try:
+                            field.fill("N/A")
+                            filled += 1
+                            print(f"[never-skip] filled N/A: {label_text[:70]!r}", flush=True)
+                            continue
+                        except Exception:
+                            pass
+                    _dbg = f"[DBG text] label={label_text!r} type={field.get_attribute('type', timeout=1500)!r} name={field.get_attribute('name', timeout=1500)!r} id={field.get_attribute('id', timeout=1500)!r}"
+                    print(_dbg, flush=True)
+                    return False, filled, f"unanswered_required_question: {label_text}"
+        except Exception as _exc:
+            # Stale/detached locator after DOM re-render — skip this field, keep going.
+            print(f"[DBG text-skip] idx={idx} err={str(_exc).splitlines()[0][:120]}", flush=True)
+            continue
+
+    # 3. Native <select> elements
+    selects = root.locator("select")
+    for idx in range(selects.count()):
+        if idx >= selects.count():
+            break
+        sel = selects.nth(idx)
+        if not sel.is_visible():
+            continue
+        label_text = extract_field_label(root, sel)
+        if not label_text:
+            continue
+        ans = resolve_field_answer(label_text, answer_bank, profile, company=company, job_title=job_title)
+        if ans:
+            try:
+                sel.select_option(label=ans)
+                filled += 1
+            except Exception:
+                opts = sel.locator("option")
+                ans_low = ans.strip().lower()
+                for j in range(opts.count()):
+                    opt_txt = (opts.nth(j).inner_text() or "").strip()
+                    if _option_matches(opt_txt.lower(), ans_low):
+                        try:
+                            sel.select_option(label=opt_txt)
+                            filled += 1
+                        except Exception:
+                            pass
+                        break
+        else:
+            record_unknown(label_text, answer_bank, path=answers_path)
+            if require_all_required and sel.get_attribute("required") is not None:
+                _opts = []
+                try:
+                    _o = sel.locator("option")
+                    _opts = [(_o.nth(k).inner_text() or "").strip() for k in range(min(_o.count(), 8))]
+                except Exception:
+                    pass
+                print(f"[DBG select] label={label_text!r} name={sel.get_attribute('name')!r} id={sel.get_attribute('id')!r} options={_opts}", flush=True)
+                return False, filled, f"unanswered_required_question: {label_text}"
+
+    # 4. React-Select / ARIA combobox inputs (input[role="combobox"] / button[role="combobox"])
+    combos = root.locator('input[role="combobox"]:visible, button[role="combobox"][aria-label]:visible')
+    for idx in range(combos.count()):
+        if idx >= combos.count():
+            break
+        cb = combos.nth(idx)
+        cb_id = cb.get_attribute("id") or ""
+        if "iti-" in cb_id:
+            continue
+        try:
+            existing_val = str(
+                cb.evaluate(
+                    "el => (el.closest('.select__control')?.querySelector('.select__single-value, .select__multi-value__label')?.innerText || '').trim()"
+                )
+                or ""
+            )
+            if existing_val:
+                continue
+        except Exception:
+            pass
+        label_text = extract_field_label(root, cb)
+        if not label_text or label_text.lower() in {"search", "no country selected"}:
+            continue
+        ans = resolve_field_answer(label_text, answer_bank, profile, company=company, job_title=job_title)
+        if not ans:
+            record_unknown(label_text, answer_bank, path=answers_path)
+            is_req = (
+                cb.get_attribute("aria-required") == "true"
+                or cb.get_attribute("required") is not None
+                or "*" in label_text
+            )
+            if require_all_required and is_req:
+                print(f"[DBG combo] label={label_text!r} id={cb.get_attribute('id')!r} aria-label={cb.get_attribute('aria-label')!r}", flush=True)
+                return False, filled, f"unanswered_required_question: {label_text}"
+            continue
+        try:
+            page.keyboard.press("Escape")
+            ctrl = cb.locator('xpath=ancestor::div[contains(@class,"select__control")][1]').first
+            if ctrl.count() and ctrl.is_visible():
+                ctrl.scroll_into_view_if_needed(timeout=1500)
+                ctrl.click(force=True, timeout=2000)
+            else:
+                cb.scroll_into_view_if_needed(timeout=1500)
+                cb.click(force=True, timeout=2000)
+            page.wait_for_timeout(300)
+            opts = _menu_options(page)
+            if opts.count() == 0:
+                page.wait_for_timeout(200)
+                opts = _menu_options(page)
+            ans_low = ans.strip().lower()
+            picked = False
+            for j in range(opts.count()):
+                opt_txt = (opts.nth(j).inner_text() or "").strip()
+                if _option_matches(opt_txt.lower(), ans_low):
+                    opts.nth(j).click(force=True, timeout=2000)
+                    filled += 1
+                    picked = True
+                    page.wait_for_timeout(150)
+                    break
+            if not picked and str(cb.evaluate("e => e.tagName") or "INPUT").upper() == "INPUT":
+                fw = re.split(r"[\s,—-]+", ans.strip())[0]
+                type_str = fw if fw.lower() in {"yes", "no", "india", "male", "asian"} else (
+                    "Mumbai" if "location" in label_text.lower() and "working" not in label_text.lower() else ans[:24]
+                )
+                cb.fill(type_str)
+                opts2 = _menu_options(page)
+                for _poll in range(8):
+                    page.wait_for_timeout(250)
+                    opts2 = _menu_options(page)
+                    if opts2.count() > 0:
+                        break
+                if opts2.count() == 0 and any(k in label_text.lower() for k in ("currently live", "currently located", "country")):
+                    cb.fill("India")
+                    for _poll in range(6):
+                        page.wait_for_timeout(250)
+                        opts2 = page.locator('[role="listbox"] [role="option"]:visible, [role="option"]:visible')
+                        if opts2.count() > 0:
+                            break
+                for j in range(opts2.count()):
+                    opt_txt = (opts2.nth(j).inner_text() or "").strip()
+                    if _option_matches(opt_txt.lower(), ans_low) or any(
+                        k in label_text.lower() for k in ("currently located", "currently live", "location", "city", "country")
+                    ):
+                        opts2.nth(j).click(force=True, timeout=2000)
+                        filled += 1
+                        picked = True
+                        page.wait_for_timeout(150)
+                        break
+            if not picked:
+                page.keyboard.press("Escape")
+                is_req = (
+                    cb.get_attribute("aria-required") == "true"
+                    or cb.get_attribute("required") is not None
+                    or "*" in label_text
+                )
+                if require_all_required and is_req:
+                    return False, filled, f"unanswered_required_question: {label_text}"
+        except Exception:
+            try:
+                page.keyboard.press("Escape")
+            except Exception:
+                pass
+
+    # 5. Radio groups (fieldset + [role="radiogroup"] with aria-labelledby div[role="radio"])
+    groups = root.locator('fieldset, [role="radiogroup"]')
+    for idx in range(groups.count()):
+        if idx >= groups.count():
+            break
+        grp = groups.nth(idx)
+        if not grp.is_visible():
+            continue
+        if grp.locator('input[type="radio"], [role="radio"]').count() == 0:
+            continue
+        already = bool(
+            grp.evaluate(
+                """el => [...el.querySelectorAll('input[type="radio"]')].some(i => i.checked)
+                     || [...el.querySelectorAll('[role="radio"]')].some(r => r.getAttribute('aria-checked') === 'true')"""
+            )
+        )
+        if already:
+            continue
+        q_text = str(
+            grp.evaluate(
+                """el => {
+                  const leg = el.querySelector('legend');
+                  if (leg && leg.innerText.trim()) return leg.innerText.trim();
+                  const aria = (el.getAttribute('aria-label') || '').trim();
+                  if (aria) return aria;
+                  const lblId = el.getAttribute('aria-labelledby');
+                  if (lblId) {
+                    const t = document.getElementById(lblId);
+                    if (t && t.innerText.trim()) return t.innerText.trim();
+                  }
+                  const prev = el.previousElementSibling;
+                  if (prev && prev.innerText && prev.innerText.trim().length > 4) return prev.innerText.trim();
+                  const pe = el.closest('[class*="fieldEntry"], .ashby-application-form-field-entry');
+                  const pel = pe ? pe.querySelector('label') : null;
+                  if (pel && pel.innerText && pel.innerText.trim()) return pel.innerText.trim();
+                  return '';
+                }"""
+            )
+            or ""
+        ).strip()
+        if not q_text or q_text.lower() in {"yes", "no", "annually", "yearly", "hourly", "monthly"}:
+            continue
+        ans = resolve_field_answer(q_text, answer_bank, profile, company=company, job_title=job_title)
+        if ans:
+            ans_low = ans.strip().lower()
+            targets = [ans_low]
+            fw = re.split(r"[\s,—-]+", ans_low)[0] if ans_low else ""
+            if fw and fw not in targets:
+                targets.append(fw)
+            if fw == "yes":
+                targets.extend(["i agree", "agree", "acknowledge", "consent"])
+            elif fw == "no":
+                targets.extend(["do not", "decline", "prefer not", "i am not", "not a protected"])
+            clicked = bool(
+                grp.evaluate(
+                    """(el, targets) => {
+                      const hit = (txt) => txt && targets.some(t => t === 'male' ? /\\b(male|man)\\b/i.test(txt) : (txt === t || txt.startsWith(t + ' ') || txt.includes(t)));
+                      for (const r of el.querySelectorAll('[role="radio"], input[type="radio"]')) {
+                        const lid = r.getAttribute('aria-labelledby');
+                        const le = lid ? document.getElementById(lid) : null;
+                        const forEl = r.id ? document.querySelector(`label[for="${r.id}"]`) : null;
+                        const txt = (le?.innerText || forEl?.innerText || r.getAttribute('aria-label') || r.closest('label')?.innerText || r.closest('div')?.parentElement?.innerText || '').trim().toLowerCase();
+                        if (hit(txt)) { r.click(); return true; }
+                      }
+                      for (const l of el.querySelectorAll('label')) {
+                        if (hit((l.innerText || '').trim().toLowerCase())) { l.click(); return true; }
+                      }
+                      return false;
+                    }""",
+                    targets,
+                )
+            )
+            if clicked:
+                filled += 1
+                continue
+        record_unknown(q_text, answer_bank, path=answers_path)
+        if require_all_required:
+            _ropts = []
+            try:
+                _ropts = grp.evaluate(
+                    """el => [...el.querySelectorAll('[role="radio"], input[type="radio"]')].map(r => {
+                        const lid = r.getAttribute('aria-labelledby');
+                        const le = lid ? document.getElementById(lid) : null;
+                        const forEl = r.id ? document.querySelector(`label[for="${r.id}"]`) : null;
+                        return (le?.innerText || forEl?.innerText || r.getAttribute('aria-label') || r.closest('label')?.innerText || '').trim();
+                    }).filter(Boolean).slice(0, 10)"""
+                )
+            except Exception:
+                pass
+            print(f"[DBG radio] q={q_text!r} ans={ans!r} options={_ropts}", flush=True)
+            return False, filled, f"unanswered_required_question: {q_text}"
+
+    # 5b. Ashby / React Yes-No toggle button groups inside [class*="fieldEntry"]
+    entries = root.locator('[class*="fieldEntry"]:visible, .ashby-application-form-field-entry:visible')
+    for idx in range(entries.count()):
+        if idx >= entries.count():
+            break
+        entry = entries.nth(idx)
+        yes_btn = entry.locator('button:text-is("Yes")').first
+        no_btn = entry.locator('button:text-is("No")').first
+        if not (yes_btn.count() and no_btn.count() and yes_btn.is_visible()):
+            continue
+        q_lbl = ""
+        try:
+            q_lbl = str(
+                entry.evaluate(
+                    """el => {
+                      const l = el.querySelector('label');
+                      return l ? (l.innerText || '').trim() : '';
+                    }"""
+                )
+                or ""
+            ).strip()
+        except Exception:
+            pass
+        if not q_lbl:
+            continue
+        ans = resolve_field_answer(q_lbl, answer_bank, profile, company=company, job_title=job_title)
+        if ans:
+            fw = re.split(r"[\s,—-]+", ans.strip().lower())[0]
+            try:
+                if fw == "yes":
+                    yes_btn.click(timeout=1500)
+                    filled += 1
+                    continue
+                if fw == "no":
+                    no_btn.click(timeout=1500)
+                    filled += 1
+                    continue
+            except Exception:
+                pass
+        else:
+            record_unknown(q_lbl, answer_bank, path=answers_path)
+
+    # 5c. Multi-checkbox <fieldset> question groups (e.g., Greenhouse AI opt-out / contact preference groups)
+    cb_groups = root.locator("fieldset:visible")
+    for idx in range(cb_groups.count()):
+        if idx >= cb_groups.count():
+            break
+        grp = cb_groups.nth(idx)
+        cboxes = grp.locator('input[type="checkbox"]')
+        if cboxes.count() < 2:
+            continue
+        already_checked = bool(grp.evaluate("el => [...el.querySelectorAll('input[type=\"checkbox\"]')].some(i => i.checked)"))
+        if already_checked:
+            continue
+        q_lbl = str(
+            grp.evaluate("el => (el.querySelector('legend')?.innerText || el.querySelector('label')?.innerText || '').trim()") or ""
+        ).strip()
+        if not q_lbl:
+            continue
+        ans = resolve_field_answer(q_lbl, answer_bank, profile, company=company, job_title=job_title)
+        if ans:
+            ans_low = ans.strip().lower()
+            picked_cb = bool(
+                grp.evaluate(
+                    """(el, ansLow) => {
+                      const fw = ansLow.split(/[\\s,—-]+/)[0];
+                      for (const box of el.querySelectorAll('input[type="checkbox"]')) {
+                        const lbl = (box.id ? document.querySelector(`label[for="${box.id}"]`)?.innerText : '') || box.closest('label')?.innerText || '';
+                        const low = lbl.trim().toLowerCase();
+                        if (!low) continue;
+                        if (low === ansLow || low.startsWith(fw + ' ') || low.startsWith(fw + '-') || (ansLow.length > 2 && low.includes(ansLow))) {
+                          box.click();
+                          return true;
+                        }
+                      }
+                      return false;
+                    }""",
+                    ans_low,
+                )
+            )
+            if picked_cb:
+                filled += 1
+                continue
+
+    # 6. Standalone affirmation / consent checkboxes (skip checkbox fieldsets already handled cleanly in 5c)
+    boxes = root.locator('input[type="checkbox"]:visible')
+    for idx in range(boxes.count()):
+        if idx >= boxes.count():
+            break
+        cb = boxes.nth(idx)
+        if cb.is_checked():
+            continue
+        in_multi_fieldset = False
+        try:
+            in_multi_fieldset = bool(
+                cb.evaluate("el => { const fs = el.closest('fieldset'); return !!(fs && fs.querySelectorAll('input[type=\"checkbox\"]').length >= 2); }")
+            )
+        except Exception:
+            pass
+        if in_multi_fieldset:
+            continue
+        lbl = extract_field_label(root, cb).lower()
+        req = cb.get_attribute("required") is not None or cb.get_attribute("aria-required") == "true"
+        if req or any(k in lbl for k in ("agree", "certify", "affirm", "acknowledge", "confirm", "understand", "truthful", "consent", "allow")):
+            try:
+                cb.check(force=True)
+                filled += 1
+            except Exception:
+                pass
+
+    return True, filled, ""
+
+
+def find_visible_submit_button(root: Page | FrameLocator | Locator, selectors: tuple[str, ...]) -> Locator | None:
+    """Search selectors in priority order and return the first visible submit button."""
+    for sel in selectors:
+        try:
+            group = root.locator(sel)
+            cnt = group.count()
+            for idx in range(cnt):
+                cand = group.nth(idx)
+                if cand.is_visible():
+                    return cand
+        except Exception:
+            continue
+    return None
+

@@ -1,0 +1,1570 @@
+"""Main orchestrator for MK Auto Apply V2 (parallel threads, resume state, DataDome checkpoints, STOP file)."""
+
+from __future__ import annotations
+
+import argparse
+import atexit
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from core.common import cover_letters
+from core.platforms import builtin, dice, indeed, mygreenhouse, wellfound, ziprecruiter
+from core.platforms.ats import linkedin, overflow
+from core.common.answers import load_answers
+from core.common.browser import ensure_chrome_open, get_context, session_is_alive
+from core.platforms.wellfound.external_client import WellfoundExternalClient
+from core.common.logger import get_logger, get_submitted_job_ids, log_application, log_health
+from core.common.queue_state import QueueState
+from core.common.throttle import Throttle
+from scripts.scrape.scrape_wellfound import scrape_to_queue
+
+logger = get_logger(__name__)
+
+
+def load_yaml(path: str) -> dict[str, Any]:
+    """Load YAML config file."""
+    target = Path(path)
+    if not target.exists():
+        raise FileNotFoundError(f"Config file not found: {path}")
+    with target.open("r", encoding="utf-8") as handle:
+        return yaml.safe_load(handle) or {}
+
+
+def load_json(path: str) -> dict[str, Any]:
+    """Load JSON file if present, otherwise return empty dict."""
+    target = Path(path)
+    if not target.exists():
+        return {}
+    with target.open("r", encoding="utf-8") as handle:
+        return json.load(handle) or {}
+
+
+def read_jsonl(path: str) -> list[dict[str, Any]]:
+    """Read non-empty JSON objects or raw URL lines from a queue file."""
+    target = Path(path)
+    if not target.exists():
+        return []
+    items: list[dict[str, Any]] = []
+    with target.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            raw = line.strip()
+            if not raw:
+                continue
+            try:
+                obj = json.loads(raw)
+                if isinstance(obj, dict):
+                    items.append(obj)
+                elif isinstance(obj, str):
+                    items.append({"url": obj})
+            except json.JSONDecodeError:
+                items.append({"url": raw})
+    return items
+
+
+def _resolve_cover_letter(wf_cfg: dict[str, Any], company: str, title: str) -> str:
+    """Return literal cover letter if configured, or '' so apply_to_job rotates with live startup_name."""
+    raw = str(wf_cfg.get("cover_letter") or "").strip()
+    if not raw or raw.lower() == "rotate":
+        return ""
+    return raw
+
+
+def run_wellfound(
+    config: dict[str, Any],
+    answers: dict[str, str],
+    throttle: Throttle,
+    send: bool,
+    limit: int | None,
+    queue_path: str = "queue/wellfound.jsonl",
+    csv_path: str = "applications.csv",
+    answers_path: str = "logs/unknown_questions.json",
+    profile_dir: str = "./user_data",
+    queue_state_path: str = "queue_state.json",
+    target_sent: int | None = None,
+) -> dict[str, int]:
+    """Process Wellfound queue using persistent Chrome or external curl_cffi client."""
+    counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
+
+    if Path("STOP").exists():
+        logger.warning("STOP file detected — halting Wellfound runner.")
+        print("STOP file detected — halting")
+        return counts
+
+    if not throttle.can_apply():
+        logger.warning("daily cap reached (%d/%d)", throttle.today_count, throttle.max_per_day)
+        print("daily cap reached")
+        return counts
+
+    queue_items = read_jsonl(queue_path)
+    if not queue_items:
+        logger.info("Queue %s is empty; scraping Wellfound first.", queue_path)
+        scrape_to_queue(config=config, queue_path=queue_path, profile_dir=profile_dir)
+        queue_items = read_jsonl(queue_path)
+
+    wf_cfg = config.get("wellfound") or {}
+    cover_letter_only = bool(wf_cfg.get("cover_letter_only", True))
+    use_external = bool(wf_cfg.get("use_external_client", False))
+    must_contain = [str(k).strip() for k in (wf_cfg.get("title_must_contain") or []) if str(k).strip()]
+    kw_pattern = (
+        re.compile(r"\b(?:" + "|".join(re.escape(k).replace(r"\ ", r"[- ]") for k in must_contain) + r")\b", re.I)
+        if must_contain
+        else None
+    )
+
+    state = QueueState(queue_state_path)
+    completed_ids = state.completed("wellfound") | get_submitted_job_ids("wellfound", csv_path=csv_path)
+    prev_cap_failed: set[str] = set()
+    if Path(csv_path).exists():
+        import csv as _csv
+        _perm_prefixes = (
+            "red_qualification_blocker",
+            "unavailable_offsite_ats",
+            "already_applied",
+            "ai_assessment_required",
+        )
+        with Path(csv_path).open("r", encoding="utf-8", newline="") as _fh:
+            for _row in _csv.DictReader(_fh):
+                if (_row.get("platform") or "").strip().lower() != "wellfound":
+                    continue
+                _jid = str(_row.get("job_id") or "").strip()
+                _st = (_row.get("status") or "").strip().lower()
+                _reason = (_row.get("reason") or "").strip()
+                if _st == "skipped" and any(_reason.startswith(p) for p in _perm_prefixes):
+                    completed_ids.add(_jid)
+                elif _st == "failed" and ("does not exist" in _reason.lower() or "http 404" in _reason.lower()):
+                    completed_ids.add(_jid)
+                elif _st == "failed" and "maximum number of active applications" in _reason.lower():
+                    prev_cap_failed.add(_jid)
+    fresh_pending = []
+    retry_pending = []
+    for item in queue_items:
+        jid = str(item.get("id") or "") or (wellfound.extract_job_id_from_url(str(item.get("url") or "")) or "")
+        if not jid or jid in completed_ids:
+            continue
+        if kw_pattern:
+            haystack = f"{item.get('title', '')} {item.get('url', '')}"
+            if not kw_pattern.search(haystack):
+                continue
+        if jid in prev_cap_failed:
+            retry_pending.append(item)
+        else:
+            fresh_pending.append(item)
+    pending = fresh_pending + retry_pending
+
+    if limit is not None:
+        pending = pending[: max(0, limit)]
+
+    if not pending:
+        print("No pending Wellfound jobs in queue.")
+        return counts
+    dd_cfg = config.get("datadome") or {}
+    check_every = max(1, int(dd_cfg.get("check_every_n_applications", 10)))
+    dd_keywords = dd_cfg.get("challenge_keywords")
+
+    def _process_items(page: Any, external_client: Any = None) -> None:
+        consec_active_cap = 0
+        harvested_after_cap = 0
+        harvested_links = 0
+        already_harvested = state.completed("wellfound_harvested")
+        ongoing_cnt = 0
+        try:
+            ongoing_cnt = wellfound.get_ongoing_applications_count(page, external_client=external_client)
+            print(f"[WF] Active Ongoing applications on account: {ongoing_cnt}", flush=True)
+        except Exception:
+            pass
+        cap_threshold = 3 if ongoing_cnt >= 245 else 5
+        for idx, item in enumerate(pending):
+            if target_sent is not None and counts["submitted"] >= target_sent:
+                logger.info("Reached target_sent=%d; stopping batch.", target_sent)
+                break
+
+            if Path("STOP").exists():
+                log_health("wellfound", "stopped", "STOP file detected")
+                print("STOP file detected — halting")
+                break
+
+            if not throttle.can_apply():
+                logger.warning("daily cap reached (%d/%d)", throttle.today_count, throttle.max_per_day)
+                print("daily cap reached")
+                break
+
+            url = str(item.get("url") or "").strip()
+            job_id = str(item.get("id") or "").strip() or (wellfound.extract_job_id_from_url(url) or "")
+            title = str(item.get("title") or f"Job {job_id}")
+            company = str(item.get("company") or "")
+            if not url:
+                url = "https://wellfound.com/jobs"
+            if not job_id:
+                continue
+
+            cover = _resolve_cover_letter(wf_cfg, company=company, title=title)
+            if consec_active_cap >= cap_threshold:
+                if job_id in already_harvested:
+                    continue
+                already_harvested.add(job_id)
+                state.mark_completed("wellfound_harvested", job_id)
+                # Account hit Wellfound's active-app limit; inspect up to 200 fresh listings read-only to harvest offsite ATS links
+                try:
+                    modal = wellfound.get_application_modal(page, job_id=job_id, external_client=external_client)
+                    offsite_url = str(modal.get("offsite_url") or "")
+                    if offsite_url:
+                        added_ov = overflow.record_overflow_url("wellfound", title, modal.get("startup_name") or company, offsite_url)
+                        counts["skipped"] += 1
+                        if added_ov:
+                            harvested_links += 1
+                            print(f"[WF harvest #{harvested_links}] offsite ATS queued: {title} @ {modal.get('startup_name') or company}", flush=True)
+                except Exception:
+                    pass
+                harvested_after_cap += 1
+                if harvested_after_cap >= 200:
+                    break
+                continue
+
+            result = wellfound.apply_to_job(
+                page=page,
+                job_id=job_id,
+                answer_bank=answers,
+                cover=cover,
+                send=send,
+                answers_path=answers_path,
+                external_client=external_client,
+                cover_letter_only=cover_letter_only,
+            )
+            company = result.get("company") or company
+            status = result["status"]
+
+            if status == "ready":
+                print(f"\n[DRY-RUN] job_id={job_id} ({title} @ {company})")
+                print(json.dumps(result["payload"], indent=2))
+                log_application(
+                    platform="wellfound",
+                    job_id=job_id,
+                    title=title,
+                    company=company,
+                    url=url,
+                    status="dry_run",
+                    reason="dry_run",
+                    csv_path=csv_path,
+                )
+                counts["dry_run"] += 1
+            elif status == "submitted":
+                consec_active_cap = 0
+                log_application(
+                    platform="wellfound",
+                    job_id=job_id,
+                    title=title,
+                    company=company,
+                    url=url,
+                    status="submitted",
+                    application_id=result.get("application_id", ""),
+                    csv_path=csv_path,
+                )
+                state.mark_completed("wellfound", job_id)
+                throttle.record_apply()
+                counts["submitted"] += 1
+                print(f"[SUBMITTED #{counts['submitted']}] job_id={job_id} ({title} @ {company}) app_id={result.get('application_id', '')}")
+            elif status == "skipped":
+                offsite_url = str(result.get("offsite_url") or "")
+                if offsite_url:
+                    overflow.record_overflow_url("wellfound", title, company, offsite_url)
+                log_application(
+                    platform="wellfound",
+                    job_id=job_id,
+                    title=title,
+                    company=company,
+                    url=url,
+                    status="skipped",
+                    reason=result.get("reason", ""),
+                    csv_path=csv_path,
+                )
+                counts["skipped"] += 1
+            else:
+                reason = str(result.get("reason", ""))
+                log_application(
+                    platform="wellfound",
+                    job_id=job_id,
+                    title=title,
+                    company=company,
+                    url=url,
+                    status="failed",
+                    reason=reason,
+                    csv_path=csv_path,
+                )
+                counts["failed"] += 1
+                if "maximum number of active applications" in reason.lower():
+                    consec_active_cap += 1
+                    if consec_active_cap == cap_threshold:
+                        log_health("wellfound", "active_cap_reached", reason)
+                        print(
+                            "Wellfound active-app cap reached — switching to read-only offsite ATS harvest (up to 200 fresh items) to capture Greenhouse/Lever/Ashby/Workable links.",
+                            flush=True,
+                        )
+                else:
+                    consec_active_cap = 0
+
+            # Periodic DataDome challenge checkpoint in headed browser mode
+            if page is not None and send and counts["submitted"] > 0 and counts["submitted"] % check_every == 0 and status == "submitted":
+                challenged, detail = wellfound.check_datadome_challenge(page, keywords=dd_keywords)
+                if challenged:
+                    log_health("wellfound", "DATADOME_CHALLENGE", detail)
+                    Path("STOP").write_text(f"DataDome challenge: {detail}\n", encoding="utf-8")
+                    print(f"DATADOME_CHALLENGE detected — wrote STOP file: {detail}")
+                    break
+                log_health("wellfound", "checkpoint_ok", detail)
+
+            if idx < len(pending) - 1:
+                throttle.wait()
+
+    if use_external:
+        ext_client = WellfoundExternalClient("session.json")
+        _process_items(page=None, external_client=ext_client)
+        return counts
+
+    with get_context(profile_dir=profile_dir, headless=False, tab_domain="wellfound.com") as (_ctx, page):
+        if not session_is_alive(page):
+            log_health("wellfound", "session_dead", "Run scripts/setup_login.py")
+            logger.error("Wellfound session is not authenticated. Run python scripts/setup_login.py first.")
+            print("Not logged in to Wellfound. Run: .venv/bin/python scripts/setup_login.py")
+            return counts
+        log_health("wellfound", "session_ok", page.url)
+        _process_items(page=page, external_client=None)
+
+    return counts
+
+
+def run_linkedin(
+    config: dict[str, Any],
+    profile: dict[str, Any],
+    answers: dict[str, str],
+    throttle: Throttle,
+    send: bool,
+    limit: int | None,
+    driver: str = "extension",
+    browser_queue_path: str = "queue/browser.jsonl",
+    csv_path: str = "applications.csv",
+    answers_path: str = "logs/unknown_questions.json",
+    profile_dir: str = "./user_data",
+    queue_state_path: str = "queue_state.json",
+) -> dict[str, int]:
+    """Run LinkedIn via extension queue prompt (default) or Python Easy Apply driver."""
+    counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
+
+    if driver == "extension":
+        items = read_jsonl(browser_queue_path)
+        print(
+            f"Browser queue has {len(items)} jobs. "
+            "Open Chrome with MK extension loaded and click Start in the popup. Press Enter when done."
+        )
+        input()
+        return counts
+
+    if Path("STOP").exists():
+        print("STOP file detected — halting")
+        return counts
+
+    if not throttle.can_apply():
+        print("daily cap reached")
+        return counts
+
+    li_cfg = config.get("linkedin") or {}
+    keywords = str(li_cfg.get("keywords") or "Software Engineer")
+    location = str(li_cfg.get("location") or "Remote")
+    max_pages = int(li_cfg.get("max_pages", 5))
+    max_session = int(li_cfg.get("max_per_session", 200))
+    max_steps = int((config.get("extension") or {}).get("max_steps_per_modal", 10))
+    state = QueueState(queue_state_path)
+    already_submitted = state.completed("linkedin") | get_submitted_job_ids("linkedin", csv_path=csv_path)
+
+    with get_context(profile_dir=profile_dir, headless=False) as (_ctx, page):
+        job_ids = linkedin.search_easy_apply(page, keywords=keywords, location=location, max_pages=max_pages)
+        pending = [jid for jid in job_ids if jid not in already_submitted][:max_session]
+        if limit is not None:
+            pending = pending[: max(0, limit)]
+
+        for idx, job_id in enumerate(pending):
+            if Path("STOP").exists():
+                print("STOP file detected — halting")
+                break
+            if not throttle.can_apply():
+                print("daily cap reached")
+                break
+            res = linkedin.apply_easy_apply(
+                page=page,
+                job_id=job_id,
+                answer_bank=answers,
+                profile=profile,
+                send=send,
+                answers_path=answers_path,
+                max_steps=max_steps,
+            )
+            status = res["status"]
+            log_status = "dry_run" if status == "ready" else status
+            log_application(
+                platform="linkedin",
+                job_id=job_id,
+                title=f"LinkedIn Job {job_id}",
+                company="",
+                url=res.get("url", f"https://www.linkedin.com/jobs/view/{job_id}/"),
+                status=log_status,
+                reason=res.get("reason", ""),
+                application_id=res.get("application_id", ""),
+                csv_path=csv_path,
+            )
+            counts[log_status] += 1
+            if log_status == "submitted":
+                state.mark_completed("linkedin", job_id)
+                throttle.record_apply()
+            if idx < len(pending) - 1:
+                throttle.wait()
+
+    return counts
+
+
+def run_ziprecruiter(
+    config: dict[str, Any],
+    profile: dict[str, Any],
+    answers: dict[str, str],
+    throttle: Throttle,
+    send: bool,
+    limit: int | None,
+    csv_path: str = "applications.csv",
+    answers_path: str = "logs/unknown_questions.json",
+    profile_dir: str = "./user_data",
+    queue_state_path: str = "queue_state.json",
+    target_sent: int | None = None,
+) -> dict[str, int]:
+    """Search ZipRecruiter and run split-pane 1-Click Apply with throttle, QueueState, and CSV logging."""
+    counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
+    if Path("STOP").exists():
+        print("STOP file detected — halting")
+        return counts
+    if not throttle.can_apply():
+        print("daily cap reached")
+        return counts
+
+    zr_cfg = config.get("ziprecruiter") or {}
+    keywords = str(zr_cfg.get("keywords") or "AI Engineer")
+    raw_queries = zr_cfg.get("queries")
+    queries = [str(q).strip() for q in raw_queries if str(q).strip()] if isinstance(raw_queries, list) else []
+    if not queries:
+        queries = [keywords]
+    location = str(zr_cfg.get("location") or "United States")
+    remote_only = bool(zr_cfg.get("remote_only", True))
+    quick_apply_only = bool(zr_cfg.get("quick_apply_only", True))
+    max_pages = int(zr_cfg.get("max_pages", 20))
+    state = QueueState(queue_state_path)
+    already = state.completed("ziprecruiter") | get_submitted_job_ids("ziprecruiter", csv_path=csv_path)
+    if Path(csv_path).exists():
+        import csv as _csv
+        with Path(csv_path).open("r", encoding="utf-8", newline="") as _fh:
+            for _row in _csv.DictReader(_fh):
+                if (_row.get("platform") or "").strip().lower() != "ziprecruiter":
+                    continue
+                _jid = str(_row.get("job_id") or "").strip()
+                _st = (_row.get("status") or "").strip().lower()
+                _rsn = (_row.get("reason") or "").strip().lower()
+                if _st == "submitted":
+                    already.add(_jid)
+                    already.add(ziprecruiter._job_dedupe_key(_row.get("title") or "", _row.get("company") or ""))
+                elif _st == "skipped" and (
+                    _rsn.startswith(("already_applied", "unavailable_offsite_ats"))
+                    or any(g in _rsn for g in ("onsite", "on site", "hybrid", "metro area", "do you live in", "reside in"))
+                ):
+                    already.add(_jid)
+
+    with get_context(profile_dir=profile_dir, headless=False, keep_open=True, tab_domain="ziprecruiter.com") as (ctx, page):
+        zr_page = next((p for p in ctx.pages if "ziprecruiter.com" in (p.url or "")), page)
+
+        def _on_result(item: dict[str, Any]) -> None:
+            status = str(item.get("status") or "failed")
+            job_id = str(item.get("job_id") or "")
+            title = str(item.get("title") or "")
+            company = str(item.get("company") or "")
+            offsite_url = str(item.get("offsite_url") or "")
+            if offsite_url:
+                overflow.record_overflow_url("ziprecruiter", title, company, offsite_url)
+            log_application(
+                platform="ziprecruiter",
+                job_id=job_id,
+                title=title,
+                company=company,
+                url=str(item.get("url") or ""),
+                status=status,
+                reason=str(item.get("reason") or ""),
+                application_id=str(item.get("application_id") or ""),
+                csv_path=csv_path,
+            )
+            counts[status] = counts.get(status, 0) + 1
+            if status == "submitted":
+                state.mark_completed("ziprecruiter", job_id)
+                throttle.record_apply()
+            target_str = f"/{target_sent}" if target_sent else ""
+            print(
+                f"[ZR sent={counts['submitted']}{target_str} skip={counts['skipped']} dry={counts['dry_run']}] "
+                f"{status}: {item.get('title', '')} @ {item.get('company', '')} "
+                f"{('(' + item.get('reason', '') + ')') if item.get('reason') else ''}",
+                flush=True,
+            )
+
+        res = ziprecruiter.apply_from_search_pages(
+            page=zr_page,
+            keywords_list=queries,
+            location=location,
+            remote_only=remote_only,
+            quick_apply_only=quick_apply_only,
+            max_pages=max_pages,
+            answer_bank=answers,
+            profile=profile,
+            send=send,
+            answers_path=answers_path,
+            already_ids=already,
+            limit=limit,
+            target_sent=target_sent,
+            stop_check=lambda: Path("STOP").exists() or not throttle.can_apply(),
+            on_result=_on_result,
+            wait_fn=throttle.wait,
+        )
+        if res.get("blocked"):
+            log_health("ziprecruiter", "blocked_cloudflare", f"Halted on {res['blocked']}")
+            print(f"HALTED: ZipRecruiter {res['blocked']} detected — please complete verification manually.", flush=True)
+
+    return counts
+
+
+def _acquire_ats_lock(max_age_sec: float = 3 * 3600) -> bool:
+    """One ATS run at a time.
+
+    Two overlapping runs each snapshot "already submitted" when they start, so a
+    job submitted by the first is invisible to the second and gets applied to
+    twice. That is exactly what happened to one Anthropic posting on
+    2026-12-10; a lock file is the cheapest correct fix.
+    """
+    lock = Path(".ats_run.lock")
+
+    def _try_create() -> bool:
+        """Atomically claim the lock. O_EXCL is the whole point.
+
+        Checking `exists()` and then writing is a TOCTOU race: two runs launched in
+        the same second both see no lock and both proceed, which is precisely the
+        duplicate scenario this lock exists to prevent.
+        """
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+        except FileExistsError:
+            return False
+        try:
+            os.write(fd, str(os.getpid()).encode())
+        finally:
+            os.close(fd)
+        atexit.register(_release)
+        return True
+
+    def _release() -> None:
+        """Remove the lock only if it still holds *our* pid.
+
+        An unconditional unlink lets any exiting process delete the lock of the run
+        that legitimately owns it, which silently unprotects a live batch.
+        """
+        try:
+            if lock.read_text(encoding="utf-8").strip() == str(os.getpid()):
+                lock.unlink()
+        except OSError:
+            pass
+
+    if _try_create():
+        return True
+
+    try:
+        age = time.time() - lock.stat().st_mtime
+    except OSError:
+        age = max_age_sec + 1
+
+    if age < max_age_sec:
+        try:
+            pid = lock.read_text(encoding="utf-8").strip()
+        except OSError:
+            pid = "?"
+        print(f"Another ATS run is already active (pid {pid}). Refusing to start.")
+        return False
+
+    # Stale lock from a crashed run: clear it and retry the atomic claim once.
+    try:
+        lock.unlink()
+    except OSError:
+        pass
+    if _try_create():
+        return True
+    print("Another ATS run claimed the lock first. Refusing to start.")
+    return False
+
+
+def run_ats(
+    config: dict[str, Any],
+    profile: dict[str, Any],
+    answers: dict[str, str],
+    throttle: Throttle,
+    send: bool,
+    limit: int | None,
+    queue_path: str = "queue/ats_overflow.jsonl",
+    csv_path: str = "applications.csv",
+    answers_path: str = "logs/unknown_questions.json",
+    profile_dir: str = "./user_data",
+    queue_state_path: str = "queue_state.json",
+    target_sent: int | None = None,
+) -> dict[str, int]:
+    """Process queued offsite Greenhouse/Lever ATS URLs with throttle and CSV logging."""
+    counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
+    if not _acquire_ats_lock():
+        return counts
+    if Path("STOP").exists():
+        print("STOP file detected — halting")
+        return counts
+    if not throttle.can_apply():
+        print("daily cap reached")
+        return counts
+
+    items = read_jsonl(queue_path)
+    if not items:
+        print(f"No overflow ATS items in {queue_path}.")
+        return counts
+
+    state = QueueState(queue_state_path)
+    already = state.completed("ats") | get_submitted_job_ids("ats", csv_path=csv_path)
+    if Path(csv_path).exists():
+        import csv as _csv
+        with Path(csv_path).open("r", encoding="utf-8", newline="") as _fh:
+            for _row in _csv.DictReader(_fh):
+                if (_row.get("platform") or "").strip().lower() == "ats":
+                    rsn = (_row.get("reason") or "")
+                    if any(k in rsn for k in ("no_submit_button", "validation", "captcha", "email_verification", "antibot", "no_confirmation", "unknown_result")):
+                        already.add(str(_row.get("job_id") or "").strip())
+
+    pending: list[dict[str, Any]] = []
+    for item in items:
+        url = str(item.get("url") or "").strip()
+        if not url:
+            continue
+        ats_kind = str(item.get("ats") or overflow.classify_ats(url) or "")
+        if ats_kind not in ("greenhouse", "lever", "ashby", "workable"):
+            continue
+        job_id = str(item.get("id") or hashlib.sha1(url.encode("utf-8")).hexdigest()[:16])
+        if job_id in already:
+            continue
+        item_copy = dict(item)
+        item_copy["id"] = job_id
+        item_copy["ats"] = ats_kind
+        pending.append(item_copy)
+
+    from collections import defaultdict, deque
+
+    buckets: dict[str, deque[dict[str, Any]]] = defaultdict(deque)
+    other_bucket: list[dict[str, Any]] = []
+    for entry in pending:
+        src = str(entry.get("source") or "")
+        if any(src.startswith(p) for p in ("ashby_api:", "lever_api:", "boards_api:")):
+            buckets[src].append(entry)
+        else:
+            other_bucket.append(entry)
+
+    interleaved: list[dict[str, Any]] = []
+    while any(buckets.values()):
+        for key in list(buckets.keys()):
+            if buckets[key]:
+                interleaved.append(buckets[key].popleft())
+    interleaved.extend(other_bucket)
+    pending = interleaved
+
+    if not pending:
+        print("All supported Greenhouse/Lever/Ashby/Workable overflow ATS items are already completed.")
+        return counts
+
+    with get_context(profile_dir=profile_dir, headless=False, keep_open=True, new_tab=True) as (_ctx, ats_page):
+        processed = 0
+        for item in pending:
+            if Path("STOP").exists():
+                print("STOP file detected — halting")
+                break
+            if limit is not None and processed >= limit:
+                break
+            if target_sent is not None and counts["submitted"] >= target_sent:
+                break
+            if not throttle.can_apply():
+                print("daily cap reached")
+                break
+
+            job_id = str(item["id"])
+            title = str(item.get("title") or "")
+            company = str(item.get("company") or "")
+            url = str(item["url"])
+
+            throttle.wait()
+            res = overflow.apply_overflow_item(
+                page=ats_page,
+                item=item,
+                answer_bank=answers,
+                profile=profile,
+                send=send,
+                answers_path=answers_path,
+            )
+            processed += 1
+            status = str(res.get("status") or "failed")
+            reason = str(res.get("reason") or "")
+            csv_status = "skipped" if status == "blocked" else status
+            log_application(
+                platform="ats",
+                job_id=job_id,
+                title=title,
+                company=company,
+                url=url,
+                status=csv_status,
+                reason=reason,
+                csv_path=csv_path,
+            )
+            counts[status] = counts.get(status, 0) + 1
+            if status == "blocked":
+                log_health("ats", reason, f"Blocked on {url}")
+            if status == "submitted":
+                state.mark_completed("ats", job_id)
+                throttle.record_apply()
+            elif reason == "captcha_after_submit":
+                # The submit click may already have landed before the challenge
+                # appeared, so the outcome is unknown. Retrying risks a duplicate
+                # application, which is unrecoverable — exclude it permanently.
+                state.mark_completed("ats", job_id)
+            print(
+                f"[ATS sent={counts['submitted']} skip={counts['skipped']} dry={counts['dry_run']}] "
+                f"{status}: {title} @ {company} {('(' + reason + ')') if reason else ''}",
+                flush=True,
+            )
+
+    return counts
+
+
+def run_indeed(
+    config: dict[str, Any],
+    profile: dict[str, Any],
+    answers: dict[str, str],
+    throttle: Throttle,
+    send: bool,
+    limit: int | None,
+    csv_path: str = "applications.csv",
+    answers_path: str = "logs/unknown_questions.json",
+    profile_dir: str = "./user_data",
+    queue_state_path: str = "queue_state.json",
+    target_sent: int | None = None,
+    assisted: bool = False,
+) -> dict[str, int]:
+    """Search Indeed and run split-pane SmartApply with throttle, QueueState, and CSV logging."""
+    counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
+    if Path("STOP").exists():
+        print("STOP file detected — halting")
+        return counts
+    if not throttle.can_apply():
+        print("daily cap reached")
+        return counts
+
+    in_cfg = config.get("indeed") or {}
+    keywords = str(in_cfg.get("keywords") or "AI Engineer")
+    raw_queries = in_cfg.get("queries")
+    queries = [str(q).strip() for q in raw_queries if str(q).strip()] if isinstance(raw_queries, list) else []
+    if not queries:
+        queries = [keywords]
+    location = str(in_cfg.get("location") or "Remote")
+    easily_apply_only = bool(in_cfg.get("easily_apply_only", True))
+    fromage = in_cfg.get("fromage")
+    base_url = str(in_cfg.get("base_url") or "https://www.indeed.com")
+    max_pages = int(in_cfg.get("max_pages", 10))
+    title_keywords = (config.get("wellfound") or {}).get("title_must_contain")
+
+    state = QueueState(queue_state_path)
+    already = state.completed("indeed") | get_submitted_job_ids("indeed", csv_path=csv_path)
+    if Path(csv_path).exists():
+        import csv as _csv
+        with Path(csv_path).open("r", encoding="utf-8", newline="") as _fh:
+            for _row in _csv.DictReader(_fh):
+                if (_row.get("platform") or "").strip().lower() == "indeed" and _row.get("status") == "submitted":
+                    already.add(indeed._job_dedupe_key(_row.get("title") or "", _row.get("company") or ""))
+
+    with get_context(profile_dir=profile_dir, headless=False, keep_open=True, tab_domain="indeed.com") as (_ctx, in_page):
+        def _on_result(item: dict[str, Any]) -> None:
+            status = str(item.get("status") or "failed")
+            job_id = str(item.get("job_id") or "")
+            title = str(item.get("title") or "")
+            company = str(item.get("company") or "")
+            offsite_url = str(item.get("offsite_url") or "")
+            if offsite_url:
+                overflow.record_overflow_url("indeed", title, company, offsite_url)
+            log_application(
+                platform="indeed",
+                job_id=job_id,
+                title=title,
+                company=company,
+                url=str(item.get("url") or ""),
+                status=status,
+                reason=str(item.get("reason") or ""),
+                application_id=str(item.get("application_id") or ""),
+                csv_path=csv_path,
+            )
+            counts[status] = counts.get(status, 0) + 1
+            if status == "submitted":
+                state.mark_completed("indeed", job_id)
+                throttle.record_apply()
+            target_str = f"/{target_sent}" if target_sent else ""
+            print(
+                f"[IN sent={counts['submitted']}{target_str} skip={counts['skipped']} dry={counts['dry_run']}] "
+                f"{status}: {title} @ {company} {('(' + item.get('reason', '') + ')') if item.get('reason') else ''}",
+                flush=True,
+            )
+
+        res = indeed.apply_from_search_pages(
+            page=in_page,
+            keywords_list=queries,
+            location=location,
+            easily_apply_only=easily_apply_only,
+            fromage=int(fromage) if fromage else None,
+            base_url=base_url,
+            max_pages=max_pages,
+            answer_bank=answers,
+            profile=profile,
+            send=send or assisted,
+            assisted=assisted,
+            answers_path=answers_path,
+            already_ids=already,
+            limit=limit,
+            target_sent=target_sent,
+            title_keywords=title_keywords if isinstance(title_keywords, list) else None,
+            stop_check=lambda: Path("STOP").exists() or not throttle.can_apply(),
+            on_result=_on_result,
+            wait_fn=throttle.wait,
+        )
+        if res.get("blocked"):
+            reason = str(res["blocked"])
+            log_health("indeed", f"blocked_{reason}", f"Halted on {reason}")
+            print(f"HALTED: Indeed {reason} detected — complete login/verification manually via setup_login.py --platform indeed.", flush=True)
+
+    return counts
+
+
+def _run_card_board(
+    platform_name: str,
+    driver_mod: Any,
+    config: dict[str, Any],
+    profile: dict[str, Any],
+    answers: dict[str, str],
+    throttle: Throttle,
+    send: bool,
+    limit: int | None,
+    csv_path: str = "applications.csv",
+    answers_path: str = "logs/unknown_questions.json",
+    profile_dir: str = "./user_data",
+    queue_state_path: str = "queue_state.json",
+    target_sent: int | None = None,
+) -> dict[str, int]:
+    """Shared card-search + apply loop for card-based boards (Dice, BuiltIn)."""
+    counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0, "blocked": 0}
+    if Path("STOP").exists():
+        print("STOP file detected — halting")
+        return counts
+    if not throttle.can_apply():
+        print("daily cap reached")
+        return counts
+
+    p_cfg = config.get(platform_name) or {}
+    raw_queries = p_cfg.get("queries")
+    queries = [str(q).strip() for q in raw_queries if str(q).strip()] if isinstance(raw_queries, list) else []
+    if not queries:
+        queries = [str(p_cfg.get("keywords") or "AI Engineer")]
+    remote_only = bool(p_cfg.get("remote_only", True))
+    easy_apply_only = bool(p_cfg.get("easy_apply_only", True))
+    max_pages = int(p_cfg.get("max_pages", 5))
+    title_keywords = (config.get("wellfound") or {}).get("title_must_contain") or []
+
+    state = QueueState(queue_state_path)
+    already = state.completed(platform_name) | get_submitted_job_ids(platform_name, csv_path=csv_path)
+    processed = 0
+
+    with get_context(profile_dir=profile_dir, headless=False, keep_open=True, tab_domain=f"{platform_name}.com") as (_ctx, page):
+        halted = False
+        for query in queries:
+            if halted:
+                break
+            for page_num in range(1, max_pages + 1):
+                if halted or Path("STOP").exists() or not throttle.can_apply():
+                    halted = True
+                    break
+                if limit is not None and processed >= limit:
+                    halted = True
+                    break
+                if target_sent is not None and counts["submitted"] >= target_sent:
+                    halted = True
+                    break
+
+                url_kwargs: dict[str, Any] = {"keywords": query, "remote_only": remote_only, "page_num": page_num}
+                if platform_name == "dice":
+                    url_kwargs["easy_apply_only"] = easy_apply_only
+                search_url = driver_mod.build_search_url(**url_kwargs)
+                page.goto(search_url, wait_until="domcontentloaded", timeout=30000)
+                page.wait_for_timeout(1500)
+
+                if driver_mod.is_blocked(page):
+                    log_health(platform_name, "blocked_captcha", f"Captcha challenge on {search_url}")
+                    print(f"HALTED: {platform_name} challenge detected — resolve manually.", flush=True)
+                    halted = True
+                    break
+
+                cards = driver_mod.extract_job_cards(page)
+                if not cards:
+                    break
+
+                for card in cards:
+                    if Path("STOP").exists() or not throttle.can_apply():
+                        halted = True
+                        break
+                    if limit is not None and processed >= limit:
+                        halted = True
+                        break
+                    if target_sent is not None and counts["submitted"] >= target_sent:
+                        halted = True
+                        break
+
+                    job_id = str(card.get("id") or "")
+                    title = str(card.get("title") or "")
+                    company = str(card.get("company") or "")
+                    job_url = str(card.get("url") or "")
+                    if not job_id or job_id in already:
+                        continue
+                    already.add(job_id)
+
+                    if title_keywords and not _matches_title_keywords(title, [str(k) for k in title_keywords]):
+                        continue
+
+                    throttle.wait()
+                    res = driver_mod.apply_to_job(
+                        page=page,
+                        job=card,
+                        answer_bank=answers,
+                        profile=profile,
+                        send=send,
+                        answers_path=answers_path,
+                    )
+                    processed += 1
+                    status = str(res.get("status") or "failed")
+                    reason = str(res.get("reason") or "")
+                    csv_status = "skipped" if status == "blocked" else status
+                    log_application(
+                        platform=platform_name,
+                        job_id=job_id,
+                        title=title,
+                        company=company,
+                        url=job_url,
+                        status=csv_status,
+                        reason=reason,
+                        csv_path=csv_path,
+                    )
+                    counts[status] = counts.get(status, 0) + 1
+                    if status == "submitted":
+                        state.mark_completed(platform_name, job_id)
+                        throttle.record_apply()
+                    print(
+                        f"[{platform_name.upper()} sent={counts['submitted']} skip={counts['skipped']} dry={counts['dry_run']}] "
+                        f"{status}: {title} @ {company} {('(' + reason + ')') if reason else ''}",
+                        flush=True,
+                    )
+                    if status == "blocked" and reason in {"needs_login", "captcha_challenge"}:
+                        log_health(platform_name, reason, f"Halted on {reason}")
+                        print(f"HALTED: {platform_name} {reason} — run setup_login.py --platform {platform_name}.", flush=True)
+                        halted = True
+                        break
+
+    return counts
+
+
+def run_dice(**kwargs: Any) -> dict[str, int]:
+    """Run Dice Remote Easy Apply search and submission."""
+    return _run_card_board("dice", dice, **kwargs)
+
+
+def run_builtin(**kwargs: Any) -> dict[str, int]:
+    """Run BuiltIn Remote AI search and external ATS capture."""
+    return _run_card_board("builtin", builtin, **kwargs)
+
+
+def run_mygreenhouse(
+    config: dict[str, Any],
+    profile: dict[str, Any],
+    answers: dict[str, str],
+    throttle: Throttle,
+    send: bool,
+    limit: int | None,
+    csv_path: str = "applications.csv",
+    answers_path: str = "logs/unknown_questions.json",
+    profile_dir: str = "./user_data",
+    queue_state_path: str = "queue_state.json",
+    target_sent: int | None = None,
+) -> dict[str, int]:
+    """Run MyGreenhouse AI job search, profile-assisted #application-form filling, and live submission."""
+    counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0, "blocked": 0}
+    if Path("STOP").exists():
+        print("STOP file detected — halting")
+        return counts
+    if not throttle.can_apply():
+        print("daily cap reached")
+        return counts
+
+    mg_cfg = config.get("mygreenhouse") or {}
+    base_url = str(mg_cfg.get("base_url") or "https://my.greenhouse.io")
+    raw_queries = mg_cfg.get("queries")
+    queries = [str(q).strip() for q in raw_queries if str(q).strip()] if isinstance(raw_queries, list) else []
+    if not queries:
+        queries = [str(mg_cfg.get("keywords") or "AI Engineer")]
+    work_type = str(mg_cfg.get("work_type") or "remote")
+    include_all_after = bool(mg_cfg.get("include_all_work_types_after_remote", True))
+    location = str(mg_cfg.get("location") or "")
+    max_pages = int(mg_cfg.get("max_pages", 10))
+    title_keywords = list((config.get("wellfound") or {}).get("title_must_contain") or []) + [
+        "forward deployed",
+        "rag",
+        "mlops",
+        "vector",
+        "software engineer ai",
+    ]
+
+    state = QueueState(queue_state_path)
+    already = state.completed("mygreenhouse") | get_submitted_job_ids("mygreenhouse", csv_path=csv_path)
+    if Path(csv_path).exists():
+        import csv as _csv
+        with Path(csv_path).open("r", encoding="utf-8", newline="") as _fh:
+            for _row in _csv.DictReader(_fh):
+                if (_row.get("platform") or "").strip().lower() == "mygreenhouse" and _row.get("status") == "skipped":
+                    _rsn = (_row.get("reason") or "").lower()
+                    if _rsn.startswith(("already_applied", "job_closed", "no_apply_button", "unavailable_offsite_ats")) or any(
+                        g in _rsn for g in ("working location", "clearance", "citizenship", "montreal or toronto")
+                    ):
+                        already.add(str(_row.get("job_id") or "").strip())
+    work_type_passes = [work_type] + ([""] if work_type and include_all_after else [])
+    processed = 0
+
+    with get_context(profile_dir=profile_dir, headless=False, keep_open=True, tab_domain="greenhouse.io") as (ctx, work_page):
+        halted = False
+        for wt in work_type_passes:
+            if halted:
+                break
+            for query in queries:
+                if halted:
+                    break
+                for page_num in range(1, max_pages + 1):
+                    if halted or Path("STOP").exists() or not throttle.can_apply():
+                        halted = True
+                        break
+                    if limit is not None and processed >= limit:
+                        halted = True
+                        break
+                    if target_sent is not None and counts["submitted"] >= target_sent:
+                        halted = True
+                        break
+
+                    search_url = mygreenhouse.build_search_url(
+                        keywords=query,
+                        work_type=wt,
+                        location=location,
+                        page_num=page_num,
+                        base_url=base_url,
+                    )
+                    nav_ok = False
+                    for _attempt in range(2):
+                        try:
+                            work_page.goto(search_url, wait_until="domcontentloaded", timeout=30000)
+                            nav_ok = True
+                            break
+                        except Exception as exc:
+                            logger.warning("MyGreenhouse search nav error (%s): %s", search_url, str(exc).splitlines()[0])
+                            work_page.wait_for_timeout(1200)
+                    if not nav_ok:
+                        continue
+                    work_page.wait_for_timeout(850)
+
+                    if mygreenhouse.is_blocked(work_page):
+                        log_health("mygreenhouse", "blocked_captcha", f"Captcha challenge on {search_url}")
+                        print("HALTED: MyGreenhouse challenge detected — resolve manually.", flush=True)
+                        halted = True
+                        break
+                    if not mygreenhouse.is_logged_in(work_page):
+                        log_health("mygreenhouse", "needs_login", "Session signed out on my.greenhouse.io")
+                        print("HALTED: MyGreenhouse sign-in required — run setup_mygreenhouse_profile.py.", flush=True)
+                        halted = True
+                        break
+
+                    cards = mygreenhouse.extract_job_cards(work_page, scroll_batches=0)
+                    if not cards:
+                        break
+
+                    for card in cards:
+                        if Path("STOP").exists() or not throttle.can_apply():
+                            halted = True
+                            break
+                        if limit is not None and processed >= limit:
+                            halted = True
+                            break
+                        if target_sent is not None and counts["submitted"] >= target_sent:
+                            halted = True
+                            break
+
+                        job_id = str(card.get("id") or "")
+                        title = str(card.get("title") or "")
+                        company = str(card.get("company") or "")
+                        job_url = str(card.get("url") or "")
+                        norm_company = re.sub(r"\s*\([^)]*\)$", "", company.lower()).strip()
+                        dedupe_id = f"{re.sub(r'\s+', ' ', title.lower())}|{norm_company}"
+                        if not job_id or job_id in already or dedupe_id in already:
+                            continue
+                        already.add(job_id)
+                        already.add(dedupe_id)
+
+                        if title_keywords and not _matches_title_keywords(title, title_keywords):
+                            continue
+
+                        throttle.wait()
+                        res = mygreenhouse.apply_to_job(
+                            page=work_page,
+                            job=card,
+                            answer_bank=answers,
+                            profile=profile,
+                            send=send,
+                            answers_path=answers_path,
+                        )
+                        processed += 1
+                        status = str(res.get("status") or "failed")
+                        reason = str(res.get("reason") or "")
+                        csv_status = "skipped" if status == "blocked" else status
+                        log_application(
+                            platform="mygreenhouse",
+                            job_id=job_id,
+                            title=title,
+                            company=company,
+                            url=job_url,
+                            status=csv_status,
+                            reason=reason,
+                            csv_path=csv_path,
+                        )
+                        counts[status] = counts.get(status, 0) + 1
+                        if status == "submitted":
+                            state.mark_completed("mygreenhouse", job_id)
+                            throttle.record_apply()
+                        print(
+                            f"[MG sent={counts['submitted']} skip={counts['skipped']} fail={counts['failed']} dry={counts['dry_run']}] "
+                            f"{status}: {title} @ {company} {('(' + reason + ')') if reason else ''}",
+                            flush=True,
+                        )
+                        if status == "blocked" and reason in {"needs_login", "captcha_challenge", "captcha_after_submit"}:
+                            log_health("mygreenhouse", reason, f"Halted on {reason}")
+                            print(f"HALTED: MyGreenhouse {reason} — resolve manually in Chrome.", flush=True)
+                            halted = True
+                            break
+    return counts
+
+
+def run_aggregator(
+    config: dict[str, Any],
+    portal: str,
+    profile_dir: str = "./user_data",
+    queue_dir: str = "queue",
+) -> dict[str, int]:
+    """Discovery-only run for Glassdoor / SimplyHired across their country entries.
+
+    Both portals route the real application elsewhere: Glassdoor Easy Apply needs a
+    connected Indeed account, and SimplyHired's One Touch Apply is Indeed underneath.
+    Submitting through either would mean automating Indeed Apply, which their terms
+    forbid — so this records listings and their true destination instead, and the
+    employer-ATS drivers do the applying.
+    """
+    from core.platforms.aggregator import driver as agg
+
+    cfg = (config.get("portals") or {}).get(portal) or {}
+    keywords = str(cfg.get("keywords") or "AI Engineer")
+    max_pages = int(cfg.get("max_pages", 1) or 1)
+    entries = cfg.get("entries") or []
+    counts = {"discovered": 0, "queued": 0}
+    if not entries:
+        print(f"[{portal}] no country entries configured under portals.{portal}.entries", flush=True)
+        return counts
+
+    with get_context(profile_dir=profile_dir, headless=False, keep_open=True) as (_ctx, page):
+        for entry in entries:
+            cc = str(entry.get("country") or "").upper()
+            loc = str(entry.get("location") or "")
+            try:
+                recs = agg.discover(page, portal, cc, keywords, loc, max_pages)
+            except Exception as exc:
+                print(f"[{portal}:{cc}] discovery failed: {str(exc).splitlines()[0][:120]}", flush=True)
+                continue
+            added = agg.append_queue(recs, str(Path(queue_dir) / f"portal_{portal}_{cc.lower()}.jsonl"))
+            counts["discovered"] += len(recs)
+            counts["queued"] += added
+            print(f"[{portal}:{cc}] discovered={len(recs)} queued={added}", flush=True)
+    return counts
+
+
+def parse_args() -> argparse.Namespace:
+    """Parse CLI arguments for the main orchestrator."""
+    parser = argparse.ArgumentParser(description="MK Auto Apply mass-application orchestrator.")
+    parser.add_argument(
+        "--platform",
+        default="wellfound",
+        help="Target platform(s), comma-separated or 'all' (wellfound,ziprecruiter,mygreenhouse,indeed,dice,builtin,linkedin,ats).",
+    )
+    parser.add_argument(
+        "--send",
+        action="store_true",
+        help="Actually submit applications. Without --send, runs in dry-run mode.",
+    )
+    parser.add_argument(
+        "--region",
+        default=None,
+        help=(
+            "Country code for regional portals (IN, AE, SG, GB, CA, US, NZ, FR). Selects the "
+            "matching indeed_regions entry so the run uses that market's host and location."
+        ),
+    )
+    parser.add_argument(
+        "--assisted",
+        action="store_true",
+        help=(
+            "Fill the whole application, then stop at the Submit button and keep the tab "
+            "open for a human to review and click. Used for Indeed, whose terms forbid "
+            "unattended automated applying."
+        ),
+    )
+    parser.add_argument(
+        "--config",
+        default="config.yaml",
+        help="Path to config.yaml (default: config.yaml).",
+    )
+    parser.add_argument(
+        "--limit",
+        "--max",
+        dest="limit",
+        type=int,
+        default=None,
+        help="Optional max number of jobs to process in this run.",
+    )
+    parser.add_argument(
+        "--target-sent",
+        type=int,
+        default=None,
+        help="Stop after this many submitted applications (ignoring skipped jobs).",
+    )
+    parser.add_argument(
+        "--linkedin-driver",
+        choices=["extension", "python"],
+        default="extension",
+        help="LinkedIn mode: extension queue handoff (default) or python Easy Apply driver.",
+    )
+    args = parser.parse_args()
+    valid = {"wellfound", "ziprecruiter", "mygreenhouse", "indeed", "dice", "builtin", "linkedin", "ats", "glassdoor", "simplyhired", "all"}
+    chosen = [p.strip().lower() for p in str(args.platform).split(",") if p.strip()]
+    if not chosen or any(p not in valid for p in chosen):
+        parser.error(f"Invalid --platform '{args.platform}'. Choose from {sorted(valid)} or comma-separated list.")
+    args.platforms = chosen
+    return args
+
+
+def _matches_title_keywords(title: str, keywords: list[str]) -> bool:
+    low = (title or "").lower()
+    for kw in keywords:
+        term = str(kw).strip().lower()
+        if not term:
+            continue
+        if len(term) <= 4 and term.isalpha():
+            if re.search(rf"\b{re.escape(term)}\b", low):
+                return True
+        elif term in low:
+            return True
+    return False
+
+
+def main() -> int:
+    """Orchestrate config loading, execution, throttling, and summary output."""
+    args = parse_args()
+    config = load_yaml(args.config)
+
+    # Regional override: one driver, eight markets. The application engine is identical;
+    # only the host, search location and legal phrasing change.
+    if getattr(args, "region", None):
+        cc = str(args.region).strip().upper()
+        entry = next(
+            (e for e in (config.get("indeed_regions") or [])
+             if str(e.get("country") or "").upper() == cc),
+            None,
+        )
+        if not entry:
+            parser_error = f"Unknown region '{args.region}'. Configure it under indeed_regions in config.yaml."
+            raise SystemExit(parser_error)
+        config.setdefault("indeed", {})
+        config["indeed"]["base_url"] = str(entry.get("base_url") or config["indeed"].get("base_url") or "")
+        if entry.get("location"):
+            config["indeed"]["location"] = str(entry["location"])
+        print(f"[region] {cc}: {config['indeed']['base_url']} location={config['indeed'].get('location')}", flush=True)
+    profile = load_json("profile.json")
+    answers = load_answers("answers.json")
+
+    wf_t_cfg = config.get("throttle") or {}
+    wf_throttle = Throttle(
+        min_delay_sec=float(wf_t_cfg.get("min_delay_sec", 1.0)),
+        jitter_pct=float(wf_t_cfg.get("jitter_pct", 0.25)),
+        max_per_day=int(wf_t_cfg.get("max_per_day", 1000)),
+        csv_path="applications.csv",
+        platform="wellfound",
+    )
+
+    li_cfg = config.get("linkedin") or {}
+    li_throttle = Throttle(
+        min_delay_sec=float(li_cfg.get("min_delay_between_applies_sec", 45)),
+        jitter_pct=float(li_cfg.get("jitter_pct", 0.3)),
+        max_per_day=int(li_cfg.get("max_per_day", 50)),
+        max_per_hour=int(li_cfg.get("max_per_hour", 15)),
+        csv_path="applications.csv",
+        platform="linkedin",
+    )
+
+    zr_cfg = config.get("ziprecruiter") or {}
+    zr_throttle = Throttle(
+        min_delay_sec=float(zr_cfg.get("min_delay_sec", 3.0)),
+        jitter_pct=float(zr_cfg.get("jitter_pct", 0.25)),
+        max_per_day=int(zr_cfg.get("max_per_day", 100)),
+        csv_path="applications.csv",
+        platform="ziprecruiter",
+    )
+
+    in_cfg = config.get("indeed") or {}
+    in_throttle = Throttle(
+        min_delay_sec=float(in_cfg.get("min_delay_sec", 2.0)),
+        jitter_pct=float(in_cfg.get("jitter_pct", 0.25)),
+        max_per_day=int(in_cfg.get("max_per_day", 250)),
+        csv_path="applications.csv",
+        platform="indeed",
+    )
+
+    ats_cfg = config.get("ats") or {}
+    ats_throttle = Throttle(
+        min_delay_sec=float(ats_cfg.get("min_delay_sec", 2.0)),
+        jitter_pct=float(ats_cfg.get("jitter_pct", 0.25)),
+        max_per_day=int(ats_cfg.get("max_per_day", 250)),
+        csv_path="applications.csv",
+        platform="ats",
+    )
+
+    dice_cfg = config.get("dice") or {}
+    dice_throttle = Throttle(
+        min_delay_sec=float(dice_cfg.get("min_delay_sec", 2.0)),
+        jitter_pct=float(dice_cfg.get("jitter_pct", 0.25)),
+        max_per_day=int(dice_cfg.get("max_per_day", 200)),
+        csv_path="applications.csv",
+        platform="dice",
+    )
+
+    bi_cfg = config.get("builtin") or {}
+    bi_throttle = Throttle(
+        min_delay_sec=float(bi_cfg.get("min_delay_sec", 2.0)),
+        jitter_pct=float(bi_cfg.get("jitter_pct", 0.25)),
+        max_per_day=int(bi_cfg.get("max_per_day", 200)),
+        csv_path="applications.csv",
+        platform="builtin",
+    )
+
+    mg_cfg = config.get("mygreenhouse") or {}
+    mg_throttle = Throttle(
+        min_delay_sec=float(mg_cfg.get("min_delay_sec", 1.5)),
+        jitter_pct=float(mg_cfg.get("jitter_pct", 0.25)),
+        max_per_day=int(mg_cfg.get("max_per_day", 300)),
+        csv_path="applications.csv",
+        platform="mygreenhouse",
+    )
+
+    if getattr(args, "assisted", False):
+        mode_label = "ASSISTED (fills forms, stops at Submit for your click)"
+    else:
+        mode_label = "LIVE (--send)" if args.send else "DRY-RUN (pass --send to submit)"
+    logger.info("Starting MK Auto Apply V2 | platform=%s | mode=%s", args.platform, mode_label)
+    print(f"MK Auto Apply | platform={args.platform} | mode={mode_label}")
+
+    totals = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0, "blocked": 0}
+    totals_lock = threading.Lock()
+
+    def _merge(counts: dict[str, int]) -> None:
+        with totals_lock:
+            for k, v in counts.items():
+                totals[k] = totals.get(k, 0) + v
+
+    def _run_wf() -> None:
+        _merge(
+            run_wellfound(
+                config=config,
+                answers=answers,
+                throttle=wf_throttle,
+                send=args.send,
+                limit=args.limit,
+                target_sent=args.target_sent,
+            )
+        )
+
+    def _run_li() -> None:
+        _merge(
+            run_linkedin(
+                config=config,
+                profile=profile,
+                answers=answers,
+                throttle=li_throttle,
+                send=args.send,
+                limit=args.limit,
+                driver=args.linkedin_driver,
+            )
+        )
+
+    def _run_zr() -> None:
+        _merge(
+            run_ziprecruiter(
+                config=config,
+                profile=profile,
+                answers=answers,
+                throttle=zr_throttle,
+                send=args.send,
+                limit=args.limit,
+                target_sent=args.target_sent,
+            )
+        )
+
+    def _run_in() -> None:
+        _merge(
+            run_indeed(
+                config=config,
+                profile=profile,
+                answers=answers,
+                throttle=in_throttle,
+                send=args.send,
+                limit=args.limit,
+                target_sent=args.target_sent,
+                assisted=getattr(args, "assisted", False),
+            )
+        )
+
+    def _run_ats() -> None:
+        _merge(
+            run_ats(
+                config=config,
+                profile=profile,
+                answers=answers,
+                throttle=ats_throttle,
+                send=args.send,
+                limit=args.limit,
+                target_sent=args.target_sent,
+            )
+        )
+
+    def _run_dice() -> None:
+        _merge(
+            run_dice(
+                config=config,
+                profile=profile,
+                answers=answers,
+                throttle=dice_throttle,
+                send=args.send,
+                limit=args.limit,
+                target_sent=args.target_sent,
+            )
+        )
+
+    def _run_builtin() -> None:
+        _merge(
+            run_builtin(
+                config=config,
+                profile=profile,
+                answers=answers,
+                throttle=bi_throttle,
+                send=args.send,
+                limit=args.limit,
+                target_sent=args.target_sent,
+            )
+        )
+
+    def _run_mg() -> None:
+        _merge(
+            run_mygreenhouse(
+                config=config,
+                profile=profile,
+                answers=answers,
+                throttle=mg_throttle,
+                send=args.send,
+                limit=args.limit,
+                target_sent=args.target_sent,
+            )
+        )
+
+    dispatch = {
+        "wellfound": _run_wf,
+        "ziprecruiter": _run_zr,
+        "mygreenhouse": _run_mg,
+        "indeed": _run_in,
+        "glassdoor": lambda: run_aggregator(config, "glassdoor"),
+        "simplyhired": lambda: run_aggregator(config, "simplyhired"),
+        "dice": _run_dice,
+        "builtin": _run_builtin,
+        "linkedin": _run_li,
+        "ats": _run_ats,
+    }
+    selected = list(getattr(args, "platforms", [args.platform]))
+    if "all" in selected:
+        selected = ["wellfound", "ziprecruiter", "mygreenhouse", "ats", "indeed", "dice", "builtin"]
+
+    if len(selected) == 1:
+        dispatch[selected[0]]()
+    else:
+        # Ensure persistent Chrome CDP is awake once before launching isolated per-platform subprocesses.
+        # Separate OS processes eliminate Playwright sync_api cross-thread greenlet TargetClosedError races.
+        ensure_chrome_open()
+        procs: list[tuple[str, subprocess.Popen[str]]] = []
+        for idx, name in enumerate(selected):
+            if name not in dispatch:
+                continue
+            if idx > 0:
+                time.sleep(2.0)
+            cmd = [sys.executable, "-u", str(Path(__file__).resolve()), "--platform", name, "--config", args.config]
+            if args.send:
+                cmd.append("--send")
+            if args.limit is not None:
+                cmd.extend(["--limit", str(args.limit)])
+            if args.target_sent is not None:
+                cmd.extend(["--target-sent", str(args.target_sent)])
+            if args.linkedin_driver != "extension":
+                cmd.extend(["--linkedin-driver", args.linkedin_driver])
+            proc = subprocess.Popen(cmd, stdout=None, stderr=None, text=True)
+            procs.append((name, proc))
+        for _name, proc in procs:
+            proc.wait()
+        return 0
+
+    print(
+        f"\nSummary: submitted={totals['submitted']} "
+        f"skipped={totals['skipped']} "
+        f"failed={totals['failed']} "
+        f"blocked={totals['blocked']} "
+        f"dry_run={totals['dry_run']}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

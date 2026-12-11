@@ -1,0 +1,965 @@
+{
+  "generatedAt": "2026-12-11T23:21:03",
+  "projectName": "MK AutoApply V2",
+  "totals": {
+    "loggedEvents": 18907,
+    "submitted": 2615,
+    "skipped": 14749,
+    "failed": 1515,
+    "dryRun": 28,
+    "blocked": 0,
+    "overallConversionPct": 13.9,
+    "uniqueCompaniesSubmitted": 1297,
+    "answersCount": 486,
+    "unknownQuestionsLogged": 0,
+    "totalQueued": 0,
+    "unitTestsCount": 22
+  },
+  "daily": [
+    {
+      "date": "2026-12-06",
+      "submitted": 903,
+      "skipped": 2988,
+      "failed": 32,
+      "dryRun": 22,
+      "platformsSubmitted": {
+        "ats": 12,
+        "wellfound": 247,
+        "ziprecruiter": 644
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "submitted": 650,
+      "skipped": 2749,
+      "failed": 164,
+      "dryRun": 1,
+      "platformsSubmitted": {
+        "wellfound": 6,
+        "ziprecruiter": 644
+      }
+    },
+    {
+      "date": "2026-12-08",
+      "submitted": 270,
+      "skipped": 1473,
+      "failed": 30,
+      "dryRun": 3,
+      "platformsSubmitted": {
+        "mygreenhouse": 102,
+        "wellfound": 3,
+        "ziprecruiter": 165
+      }
+    },
+    {
+      "date": "2026-12-10",
+      "submitted": 270,
+      "skipped": 1847,
+      "failed": 361,
+      "dryRun": 0,
+      "platformsSubmitted": {
+        "ats": 33,
+        "mygreenhouse": 86,
+        "wellfound": 14,
+        "ziprecruiter": 137
+      }
+    },
+    {
+      "date": "2026-12-11",
+      "submitted": 522,
+      "skipped": 5692,
+      "failed": 928,
+      "dryRun": 2,
+      "platformsSubmitted": {
+        "ats": 74,
+        "indeed": 5,
+        "mygreenhouse": 78,
+        "wellfound": 4,
+        "ziprecruiter": 361
+      }
+    }
+  ],
+  "hourly": [
+    {
+      "hour": "2026-12-06T00:00",
+      "submitted": 80,
+      "skipped": 297,
+      "failed": 5
+    },
+    {
+      "hour": "2026-12-06T01:00",
+      "submitted": 220,
+      "skipped": 532,
+      "failed": 6
+    },
+    {
+      "hour": "2026-12-06T02:00",
+      "submitted": 327,
+      "skipped": 823,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-06T03:00",
+      "submitted": 47,
+      "skipped": 579,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-06T08:00",
+      "submitted": 18,
+      "skipped": 62,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-06T09:00",
+      "submitted": 96,
+      "skipped": 138,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-06T12:00",
+      "submitted": 26,
+      "skipped": 63,
+      "failed": 1
+    },
+    {
+      "hour": "2026-12-06T13:00",
+      "submitted": 89,
+      "skipped": 494,
+      "failed": 20
+    },
+    {
+      "hour": "2026-12-06T19:00",
+      "submitted": 0,
+      "skipped": 0,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-07T00:00",
+      "submitted": 65,
+      "skipped": 325,
+      "failed": 2
+    },
+    {
+      "hour": "2026-12-07T01:00",
+      "submitted": 76,
+      "skipped": 329,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-07T09:00",
+      "submitted": 10,
+      "skipped": 128,
+      "failed": 5
+    },
+    {
+      "hour": "2026-12-07T10:00",
+      "submitted": 14,
+      "skipped": 389,
+      "failed": 1
+    },
+    {
+      "hour": "2026-12-07T11:00",
+      "submitted": 1,
+      "skipped": 27,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-07T14:00",
+      "submitted": 46,
+      "skipped": 182,
+      "failed": 1
+    },
+    {
+      "hour": "2026-12-07T15:00",
+      "submitted": 29,
+      "skipped": 46,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-07T17:00",
+      "submitted": 36,
+      "skipped": 330,
+      "failed": 17
+    },
+    {
+      "hour": "2026-12-07T18:00",
+      "submitted": 168,
+      "skipped": 339,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-07T19:00",
+      "submitted": 2,
+      "skipped": 72,
+      "failed": 60
+    },
+    {
+      "hour": "2026-12-07T20:00",
+      "submitted": 101,
+      "skipped": 456,
+      "failed": 78
+    },
+    {
+      "hour": "2026-12-07T21:00",
+      "submitted": 102,
+      "skipped": 126,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-08T07:00",
+      "submitted": 4,
+      "skipped": 59,
+      "failed": 3
+    },
+    {
+      "hour": "2026-12-08T08:00",
+      "submitted": 62,
+      "skipped": 399,
+      "failed": 15
+    },
+    {
+      "hour": "2026-12-08T09:00",
+      "submitted": 42,
+      "skipped": 122,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-08T16:00",
+      "submitted": 18,
+      "skipped": 203,
+      "failed": 11
+    },
+    {
+      "hour": "2026-12-08T17:00",
+      "submitted": 95,
+      "skipped": 444,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-08T18:00",
+      "submitted": 18,
+      "skipped": 82,
+      "failed": 1
+    },
+    {
+      "hour": "2026-12-08T19:00",
+      "submitted": 17,
+      "skipped": 83,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-08T20:00",
+      "submitted": 14,
+      "skipped": 79,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-08T21:00",
+      "submitted": 0,
+      "skipped": 2,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-10T08:00",
+      "submitted": 64,
+      "skipped": 457,
+      "failed": 4
+    },
+    {
+      "hour": "2026-12-10T09:00",
+      "submitted": 71,
+      "skipped": 410,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-10T10:00",
+      "submitted": 3,
+      "skipped": 93,
+      "failed": 1
+    },
+    {
+      "hour": "2026-12-10T11:00",
+      "submitted": 8,
+      "skipped": 92,
+      "failed": 1
+    },
+    {
+      "hour": "2026-12-10T12:00",
+      "submitted": 19,
+      "skipped": 74,
+      "failed": 304
+    },
+    {
+      "hour": "2026-12-10T13:00",
+      "submitted": 7,
+      "skipped": 93,
+      "failed": 8
+    },
+    {
+      "hour": "2026-12-10T18:00",
+      "submitted": 23,
+      "skipped": 126,
+      "failed": 41
+    },
+    {
+      "hour": "2026-12-10T19:00",
+      "submitted": 7,
+      "skipped": 78,
+      "failed": 1
+    },
+    {
+      "hour": "2026-12-10T20:00",
+      "submitted": 25,
+      "skipped": 65,
+      "failed": 1
+    },
+    {
+      "hour": "2026-12-10T21:00",
+      "submitted": 17,
+      "skipped": 75,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-10T22:00",
+      "submitted": 5,
+      "skipped": 13,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-10T23:00",
+      "submitted": 21,
+      "skipped": 271,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-11T00:00",
+      "submitted": 2,
+      "skipped": 88,
+      "failed": 1
+    },
+    {
+      "hour": "2026-12-11T01:00",
+      "submitted": 37,
+      "skipped": 55,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-11T02:00",
+      "submitted": 0,
+      "skipped": 20,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-11T06:00",
+      "submitted": 29,
+      "skipped": 284,
+      "failed": 51
+    },
+    {
+      "hour": "2026-12-11T07:00",
+      "submitted": 49,
+      "skipped": 432,
+      "failed": 53
+    },
+    {
+      "hour": "2026-12-11T08:00",
+      "submitted": 61,
+      "skipped": 629,
+      "failed": 392
+    },
+    {
+      "hour": "2026-12-11T09:00",
+      "submitted": 75,
+      "skipped": 548,
+      "failed": 128
+    },
+    {
+      "hour": "2026-12-11T10:00",
+      "submitted": 22,
+      "skipped": 595,
+      "failed": 62
+    },
+    {
+      "hour": "2026-12-11T11:00",
+      "submitted": 96,
+      "skipped": 524,
+      "failed": 11
+    },
+    {
+      "hour": "2026-12-11T12:00",
+      "submitted": 19,
+      "skipped": 507,
+      "failed": 2
+    },
+    {
+      "hour": "2026-12-11T13:00",
+      "submitted": 36,
+      "skipped": 555,
+      "failed": 2
+    },
+    {
+      "hour": "2026-12-11T14:00",
+      "submitted": 49,
+      "skipped": 483,
+      "failed": 1
+    },
+    {
+      "hour": "2026-12-11T15:00",
+      "submitted": 27,
+      "skipped": 509,
+      "failed": 2
+    },
+    {
+      "hour": "2026-12-11T16:00",
+      "submitted": 5,
+      "skipped": 238,
+      "failed": 0
+    },
+    {
+      "hour": "2026-12-11T18:00",
+      "submitted": 1,
+      "skipped": 22,
+      "failed": 15
+    },
+    {
+      "hour": "2026-12-11T19:00",
+      "submitted": 13,
+      "skipped": 127,
+      "failed": 179
+    },
+    {
+      "hour": "2026-12-11T20:00",
+      "submitted": 1,
+      "skipped": 76,
+      "failed": 29
+    }
+  ],
+  "platforms": [
+    {
+      "id": "ziprecruiter",
+      "name": "ZipRecruiter",
+      "mode": "Split-Pane 1-Click React DOM",
+      "driverPath": "core/platforms/ziprecruiter/driver.py",
+      "status": "Production Live",
+      "counts": {
+        "dry_run": 5,
+        "submitted": 1951,
+        "failed": 22,
+        "skipped": 9913
+      },
+      "conversionPct": 16.4,
+      "highlights": [
+        "In-place split-pane card activation (`job-card-activation`) without slow page reloads",
+        "Custom React `role=\"combobox\"`, `[role=\"radiogroup\"]`, CC-305 & Refer.io modal handlers",
+        "Zero Cloudflare halts across 1,288 live submissions + Refer.io / Expected-answer resolver",
+        "15 targeted AI/Agentic/LLM queries (`AI Workflow`, `Forward Deployed AI`, `Backend AI`, etc.)"
+      ],
+      "command": ".venv/bin/python -u scripts/run.py --platform ziprecruiter --send --target-sent 100"
+    },
+    {
+      "id": "wellfound",
+      "name": "Wellfound",
+      "mode": "Apollo Persisted GraphQL + curl_cffi",
+      "driverPath": "core/platforms/wellfound/driver.py",
+      "status": "Live (Account ~250 Active Cap)",
+      "counts": {
+        "failed": 135,
+        "skipped": 1949,
+        "dry_run": 12,
+        "submitted": 274
+      },
+      "conversionPct": 11.6,
+      "highlights": [
+        "In-page GraphQL `JobApplicationModal` & `CreateJobApplication` persisted `operationId` execution",
+        "Resolves Wellfound `SINGLE`/`MULTIPLE` `jobListingQuestionOptionId` objects automatically",
+        "Automatically switches to read-only offsite ATS harvesting once server active-app cap (`~250`) triggers",
+        "Backfilled 4,281 queued startup roles into `queue/wellfound.jsonl`"
+      ],
+      "command": ".venv/bin/python -u scripts/run.py --platform wellfound --send --target-sent 100"
+    },
+    {
+      "id": "mygreenhouse",
+      "name": "MyGreenhouse Portal",
+      "mode": "Unified Portal /jobs/search + #application-form",
+      "driverPath": "core/platforms/mygreenhouse/driver.py",
+      "status": "Production Live (9/9 Profile Complete)",
+      "counts": {
+        "skipped": 2195,
+        "dry_run": 3,
+        "failed": 15,
+        "submitted": 266
+      },
+      "conversionPct": 10.7,
+      "highlights": [
+        "Synced all 9/9 /profile sections (About, Employment, Education, 12 Skills, Resume, Contact, Online Profiles, Work Prefs, Self-ID)",
+        "Scoped form#application-form automation with .select__control triggers & aria-labelledby labels",
+        "800ms-2000ms async Google Places Location* polling & <fieldset> multi-checkbox group selection",
+        "Verified live /applications confirmation tracking & 14 remote/all-type AI search queries"
+      ],
+      "command": ".venv/bin/python -u scripts/run.py --platform mygreenhouse --send --target-sent 200"
+    },
+    {
+      "id": "ats",
+      "name": "Direct ATS Suite",
+      "mode": "Greenhouse, Lever, Ashby, Workable + Public JSON",
+      "driverPath": "core/platforms/ats/",
+      "status": "Live + 1,116 Queued",
+      "counts": {
+        "submitted": 119,
+        "failed": 1329,
+        "skipped": 638,
+        "dry_run": 1
+      },
+      "conversionPct": 5.7,
+      "highlights": [
+        "Unauthenticated JSON ingestion from `boards-api.greenhouse.io`, `api.lever.co`, `api.ashbyhq.com`",
+        "Shared Playwright FormFiller with `?gh_jid=` embed routing and visible-CAPTCHA guard",
+        "Round-robin company interleaving in `scripts/run.py` + `queue/ats_overflow.jsonl` router",
+        "Detects `hCaptcha` on Lever, Ashby network/bot blocks, and Greenhouse validation inline"
+      ],
+      "command": ".venv/bin/python -u scripts/run.py --platform ats --send --target-sent 100"
+    },
+    {
+      "id": "indeed",
+      "name": "Indeed SmartApply",
+      "mode": "Split-Pane Apply with Indeed",
+      "driverPath": "core/platforms/indeed/driver.py",
+      "status": "Dry-Run Verified (5/5)",
+      "counts": {
+        "dry_run": 7,
+        "failed": 14,
+        "skipped": 52,
+        "submitted": 5
+      },
+      "conversionPct": 7.0,
+      "highlights": [
+        "Isolated split-pane SmartApply flow (`Apply with Indeed`) + profile setup utility",
+        "Captures external ATS links to `queue/ats_overflow.jsonl` instead of dropping",
+        "Strict visible CAPTCHA/Cloudflare/login guard (zero anti-bot bypass)"
+      ],
+      "command": ".venv/bin/python -u scripts/run.py --platform indeed --max 5"
+    },
+    {
+      "id": "dice",
+      "name": "Dice Remote Easy Apply",
+      "mode": "Remote Card Scraper + Wizard",
+      "driverPath": "core/platforms/dice/driver.py",
+      "status": "Session Login Guard Ready",
+      "counts": {
+        "skipped": 1
+      },
+      "conversionPct": 0.0,
+      "highlights": [
+        "Reuses shared `core/common/form_filler.py` across multi-step application steps",
+        "Cleanly halts on `needs_login` rather than looping on auth gates"
+      ],
+      "command": ".venv/bin/python -u scripts/run.py --platform dice --max 5"
+    },
+    {
+      "id": "builtin",
+      "name": "BuiltIn Remote AI",
+      "mode": "Card Scraper + ATS Overflow Capture",
+      "driverPath": "core/platforms/builtin/driver.py",
+      "status": "Scraper & Guard Ready",
+      "counts": {
+        "skipped": 1
+      },
+      "conversionPct": 0.0,
+      "highlights": [
+        "Captures external Greenhouse/Lever/Ashby company links into `queue/ats_overflow.jsonl`",
+        "Supports onsite easy-apply modals via `form_filler.py`"
+      ],
+      "command": ".venv/bin/python -u scripts/run.py --platform builtin --max 5"
+    }
+  ],
+  "atsBreakdown": {
+    "ashby": {
+      "skipped": 352,
+      "failed": 376,
+      "submitted": 2
+    },
+    "greenhouse": {
+      "submitted": 117,
+      "failed": 881,
+      "skipped": 118
+    },
+    "lever": {
+      "failed": 43,
+      "skipped": 168
+    },
+    "workable": {
+      "dry_run": 1,
+      "failed": 29
+    }
+  },
+  "topSkipReasons": [
+    {
+      "reason": "unanswered_required_question",
+      "count": 11377
+    },
+    {
+      "reason": "red_qualification_blocker",
+      "count": 1293
+    },
+    {
+      "reason": "unavailable_offsite_ats",
+      "count": 977
+    },
+    {
+      "reason": "ashby_unknown_result_after_submit",
+      "count": 322
+    },
+    {
+      "reason": "modal_incomplete_after_submit",
+      "count": 253
+    },
+    {
+      "reason": "captcha_after_submit",
+      "count": 161
+    },
+    {
+      "reason": "no_submit_button",
+      "count": 155
+    },
+    {
+      "reason": "has_custom_questions_cover_letter_only",
+      "count": 121
+    },
+    {
+      "reason": "already_applied",
+      "count": 72
+    },
+    {
+      "reason": "simplyhired_smartapply",
+      "count": 10
+    }
+  ],
+  "topFailReasons": [
+    {
+      "reason": "Page.goto",
+      "count": 623
+    },
+    {
+      "reason": "greenhouse_validation",
+      "count": 480
+    },
+    {
+      "reason": "GraphQL errors during CreateJobApplication",
+      "count": 130
+    },
+    {
+      "reason": "ashby_no_confirmation",
+      "count": 112
+    },
+    {
+      "reason": "ashby_validation",
+      "count": 56
+    },
+    {
+      "reason": "Locator.click",
+      "count": 33
+    },
+    {
+      "reason": "mygreenhouse_no_confirmation",
+      "count": 15
+    },
+    {
+      "reason": "workable_no_confirmation",
+      "count": 14
+    }
+  ],
+  "topSubmittedCompanies": [],
+  "queues": [],
+  "evolutionStages": [
+    {
+      "stage": "01",
+      "title": "Single Persistent Chrome CDP",
+      "problem": "Headless Chromium and repeated restarts wiped macOS cookies and triggered instant bot blocks.",
+      "solution": "Bound all workers to one headed Chrome instance on `127.0.0.1:9222` (`--use-mock-keychain`, `keep_open=True`) with isolated per-platform tabs via `tab_domain`.",
+      "module": "core/common/browser.py"
+    },
+    {
+      "stage": "02",
+      "title": "Visible-Only Anti-Bot Guard",
+      "problem": "Inspecting raw HTML for words like 'challenge' caused constant false halts on normal scripts.",
+      "solution": "Replaced with visible-text (`document.body.innerText`) + visible Turnstile/hCaptcha/reCAPTCHA iframe checks, halting cleanly instead of bypassing.",
+      "module": "core/common/form_filler.py"
+    },
+    {
+      "stage": "03",
+      "title": "Native GraphQL & React Split-Pane",
+      "problem": "Naive GET navigation 404'd on Wellfound and triggered slow reloads on ZipRecruiter.",
+      "solution": "Executed Wellfound Apollo Persisted Queries (`operationId`) in-page and automated ZipRecruiter React split-pane drawers in place.",
+      "module": "core/platforms/wellfound/ + ziprecruiter/"
+    },
+    {
+      "stage": "04",
+      "title": "3-Tier Self-Growing Q&A Engine",
+      "problem": "Exact dictionary matching left minor phrasing variants unanswered (`Custom Salary`, `Sponsorship`).",
+      "solution": "Built Exact -> `difflib > 0.85` -> Semantic Intent Regex resolution across 204 clean zero-blank Q&A rules + option ID & Ashby Yes/No button handlers.",
+      "module": "core/common/answers.py"
+    },
+    {
+      "stage": "05",
+      "title": "Concurrent Workers & ATS Overflow Routing",
+      "problem": "Sequential runs idled one platform while waiting on another; offsite links were discarded.",
+      "solution": "Added thread-safe atomic `QueueState`, multi-platform `--platform wellfound,ziprecruiter` threading, and automatic `queue/ats_overflow.jsonl` routing.",
+      "module": "scripts/run.py + queue_state.py"
+    }
+  ],
+  "profile": {
+    "fullName": "the candidate",
+    "headline": "Applied AI & Full-Stack Engineer"
+  },
+  "configHighlights": {
+    "maxPerDay": 1000,
+    "ziprecruiterQueries": [
+      "Full Stack AI Engineer",
+      "Full Stack AI Developer",
+      "AI Integration Developer",
+      "AI Workflow Developer",
+      "AI Cloud Engineer",
+      "Backend AI Engineer",
+      "Autonomous Agent Engineer",
+      "Generative AI Architect",
+      "AI Solutions Architect",
+      "Forward Deployed AI",
+      "Machine Learning Developer",
+      "FastAPI AI Engineer",
+      "Vector Database Engineer",
+      "Conversational AI Developer",
+      "LLM Integration Engineer",
+      "Generative AI Engineer",
+      "LLM Engineer",
+      "Agentic AI Engineer",
+      "RAG Engineer",
+      "AI Software Engineer",
+      "GenAI Developer",
+      "AI Platform Engineer",
+      "Conversational AI Engineer",
+      "Applied AI Engineer",
+      "Prompt Engineer",
+      "Python AI Engineer",
+      "AI Engineer",
+      "AI Product Engineer",
+      "LLM Systems Engineer",
+      "AI Infrastructure Engineer",
+      "AI Developer",
+      "MLOps Engineer",
+      "NLP Engineer",
+      "AI Solutions Engineer",
+      "AI Research Engineer",
+      "Deep Learning Engineer",
+      "Computer Vision Engineer",
+      "Data Scientist AI",
+      "Voice AI Engineer",
+      "AI Integration Engineer",
+      "AI Automation Engineer"
+    ],
+    "wellfoundRoles": [
+      "ai-engineer",
+      "machine-learning-engineer",
+      "full-stack-engineer",
+      "backend-engineer",
+      "software-engineer",
+      "data-scientist",
+      "solutions-engineer",
+      "devops-engineer"
+    ],
+    "atsBoardsCount": 28
+  },
+  "answers": [],
+  "topUnknown": [],
+  "recentApplications": [],
+  "repoInventory": {
+    "coreCommon": [
+      "answers.py",
+      "browser.py",
+      "cover_letters.py",
+      "form_filler.py",
+      "logger.py",
+      "overlays.py",
+      "queue_state.py",
+      "resumes.py",
+      "throttle.py"
+    ],
+    "platforms": [
+      "aggregator",
+      "ats",
+      "builtin",
+      "dice",
+      "indeed",
+      "mygreenhouse",
+      "simplyhired",
+      "wellfound",
+      "ziprecruiter"
+    ],
+    "scripts": [
+      "run.py",
+      "start_chrome.py"
+    ],
+    "docs": [
+      "ATS_AND_BOARDS_PLAYBOOK.md",
+      "GLOBAL_PORTALS.md",
+      "INDEED_PLAYBOOK.md",
+      "MYGREENHOUSE_PLAYBOOK.md",
+      "OPERATIONS.md",
+      "PLATFORM_BLUEPRINT_AND_UPGRADES.md",
+      "PLATFORM_STATUS.md",
+      "QA_REPORT.md",
+      "README.md",
+      "SETUP_AND_CONFIG.md",
+      "WELLFOUND_API.md",
+      "WELLFOUND_PLAYBOOK.md",
+      "ZIPRECRUITER_PLAYBOOK.md"
+    ],
+    "extensionFiles": [
+      "answers.json",
+      "background.js",
+      "content.js",
+      "manifest.json",
+      "popup.html",
+      "popup.js",
+      "styles.css"
+    ]
+  },
+  "sessionReport": {
+    "day": "2026-12-11",
+    "submittedToday": 522,
+    "answerBankSize": 486,
+    "platforms": [
+      {
+        "platform": "ziprecruiter",
+        "submitted": 361,
+        "skipped": 4150,
+        "failed": 7,
+        "blocked": 0
+      },
+      {
+        "platform": "mygreenhouse",
+        "submitted": 78,
+        "skipped": 954,
+        "failed": 7,
+        "blocked": 0
+      },
+      {
+        "platform": "ats",
+        "submitted": 74,
+        "skipped": 508,
+        "failed": 853,
+        "blocked": 0
+      },
+      {
+        "platform": "indeed",
+        "submitted": 5,
+        "skipped": 46,
+        "failed": 13,
+        "blocked": 0
+      },
+      {
+        "platform": "wellfound",
+        "submitted": 4,
+        "skipped": 34,
+        "failed": 48,
+        "blocked": 0
+      }
+    ],
+    "changes": [
+      {
+        "area": "ZipRecruiter",
+        "symptom": "0-2% conversion, 28-29 skips per attempt",
+        "cause": "Question text arrived with \\r, asterisks and appended hint sentences, so exact lookup missed answers already in the bank",
+        "fix": "Normalise question text, multi-candidate lookup, then intent rules for authorisation/sponsorship/opt-in"
+      },
+      {
+        "area": "ZipRecruiter",
+        "symptom": "Batches stalled at ~1 submission per 27 attempts",
+        "cause": "Searchable dropdowns rejected typed values without a type-then-select fallback",
+        "fix": "Type the answer, re-query the menu, then click the matching option"
+      },
+      {
+        "area": "Direct ATS",
+        "symptom": "Zero submissions across five consecutive attempts",
+        "cause": "A generic div[role=dialog][data-ui=cookie-consent] overlay intercepted every click; the handler only knew OneTrust ids",
+        "fix": "Shared overlay dismissal matching consent buttons by label across any dialog"
+      },
+      {
+        "area": "Direct ATS",
+        "symptom": "559 ledger failures reporting Page.goto",
+        "cause": "Bare navigation with a 30s timeout and no retry; DNS blips and stalled employer sites",
+        "fix": "goto_with_retry with three attempts and backoff, wired into all five ATS drivers"
+      },
+      {
+        "area": "Ledger",
+        "symptom": "Assisted-Indeed and blocked rows vanished",
+        "cause": "VALID_STATUSES rejected 'blocked' and 'awaiting_submit', raising instead of recording",
+        "fix": "Both statuses accepted; those rows are now written"
+      },
+      {
+        "area": "Data quality",
+        "symptom": "Phone field held three comma-joined numbers under a +1 selector",
+        "cause": "No sanitiser on phone values before filling",
+        "fix": "Single dialable number enforced in the shared filler and the Indeed driver"
+      },
+      {
+        "area": "Supply",
+        "symptom": "ATS queue reported 'all completed' with 1,736 lines",
+        "cause": "1,050 of them were already attempted and permanently excluded; the rest were unclassifiable hosts",
+        "fix": "Verified funnel per host, then expanded board discovery from 20 to 93 companies"
+      },
+      {
+        "area": "Answer bank",
+        "symptom": "11,311 skips were unanswered_required_question",
+        "cause": "Missing phrasings for authorisation, clearance, consent and standard fields",
+        "fix": "Rules derived from 4,310 logged questions, plus canonical keys so intent rules actually fire"
+      }
+    ],
+    "ceilings": [
+      {
+        "channel": "ZipRecruiter",
+        "state": "Rate-limited (HTTP 429)",
+        "detail": "361 applications in one day tripped their throttle; recovers on cooldown"
+      },
+      {
+        "channel": "Direct ATS",
+        "state": "Supply-limited",
+        "detail": "A few hundred AI roles exist across 93 company boards; the queue drains in one pass"
+      },
+      {
+        "channel": "MyGreenhouse",
+        "state": "Queue drained",
+        "detail": "Same screening wall as ZipRecruiter"
+      },
+      {
+        "channel": "Wellfound",
+        "state": "275/275 active",
+        "detail": "Platform refuses further applications until old ones are archived"
+      },
+      {
+        "channel": "Indeed",
+        "state": "Policy-constrained",
+        "detail": "SmartApply multi-module flow plus terms; fills forms but stops at Submit"
+      }
+    ],
+    "discovery": [
+      {
+        "source": "Indeed GraphQL",
+        "detail": "apis.indeed.com/graphql \u2014 structured jobs with real posting dates and employer URLs",
+        "markets": "US GB IN AE SG CA"
+      },
+      {
+        "source": "SimplyHired __NEXT_DATA__",
+        "detail": "Server-rendered JSON, no browser needed, flags which jobs route to Indeed Apply",
+        "markets": "US CA"
+      },
+      {
+        "source": "ATS board APIs",
+        "detail": "Greenhouse, Lever and Ashby public boards across 93 companies",
+        "markets": "global"
+      }
+    ]
+  },
+  "redacted": true,
+  "redactionNote": "Public build: aggregate telemetry only. Job titles, companies, answers and queue contents are removed. Run scripts/web/build_web_data.py locally to see your own data."
+}

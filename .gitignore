@@ -1,0 +1,39 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Persistent browser profile & local secrets/data
+user_data/
+session.json
+queue_state.json
+STOP
+.ats_run.lock
+.env
+.env.*
+profile.json
+answers.json
+resume.pdf
+resumes/
+cover_letter.pdf
+backups/
+
+# Runtime logs & output
+logs/*.log
+logs/account_health.csv
+applications.csv
+docs/captured_apply.json
+queue/*.jsonl
+!queue/.gitkeep
+!logs/.gitkeep
+
+# OS
+.DS_Store
+
+# Web showcase dependencies & build output
+web/node_modules/
+node_modules/
+web/dist/
+.wxt/
+.wxt-output/

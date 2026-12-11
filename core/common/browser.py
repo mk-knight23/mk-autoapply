@@ -1,0 +1,224 @@
+"""Single-instance persistent headed Chrome launcher & CDP attachment."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterator
+
+from playwright.sync_api import BrowserContext, Page, sync_playwright
+
+DEFAULT_CDP_PORT = 9222
+_CDP_LOCK = threading.Lock()
+CHROME_ARGS = [
+    "--disable-blink-features=AutomationControlled",
+    "--start-maximized",
+    "--no-first-run",
+    "--no-default-browser-check",
+    *(["--use-mock-keychain"] if sys.platform == "darwin" else []),
+]
+
+
+def _find_chrome_binary() -> str:
+    """Locate the installed Google Chrome binary on macOS, Linux, or Windows."""
+    mac_chrome = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+    if mac_chrome.exists():
+        return str(mac_chrome)
+    for candidate in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
+        found = shutil.which(candidate)
+        if found:
+            return found
+    raise FileNotFoundError("Google Chrome binary not found. Install Chrome or verify its path.")
+
+
+def is_chrome_running(port: int = DEFAULT_CDP_PORT) -> bool:
+    """Return True if our persistent Chrome instance is listening on the local CDP port."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=0.6) as resp:
+            return resp.status == 200
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return False
+
+
+def ensure_chrome_open(
+    profile_dir: str = "./user_data",
+    port: int = DEFAULT_CDP_PORT,
+    initial_url: str | None = None,
+) -> bool:
+    """Launch ONE persistent headed Chrome window if not already running; return True if newly launched."""
+    if is_chrome_running(port):
+        return False
+
+    profile_path = Path(profile_dir).resolve()
+    profile_path.mkdir(parents=True, exist_ok=True)
+    binary = _find_chrome_binary()
+
+    cmd = [
+        binary,
+        f"--user-data-dir={profile_path}",
+        f"--remote-debugging-port={port}",
+        *CHROME_ARGS,
+    ]
+    if initial_url:
+        cmd.append(initial_url)
+
+    subprocess.Popen(
+        cmd,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=(sys.platform != "win32"),
+    )
+
+    deadline = time.time() + 12.0
+    while time.time() < deadline:
+        if is_chrome_running(port):
+            return True
+        time.sleep(0.25)
+
+    raise RuntimeError(f"Chrome did not expose CDP port {port} within 12 seconds.")
+
+
+def _pick_or_open_tab(context: BrowserContext, tab_domain: str | None = None, new_tab: bool = False) -> Page:
+    """Return a domain-isolated Chrome tab so concurrent platform runners never hijack another platform's active tab."""
+    if new_tab:
+        return context.new_page()
+    if tab_domain:
+        dom = tab_domain.lower()
+        for existing in context.pages:
+            try:
+                if dom in (existing.url or "").lower():
+                    return existing
+            except Exception:
+                continue
+        return context.new_page()
+    return context.pages[0] if context.pages else context.new_page()
+
+
+def _ensure_page_target(port: int = DEFAULT_CDP_PORT) -> None:
+    """Guarantee at least one page target exists before Playwright attaches.
+
+    Chrome running with zero open tabs rejects Playwright's browser-context
+    setup with "Browser context management is not supported", which looks like a
+    protocol/version problem but is really an empty browser. Opening about:blank
+    makes the attach succeed.
+    """
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=1.0) as resp:
+            targets = json.loads(resp.read().decode("utf-8") or "[]")
+    except Exception:
+        targets = []
+
+    if any(isinstance(t, dict) and t.get("type") == "page" for t in targets):
+        return
+
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/json/new?about:blank", method="PUT")
+        urllib.request.urlopen(req, timeout=2.0).read()
+        time.sleep(0.4)
+    except Exception:
+        pass
+
+
+@contextmanager
+def get_context(
+    profile_dir: str = "./user_data",
+    headless: bool = False,
+    port: int = DEFAULT_CDP_PORT,
+    keep_open: bool = True,
+    tab_domain: str | None = None,
+    new_tab: bool = False,
+) -> Iterator[tuple[BrowserContext, Page]]:
+    """Attach to the single persistent Chrome window (launching it once if needed) and yield (context, page).
+
+    Headless mode is explicitly rejected because DataDome/Cloudflare block headless Chromium.
+    When keep_open=True (default), Chrome stays open across all scripts so you never lose tabs or sessions.
+    Passing tab_domain or new_tab=True isolates simultaneous platform runners onto separate Chrome tabs.
+    """
+    if headless:
+        raise ValueError(
+            "headless=True is forbidden; Wellfound DataDome detects CDP-based headless sessions."
+        )
+
+    if keep_open:
+        with _CDP_LOCK:
+            ensure_chrome_open(profile_dir=profile_dir, port=port)
+            _ensure_page_target(port)
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
+            context = browser.contexts[0] if browser.contexts else browser.new_context()
+            page = _pick_or_open_tab(context, tab_domain=tab_domain, new_tab=new_tab)
+            try:
+                yield context, page
+            finally:
+                # Do NOT call browser.close() here. On a connect_over_cdp session
+                # Playwright's close() terminates the attached Chrome, which kills
+                # any other run sharing the window ("Target page... has been
+                # closed"). Leaving the CDP client to be collected keeps the
+                # persistent browser alive, which is the whole point of keep_open.
+                pass
+        return
+
+    profile_path = Path(profile_dir).resolve()
+    profile_path.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as playwright:
+        context = playwright.chromium.launch_persistent_context(
+            user_data_dir=str(profile_path),
+            headless=False,
+            channel="chrome",
+            args=CHROME_ARGS[:2],
+            viewport=None,
+            locale="en-US",
+        )
+        try:
+            page = context.pages[0] if context.pages else context.new_page()
+            page.goto("about:blank")
+            yield context, page
+        finally:
+            context.close()
+
+
+def session_is_alive(page: Page) -> bool:
+    """Navigate to Wellfound jobs and return True when the session appears authenticated."""
+    page.goto("https://wellfound.com/jobs", wait_until="domcontentloaded", timeout=30000)
+    page.wait_for_timeout(2500)
+    if "/login" in (page.url or "").lower():
+        return False
+    has_login = page.locator('a[href*="/login"], a:has-text("Log in")').count() > 0
+    return not has_login
+
+
+def goto_with_retry(
+    page: Page,
+    url: str,
+    attempts: int = 3,
+    timeout: int = 30000,
+    wait_until: str = "domcontentloaded",
+) -> None:
+    """page.goto with backoff, because navigation, not forms, was the top ATS failure.
+
+    559 ledger failures were bare `Page.goto` errors — DNS blips, employer sites that
+    stall past 30s, transient 502s. None are permanent, and a single retry recovers most.
+    The final failure is re-raised so callers keep their existing error handling.
+    """
+    last: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            page.goto(url, wait_until=wait_until, timeout=timeout)
+            return
+        except Exception as exc:  # noqa: BLE001 - retry any navigation error
+            last = exc
+            if attempt < attempts:
+                try:
+                    page.wait_for_timeout(1200 * attempt)
+                except Exception:
+                    time.sleep(1.2 * attempt)
+    if last is not None:
+        raise last

@@ -1,0 +1,160 @@
+"""Greenhouse ATS form driver (supports React job-boards, classic boards, and ?gh_jid embeds)."""
+
+from __future__ import annotations
+
+import logging
+import re
+from pathlib import Path
+from typing import Any
+
+from playwright.sync_api import FrameLocator, Page
+
+from core.common.browser import goto_with_retry
+from core.common.form_filler import dismiss_cookie_banner, fill_form_fields, find_visible_submit_button, is_visible_captcha
+from core.common.resumes import select_resume_for_job
+
+logger = logging.getLogger(__name__)
+
+_CONFIRM_RE = re.compile(
+    r"(thank you for applying|application has been received|your application was submitted|thanks for applying|we have received your application)",
+    re.I,
+)
+_GH_SUBMIT_SELECTORS = (
+    "#submit_app",
+    'button[type="submit"]:has-text("Submit application")',
+    'button[type="submit"]:has-text("Submit Application")',
+    'input[type="submit"]',
+    'button[type="submit"]',
+)
+
+
+def _resolve_greenhouse_root(page: Page) -> Page | FrameLocator:
+    """Return the Greenhouse iframe FrameLocator when embedded cleanly, otherwise the main Page."""
+    try:
+        if page.locator('#first_name, #submit_app, button[type="submit"]:has-text("Submit application")').count() > 0:
+            return page
+        iframe = page.locator('#grnhse_iframe, iframe[src*="greenhouse.io/embed"]').first
+        if iframe.count() > 0:
+            return page.frame_locator('#grnhse_iframe, iframe[src*="greenhouse.io/embed"]').first
+    except Exception:
+        pass
+    return page
+
+
+def apply_to_job(
+    page: Page,
+    job_url: str,
+    answer_bank: dict[str, str],
+    profile: dict[str, Any],
+    send: bool = False,
+    answers_path: str = "logs/unknown_questions.json",
+    job_title: str = "",
+    company: str = "",
+) -> dict[str, Any]:
+    """Open a Greenhouse job URL, fill the application form, and optionally submit."""
+    goto_with_retry(page, job_url)
+    try:
+        page.wait_for_selector('#submit_app, button[type="submit"]:has-text("Submit application"), #grnhse_iframe, #first_name', timeout=5000)
+    except Exception:
+        pass
+    page.wait_for_timeout(800)
+
+    if is_visible_captcha(page):
+        return {"status": "blocked", "reason": "captcha_challenge", "url": job_url}
+
+    apply_trigger = page.locator('#apply_button, a[href="#app"], button:has-text("Apply for this job"), button:has-text("Apply")').first
+    if find_visible_submit_button(page, _GH_SUBMIT_SELECTORS) is None and apply_trigger.count() and apply_trigger.is_visible():
+        try:
+            apply_trigger.click()
+            page.wait_for_timeout(1200)
+        except Exception:
+            pass
+
+    root = _resolve_greenhouse_root(page)
+
+    title = job_title
+    if not title:
+        try:
+            h1 = root.locator("h1").first
+            if h1.count():
+                title = (h1.inner_text() or "").strip()
+        except Exception:
+            pass
+
+    # Fill classic Greenhouse IDs if present on classic boards
+    classic_pairs = [
+        ("#first_name", str(profile.get("firstName") or "")),
+        ("#last_name", str(profile.get("lastName") or "")),
+        ("#email", str(profile.get("email") or "")),
+        ("#phone", str(profile.get("phone") or "")),
+    ]
+    for selector, value in classic_pairs:
+        if not value:
+            continue
+        loc = root.locator(selector).first
+        try:
+            if loc.count() and loc.is_visible() and not (loc.input_value() or "").strip():
+                loc.fill(value)
+        except Exception:
+            pass
+
+    resume_path = select_resume_for_job(title, profile)
+    file_input = root.locator('input[type="file"]').first
+    if resume_path and Path(resume_path).exists() and file_input.count():
+        try:
+            file_input.set_input_files(str(Path(resume_path).resolve()))
+            page.wait_for_timeout(500)
+        except Exception:
+            pass
+
+    ok, filled, skip_reason = fill_form_fields(
+        root,
+        page,
+        answer_bank,
+        profile,
+        answers_path=answers_path,
+        job_title=title,
+        company=company,
+        require_all_required=False,
+    )
+    if not ok:
+        return {"status": "skipped", "reason": skip_reason or "form_incomplete", "url": job_url, "filled": filled}
+
+    if is_visible_captcha(page):
+        return {"status": "blocked", "reason": "captcha_challenge", "url": job_url, "filled": filled}
+
+    submit_btn = find_visible_submit_button(root, _GH_SUBMIT_SELECTORS)
+    if submit_btn is None:
+        return {"status": "skipped", "reason": "no_submit_button", "url": job_url, "filled": filled}
+
+    if not send:
+        return {"status": "dry_run", "reason": "send_disabled", "url": job_url, "filled": filled}
+
+    dismiss_cookie_banner(page)
+    submit_btn.click()
+    body_text = ""
+    for _ in range(4):
+        page.wait_for_timeout(1000)
+        if is_visible_captcha(page):
+            return {"status": "blocked", "reason": "captcha_after_submit", "url": job_url, "filled": filled}
+        try:
+            body_text = root.locator("body").inner_text()[:2500]
+        except Exception:
+            try:
+                body_text = page.locator("body").inner_text()[:2500]
+            except Exception:
+                body_text = ""
+        if "confirmation" in page.url.lower() or _CONFIRM_RE.search(body_text):
+            return {"status": "submitted", "reason": "greenhouse_submitted", "url": job_url, "filled": filled}
+        if "verification code" in body_text.lower() or "security code" in body_text.lower():
+            return {"status": "skipped", "reason": "greenhouse_email_verification_required", "url": job_url, "filled": filled}
+
+    err_text = ""
+    try:
+        err_el = root.locator('[role="alert"]:visible, [class*="error" i]:visible').first
+        if err_el.count():
+            err_text = (err_el.inner_text() or "").strip().splitlines()[0][:80]
+    except Exception:
+        pass
+    reason = f"greenhouse_validation: {err_text}" if err_text else "greenhouse_no_confirmation"
+    return {"status": "failed", "reason": reason, "url": job_url, "filled": filled}

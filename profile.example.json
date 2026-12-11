@@ -1,0 +1,25 @@
+{
+  "firstName": "Jane",
+  "lastName": "Doe",
+  "fullName": "Jane Doe",
+  "preferredName": "Jane",
+  "email": "jane@example.com",
+  "phone": "+1 555 0100",
+  "headline": "Applied AI & Full-Stack Engineer",
+  "yearsOfExperience": "3",
+  "city": "Your City",
+  "country": "Your Country",
+  "linkedin": "https://www.linkedin.com/in/your-handle/",
+  "github": "https://github.com/your-handle",
+  "website": "https://example.com",
+  "currentCompany": "Example Corp",
+  "currentTitle": "Software Engineer",
+  "workPreference": "International Remote",
+  "education": "B.Tech in Computer Science",
+  "resumePath": "resumes/ai/resume.pdf",
+  "resumeVariants": {
+    "ai": "resumes/ai/resume.pdf",
+    "client": "resumes/client/resume.pdf",
+    "support": "resumes/support/resume.pdf"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "_comment": "Copy to answers.json and replace these examples. Keys are the question text as the form shows it; values are what gets typed or selected.",
+
+  "Are you legally authorized to work in the United States?": "No",
+  "Will you now or in the future require immigration sponsorship for employment visa status?": "Yes",
+  "Do you have the right to work in this country without restriction?": "No",
+
+  "Are you willing to relocate?": "Yes",
+  "What is your level of proficiency in English?": "Professional / Fluent (C1)",
+  "How did you hear about us?": "Job Board",
+  "Do you consent to being contacted about this job via text/SMS?": "No",
+
+  "What is your expected annual salary in USD?": "120000",
+  "When can you start?": "Immediately",
+  "How many years of experience do you have with Python?": "3",
+
+  "Are you a current or former employee of any government entity?": "No",
+  "Do you possess an active security clearance?": "No",
+  "Are you subject to any employment agreement or non-compete?": "No",
+
+  "What is your strongest programming language?": "Python",
+  "Please write where you are currently located. Example: \"Chicago, IL\"": "Your City, Your State",
+  "Phone Country Code": "United States (+1)"
+}

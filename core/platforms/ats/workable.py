@@ -1,0 +1,132 @@
+"""Workable ATS form driver."""
+
+from __future__ import annotations
+
+import logging
+import re
+from typing import Any
+from urllib.parse import urlparse
+
+from playwright.sync_api import Page
+
+from core.common.browser import goto_with_retry
+from core.common.form_filler import fill_form_fields, find_visible_submit_button, is_visible_captcha
+
+logger = logging.getLogger(__name__)
+
+_CONFIRM_RE = re.compile(
+    r"(application has been submitted|thank you for applying|your application was sent|received your application|thanks for applying)",
+    re.I,
+)
+_WORKABLE_SUBMIT_SELECTORS = (
+    'button[type="submit"][data-ui="apply-button"]',
+    'button[type="submit"]:has-text("Submit application")',
+    'button:has-text("Submit application")',
+)
+
+
+def _extract_company_from_url(job_url: str) -> str:
+    parts = [p for p in urlparse(job_url).path.split("/") if p]
+    return parts[0].replace("-", " ").title() if parts else ""
+
+
+def _fill_workable_core_fields(page: Page, profile: dict[str, Any]) -> None:
+    """Fill Workable canonical named inputs when present and blank."""
+    pairs = [
+        ('input[name="firstname"]', str(profile.get("firstName") or "").strip()),
+        ('input[name="lastname"]', str(profile.get("lastName") or "").strip()),
+        ('input[name="email"]', str(profile.get("email") or "").strip()),
+        ('input[name="headline"]', str(profile.get("headline") or "").strip()),
+        ('input[name="phone"], input[type="tel"]', str(profile.get("phone") or "").strip()),
+    ]
+    for selector, value in pairs:
+        if not value:
+            continue
+        loc = page.locator(selector).first
+        try:
+            if loc.count() and loc.is_visible() and not (loc.input_value() or "").strip():
+                loc.fill(value)
+        except Exception:
+            pass
+
+
+def apply_to_job(
+    page: Page,
+    job_url: str,
+    answer_bank: dict[str, str],
+    profile: dict[str, Any],
+    send: bool = False,
+    answers_path: str = "logs/unknown_questions.json",
+    job_title: str = "",
+    company: str = "",
+) -> dict[str, Any]:
+    """Navigate to a Workable application form, fill fields, and submit if send=True."""
+    target_url = job_url.strip()
+    if "/j/" in target_url and not target_url.rstrip("/").endswith("/apply"):
+        target_url = f"{target_url.rstrip('/')}/apply/"
+
+    goto_with_retry(page, target_url)
+    try:
+        page.wait_for_selector('input[name="firstname"], button[data-ui="apply-button"], a[data-ui="overview-apply-now"]', timeout=5000)
+    except Exception:
+        pass
+    page.wait_for_timeout(800)
+
+    if is_visible_captcha(page):
+        return {"status": "blocked", "reason": "captcha_challenge", "url": job_url}
+
+    apply_btn = page.locator('a[data-ui="overview-apply-now"], button:has-text("Apply for this job"), a[href*="/apply"]').first
+    if find_visible_submit_button(page, _WORKABLE_SUBMIT_SELECTORS) is None and apply_btn.count() and apply_btn.is_visible():
+        apply_btn.click()
+        page.wait_for_timeout(1200)
+
+    comp = company or _extract_company_from_url(job_url)
+    title = job_title
+    if not title:
+        try:
+            h1 = page.locator("h1").first
+            if h1.count():
+                title = (h1.inner_text() or "").strip()
+        except Exception:
+            pass
+
+    _fill_workable_core_fields(page, profile)
+    ok, filled, skip_reason = fill_form_fields(
+        page,
+        page,
+        answer_bank,
+        profile,
+        answers_path=answers_path,
+        job_title=title,
+        company=comp,
+        require_all_required=False,
+    )
+    if not ok:
+        return {"status": "skipped", "reason": skip_reason or "form_incomplete", "url": job_url, "filled": filled}
+
+    if is_visible_captcha(page):
+        return {"status": "blocked", "reason": "captcha_challenge", "url": job_url, "filled": filled}
+
+    submit_btn = find_visible_submit_button(page, _WORKABLE_SUBMIT_SELECTORS)
+    if submit_btn is None:
+        return {"status": "skipped", "reason": "no_submit_button", "url": job_url, "filled": filled}
+
+    if not send:
+        return {"status": "dry_run", "reason": "send_disabled", "url": job_url, "filled": filled}
+
+    submit_btn.click()
+    page.wait_for_timeout(2500)
+
+    if is_visible_captcha(page):
+        return {"status": "blocked", "reason": "captcha_after_submit", "url": job_url, "filled": filled}
+
+    body_text = ""
+    try:
+        body_text = page.locator("body").inner_text()[:2500]
+    except Exception:
+        pass
+
+    if _CONFIRM_RE.search(body_text):
+        return {"status": "submitted", "reason": "workable_submitted", "url": job_url, "filled": filled}
+
+    return {"status": "failed", "reason": "workable_no_confirmation", "url": job_url, "filled": filled}

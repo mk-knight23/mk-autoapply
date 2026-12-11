@@ -1,0 +1,85 @@
+# MK AutoApply — example configuration
+# Copy to config.yaml and edit. No credentials belong in this file.
+
+throttle:
+  min_delay_sec: 2
+  jitter_pct: 40
+  max_per_day: 200          # safety cap, counted from applications.csv
+
+ziprecruiter:
+  queries:
+    - "AI Engineer"
+    - "Machine Learning Engineer"
+    - "GenAI Developer"
+    - "RAG Engineer"
+    - "Agentic AI Engineer"
+    - "Prompt Engineer"
+    - "Deep Learning Engineer"
+    - "Computer Vision Engineer"
+  location: "United States"
+  remote_only: true
+  quick_apply_only: true
+
+mygreenhouse:
+  base_url: "https://my.greenhouse.io"
+  work_type: "remote"
+  include_all_work_types_after_remote: true
+  max_pages: 10
+  queries:
+    - "AI Engineer"
+    - "Machine Learning Engineer"
+    - "LLM Engineer"
+    - "Agentic AI"
+    - "MLOps Engineer"
+
+indeed:
+  location: "Remote"
+  easily_apply_only: true
+  fromage: 14
+  queries:
+    - "AI Engineer"
+    - "Machine Learning Engineer"
+    - "LLM Engineer"
+
+wellfound:
+  search:
+    roles:
+      - "AI Engineer"
+      - "Machine Learning Engineer"
+      - "Full Stack AI Engineer"
+    locations:
+      - "Remote"
+    max_pages: 5
+  title_must_contain: ["ai", "ml", "llm", "nlp", "genai", "agent"]
+  cover_letter: "rotate"
+
+ats:
+  max_attempts: 3
+  skip_on_captcha: true
+
+ats_boards:
+  greenhouse:
+    - anthropic
+    - scaleai
+    - databricks
+    - stripe
+    - cloudflare
+    - coinbase
+    - airbnb
+    - figma
+  lever:
+    - palantir
+    - zoox
+  ashby:
+    - openai
+    - harvey
+    - cohere
+    - langchain
+
+indeed_regions:
+  US: {subdomain: www, location: "Remote"}
+  GB: {subdomain: uk, location: "Remote"}
+  IN: {subdomain: in, location: "Remote"}
+  AE: {subdomain: ae, location: "Remote"}
+  SG: {subdomain: sg, location: "Remote"}
+  CA: {subdomain: ca, location: "Remote"}

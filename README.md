@@ -1,0 +1,232 @@
+# MK AutoApply
+
+**A modular, self-hosted job-application engine.** It drives your own logged-in Chrome,
+fills real application forms, answers screening questions from a curated bank, submits, and
+records proof — across job boards and employer ATS platforms.
+
+[![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Playwright](https://img.shields.io/badge/Playwright-CDP-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
+[![Tests](https://img.shields.io/badge/tests-unittest-informational)](tests/)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Version](https://img.shields.io/badge/version-2.0.0-success)](CHANGELOG.md)
+
+> Reference deployment: **2,615 confirmed submissions**, 486-rule answer bank, zero
+> duplicate applications. Every number comes from an append-only ledger, not a marketing page.
+
+![Showcase site](assets/screenshots/showcase-today.png)
+
+<details>
+<summary><b>More screenshots</b> — platforms, ledger, answer bank</summary>
+
+| Platforms | Ledger | Q&A & Config |
+|---|---|---|
+| ![](assets/screenshots/showcase-platforms.png) | ![](assets/screenshots/showcase-ledger.png) | ![](assets/screenshots/showcase-answers.png) |
+
+</details>
+
+**Demo video:** [`media/demo-16x9.mp4`](media/demo-16x9.mp4) (16:9 walkthrough) ·
+[`media/demo-vertical.mp4`](media/demo-vertical.mp4) (9:16 short-form)
+
+---
+
+## Why another auto-apply tool
+
+Most bots are one-platform scripts that break the first time a form changes. This one is
+built the other way round:
+
+- **One browser, one session.** A single persistent headed Chrome over CDP; you log in once
+  and every driver shares that session.
+- **Drivers, not forks.** Every platform implements the same contract, so one fix in the
+  shared form filler lifts all of them.
+- **Proof or it didn't happen.** A row is `submitted` only when the platform confirms it.
+  "Clicked submit and hoped" records as `unknown`, never as success.
+- **Never fabricate.** Answers come from your own bank and profile. Self-identification
+  questions are never invented; unanswered prompts are logged, not guessed.
+- **Never bypass a CAPTCHA.** A challenge halts that job and moves on.
+
+---
+
+## Capabilities
+
+| Capability | Where |
+|---|---|
+| Multi-platform applying | `core/platforms/` — ZipRecruiter, MyGreenhouse, Wellfound, Indeed, Greenhouse, Lever, Ashby, Workable |
+| Screening questions | `core/common/answers.py` — exact → fuzzy (difflib > 0.85) → intent families |
+| Resume selection | `core/common/resumes.py` — per-role variants by job title |
+| Deduplication | `(platform, job_id)` ledger + atomic `.ats_run.lock` |
+| Crash recovery | `scripts/ops/supervise.py` — restarts until the target is met |
+| Discovery | Indeed GraphQL, SimplyHired `__NEXT_DATA__`, Greenhouse/Lever/Ashby board APIs |
+| Observability | CSV ledger + React showcase with a live API |
+
+---
+
+## Architecture
+
+```
+                    ┌──────────────────────────────┐
+                    │  Chrome (persistent, CDP)    │
+                    │  user_data/ · 127.0.0.1:9222 │
+                    └───────────────┬──────────────┘
+                                    │
+   ┌────────────────────────────────┼─────────────────────────────────┐
+   │                                │                                 │
+┌──▼───────────┐            ┌───────▼────────┐               ┌────────▼────────┐
+│  Discovery   │            │   Drivers      │               │  Intelligence   │
+│  Indeed API  │──queue────▶│  ziprecruiter  │◀──answers─────│ answer engine   │
+│  SimplyHired │            │  mygreenhouse  │               │ eligibility     │
+│  ATS boards  │            │  wellfound     │               │ resume selector │
+└──────────────┘            │  indeed        │               │ trap detector   │
+                            │  greenhouse    │               └─────────────────┘
+                            │  lever / ashby │
+                            └───────┬────────┘
+                                    │ confirmation only
+                            ┌───────▼────────┐
+                            │ applications.  │
+                            │ csv (ledger)   │──▶ web showcase
+                            └────────────────┘
+```
+
+---
+
+## Quickstart
+
+```bash
+git clone https://github.com/<you>/mk-autoapply.git
+cd mk-autoapply
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+playwright install chromium
+
+cp config.example.yaml   config.yaml
+cp profile.example.json  profile.json
+cp answers.example.json  answers.json
+
+python scripts/start_chrome.py      # log into the boards once, in that window
+
+python scripts/run.py --platform ziprecruiter --limit 3                    # dry run
+python scripts/ops/supervise.py --platform ziprecruiter --target 25        # live, supervised
+```
+
+Everything is dry-run unless `--send` is passed.
+Full guide: **[docs/SETUP_AND_CONFIG.md](docs/SETUP_AND_CONFIG.md)** · Runbook: **[docs/OPERATIONS.md](docs/OPERATIONS.md)**
+
+---
+
+## Platform support (measured, not claimed)
+
+| Platform | Status | Reality |
+|---|---|---|
+| ZipRecruiter | ✅ Production | highest volume; rate-limits after ~300/day |
+| MyGreenhouse | ✅ Production | native applications inside `my.greenhouse.io` |
+| Greenhouse (direct) | ✅ Production | validation errors name every missing answer |
+| Lever / Ashby | ⚠️ Partial | submits, confirmation text inconsistent |
+| Workable | ⚠️ Partial | no reliable confirmation signal |
+| Wellfound | ⛔ Capped | 275 active applications per account |
+| Indeed | ⚠️ Assisted | fills the form, stops at Submit (terms + account risk) |
+| Dice / Built In | ⛔ Not started | login required |
+
+Histograms and root causes: **[docs/PLATFORM_STATUS.md](docs/PLATFORM_STATUS.md)**
+
+---
+
+## Six rules that prevent damage
+
+Each exists because breaking it cost real applications.
+
+1. **One ATS run at a time.** `.ats_run.lock` is claimed with `O_CREAT|O_EXCL` and released only
+   by the process that owns it. A check-then-write lock is a race: two runs launched in the same
+   second both pass and both apply.
+2. **`STOP` halts everything.** `touch STOP`; every loop exits at its next check.
+3. **Never call `browser.close()` on a CDP attach.** It terminates the shared Chrome and kills
+   every concurrent run.
+4. **An unconfirmable submit is never retried.** `captcha_after_submit`, `ashby_no_confirmation`
+   and friends are recorded as ambiguous and excluded permanently.
+5. **Never run multi-platform alongside single-platform runs.** Two runners on one board each
+   snapshot "already applied" at start and double-apply.
+6. **Never launch several runners from one shell loop.** They share a process group; killing one
+   takes the rest down silently.
+
+---
+
+## Never-skip mode, and its limit
+
+`MK_NEVER_SKIP=1` (or `supervise.py --never-skip`) fills a required free-text field with **"N/A"**
+so the application still submits. It is deliberately **not** applied to yes/no, clearance,
+degree, salary or self-identification questions: inventing those is fraud, and one wrong
+attestation costs more than the application it buys.
+
+---
+
+## Lessons from the incident log
+
+**Duplicate application.** Two overlapping runs submitted the same role 94 s apart. Fixed with
+the atomic run lock.
+
+**116 jobs lost to a closed browser.** `browser.close()` on a CDP connection terminates Chrome.
+
+**Every required yes/no silently unanswered.** The filler searched a global `[role="option"]`
+list dominated by a 246-country phone picker — the root cause of 5,113 skips. Fixed by scoping
+to the open menu.
+
+**Chrome with zero tabs refuses Playwright.** Attach fails with *Browser context management is
+not supported*. Open `about:blank` first.
+
+**Lock deleted by the wrong process.** `atexit` unlinked unconditionally, so a dying run removed
+the lock protecting a live batch. Release now checks the file still holds its own pid.
+
+**Answers present but unused.** Question text arrives with trailing `\r`, asterisks and helper
+sentences, so exact lookup missed keys already in the bank. Normalising first took a batch from
+2 submissions per 10 attempts to 24 per 196.
+
+**A cookie banner stopped 15 attempts.** A generic consent dialog intercepted every click; the
+handler only knew one vendor's ids. Matching consent buttons by label fixed it.
+
+---
+
+## Known limitations
+
+- **Greenhouse `School*` autocomplete** — fixed option list; your institution may not exist.
+- **Essay questions** — a filler cannot answer these honestly; they are logged for you.
+- **Wellfound** is hard-capped per account; it clears as old applications age out.
+- **Indeed SmartApply** is reCAPTCHA-gated on step transitions; use `--assisted`.
+- **Anti-bot honeypots** ("solve for X: 1 + X = 3") are detected and skipped.
+- **Custom career sites** (JS routers, not ATS forms) often have no submit control to find.
+
+---
+
+## Safety & legal
+
+This automates **your own** job search with **your own** accounts. You are responsible for
+complying with each site's terms. The project deliberately does **not**:
+
+- solve or bypass CAPTCHAs, DataDome, Cloudflare or any anti-bot gate;
+- create accounts or evade rate limits;
+- invent qualifications, employers, or self-identification answers.
+
+If a platform rate-limits you, stop — that is a signal, not an obstacle. See [SECURITY.md](SECURITY.md).
+
+---
+
+## Repository layout
+
+```
+core/        drivers, form filler, answer engine, queue, throttle, geo
+scripts/     run.py, ops/supervise.py, scrapers, tools, setup
+web/         React showcase (Vite) + live telemetry API
+tests/       unittest suite
+docs/        setup, operations, playbooks, platform status
+extension/   MV3 helper extension
+assets/      screenshots and media
+```
+
+---
+
+## Contributing
+
+PRs welcome — especially **new platform drivers** and **answer-bank intent families**.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first: it defines the driver contract and the two
+non-negotiable rules (no CAPTCHA bypass, no fabricated answers).
+
+## License
+
+[MIT](LICENSE) — use it, fork it, ship it.

@@ -1,0 +1,162 @@
+"""Ashby ATS form driver."""
+
+from __future__ import annotations
+
+import logging
+import re
+from typing import Any
+from urllib.parse import urlparse
+
+from playwright.sync_api import Page
+
+from core.common.browser import goto_with_retry
+from core.common.form_filler import fill_form_fields, find_visible_submit_button, is_visible_captcha
+
+logger = logging.getLogger(__name__)
+
+_CONFIRM_RE = re.compile(
+    r"(application submitted|thank you for applying|we have received your application|application received|thanks for applying)",
+    re.I,
+)
+_ASHBY_SUBMIT_SELECTORS = (
+    'button[type="submit"]:has-text("Submit Application")',
+    'button:has-text("Submit Application")',
+    'button[type="submit"]:has-text("Submit application")',
+    'button[type="submit"]:has-text("Submit")',
+)
+
+
+def _extract_company_from_url(job_url: str) -> str:
+    parts = [p for p in urlparse(job_url).path.split("/") if p]
+    return parts[0].replace("-", " ").title() if parts else ""
+
+
+def _fill_ashby_core_fields(page: Page, profile: dict[str, Any]) -> None:
+    """Fill Ashby system fields whose labels are concise ('Name', 'Email')."""
+    full_name = str(profile.get("fullName") or f"{profile.get('firstName', '')} {profile.get('lastName', '')}").strip()
+    pairs = [
+        ('input[name="_systemfield_name"]', full_name),
+        ('input[name="_systemfield_email"]', str(profile.get("email") or "").strip()),
+        ('input[name="_systemfield_phone"]', str(profile.get("phone") or "").strip()),
+    ]
+    for selector, value in pairs:
+        if not value:
+            continue
+        loc = page.locator(selector).first
+        try:
+            if loc.count() and loc.is_visible() and not (loc.input_value() or "").strip():
+                loc.fill(value)
+        except Exception:
+            pass
+
+
+def apply_to_job(
+    page: Page,
+    job_url: str,
+    answer_bank: dict[str, str],
+    profile: dict[str, Any],
+    send: bool = False,
+    answers_path: str = "logs/unknown_questions.json",
+    job_title: str = "",
+    company: str = "",
+) -> dict[str, Any]:
+    """Navigate to an Ashby application page, fill fields, and submit if send=True."""
+    target_url = job_url.strip()
+    if "/application" not in target_url and not target_url.endswith("/"):
+        target_url = f"{target_url.rstrip('/')}/application"
+
+    goto_with_retry(page, target_url)
+    try:
+        page.wait_for_selector('input[name="_systemfield_name"], button:has-text("Submit Application"), a[href*="/application"]', timeout=5000)
+    except Exception:
+        pass
+    page.wait_for_timeout(800)
+
+    if is_visible_captcha(page):
+        return {"status": "blocked", "reason": "captcha_challenge", "url": job_url}
+
+    if find_visible_submit_button(page, _ASHBY_SUBMIT_SELECTORS) is None:
+        apply_tab = page.locator('a[href*="/application"], button:has-text("Apply for this job")').first
+        if apply_tab.count() and apply_tab.is_visible():
+            apply_tab.click()
+            page.wait_for_timeout(1200)
+
+    comp = company or _extract_company_from_url(job_url)
+    title = job_title
+    if not title:
+        try:
+            h1 = page.locator("h1").first
+            if h1.count():
+                title = (h1.inner_text() or "").strip()
+        except Exception:
+            pass
+
+    _fill_ashby_core_fields(page, profile)
+    ok, filled, skip_reason = fill_form_fields(
+        page,
+        page,
+        answer_bank,
+        profile,
+        answers_path=answers_path,
+        job_title=title,
+        company=comp,
+        require_all_required=False,
+    )
+    if not ok:
+        return {"status": "skipped", "reason": skip_reason or "form_incomplete", "url": job_url, "filled": filled}
+
+    if is_visible_captcha(page):
+        return {"status": "blocked", "reason": "captcha_challenge", "url": job_url, "filled": filled}
+
+    submit_btn = find_visible_submit_button(page, _ASHBY_SUBMIT_SELECTORS)
+    if submit_btn is None:
+        return {"status": "skipped", "reason": "no_submit_button", "url": job_url, "filled": filled}
+
+    if not send:
+        return {"status": "dry_run", "reason": "send_disabled", "url": job_url, "filled": filled}
+
+    submit_btn.click()
+    body_text = ""
+    for _ in range(6):
+        page.wait_for_timeout(1000)
+        if is_visible_captcha(page):
+            return {"status": "blocked", "reason": "captcha_after_submit", "url": job_url, "filled": filled}
+        try:
+            body_text = page.locator("body").inner_text()[:4000]
+        except Exception:
+            body_text = ""
+        if "/submitted" in page.url.lower() or _CONFIRM_RE.search(body_text):
+            return {"status": "submitted", "reason": "ashby_submitted", "url": job_url, "filled": filled}
+        if "problem with the network connection" in body_text.lower():
+            return {"status": "blocked", "reason": "ashby_antibot_or_network_block", "url": job_url, "filled": filled}
+        # A disappearing submit button is itself a success signal on Ashby: the
+        # form is replaced by the submitted state.
+        try:
+            if find_visible_submit_button(page, _ASHBY_SUBMIT_SELECTORS) is None and any(
+                k in body_text.lower() for k in ("applied", "thank", "received", "in touch", "submitted")
+            ):
+                return {"status": "submitted", "reason": "ashby_submitted_button_gone", "url": job_url, "filled": filled}
+        except Exception:
+            pass
+
+    err_text = ""
+    try:
+        err_el = page.locator('[role="alert"]:visible, [class*="error" i]:visible').first
+        if err_el.count():
+            err_text = (err_el.inner_text() or "").strip().splitlines()[0][:80]
+    except Exception:
+        pass
+
+    if err_text:
+        return {"status": "failed", "reason": f"ashby_validation: {err_text}", "url": job_url, "filled": filled}
+
+    # Submit was clicked but nothing confirmable appeared. Ashby often succeeds
+    # without a detectable message, so this is AMBIGUOUS, not a failure: retrying
+    # it would create a duplicate application. Record it as unknown and let the
+    # run-level guard skip it forever (run.py treats "no_confirmation" as done).
+    return {
+        "status": "skipped",
+        "reason": "ashby_unknown_result_after_submit",
+        "url": job_url,
+        "filled": filled,
+    }
