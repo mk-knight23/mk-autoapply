@@ -54,13 +54,16 @@ def main() -> int:
             res = {"status": "failed", "reason": f"exception: {str(exc)[:120]}"}
 
     print("RESULT:", json.dumps(res, indent=2))
+    status = res.get("status", "failed")
+    if status == "ready":  # dry run reached submit-ready; not an application record
+        status = "dry_run"
     log_application(
         platform=portal,
         job_id=rec.get("job_id", url),
         title=title,
         company=company,
         url=url,
-        status=res.get("status", "failed"),
+        status=status,
         reason=res.get("reason", ""),
         application_id=str(res.get("application_id") or ""),
         csv_path=str(ROOT / "applications.csv"),

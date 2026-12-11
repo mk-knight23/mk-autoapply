@@ -14,6 +14,7 @@ from playwright.sync_api import FrameLocator, Locator, Page
 from core.common.answers import lookup, record_unknown
 from core.common.cover_letters import generate as generate_cover_letter
 from core.common.logger import get_logger
+from core.common.overlays import dismiss_cookie_consent
 from core.common.resumes import select_resume_for_job
 
 logger = get_logger(__name__)
@@ -524,6 +525,65 @@ def _fill_smartapply_step(
     return True, ""
 
 
+def _is_rate_limited(page: Page) -> bool:
+    """True when Indeed (or a portal on its backend) is throttling this account.
+
+    Measured as 'Too Many Requests - Indeed.com' with 'You have been rate limited' in the
+    body. The wizard still renders its shell, so a driver that only looks for fields sees
+    an empty form, fills nothing and reports modal_incomplete_after_submit — which reads
+    as a broken selector and invites a pointless restart that extends the block.
+    """
+    try:
+        title = (page.title() or "").lower()
+        if "too many requests" in title:
+            return True
+        body = (page.evaluate(
+            "() => document.body ? document.body.innerText.slice(0, 1200) : ''"
+        ) or "").lower()
+        return any(m in body for m in (
+            "you have been rate limited",
+            "exceeded the maximum number of requests",
+            "you've exceeded the maximum number of requests",
+        ))
+    except Exception:
+        return False
+
+
+def _already_applied(page: Page) -> bool:
+    """True when Indeed reports this job as already applied to.
+
+    SimplyHired's One Touch Apply frequently points at a vacancy this account already
+    applied to through Indeed; the handoff lands on
+    /indeedapply/applybyapplyablejobid and the page says "You've already applied".
+
+    The body settles after navigation, so a single read straight after the handoff sees
+    an empty document and returns False — which is why this was still being recorded as
+    `modal_incomplete_after_submit`. Poll briefly.
+    """
+    markers = ("already applied", "you've already applied", "you have already applied")
+    deadline = time.time() + 4.0
+    while True:
+        try:
+            url = (page.url or "").lower()
+            body = page.evaluate(
+                "() => document.body ? document.body.innerText.slice(0, 2000) : ''"
+            ) or ""
+            low = body.lower()
+            if any(m in low for m in markers):
+                return True
+            # The dedicated "already applied" route is unambiguous once it has painted.
+            if "applybyapplyablejobid" in url and low.strip():
+                return "already applied" in low or "return to job search" in low
+        except Exception:
+            pass
+        if time.time() >= deadline:
+            return False
+        try:
+            page.wait_for_timeout(400)
+        except Exception:
+            return False
+
+
 def _await_apply_tab(page: Page, timeout_s: float = 12.0) -> Page:
     """Return the tab that actually holds the SmartApply flow.
 
@@ -667,10 +727,21 @@ def apply_to_job(
         return {"status": "skipped", "reason": "login_required", "url": page.url, "company": company}
 
     for _step in range(max_steps):
+        # Success first: a confirmation page must never be read as "already applied".
         if _is_submitted_anywhere(page):
             return {"status": "submitted", "reason": "", "application_id": job_id, "url": url, "company": company}
+        if _already_applied(page):
+            return {
+                "status": "skipped",
+                "reason": "already_applied",
+                "application_id": job_id,
+                "url": url,
+                "company": company,
+            }
         if is_blocked(page):
-            return {"status": "skipped", "reason": "blocked_captcha", "url": page.url, "company": company}
+            return {"status": "blocked", "reason": "blocked_captcha", "url": page.url, "company": company}
+        if _is_rate_limited(page):
+            return {"status": "blocked", "reason": "rate_limited", "url": page.url, "company": company}
 
         root = _resolve_apply_root(page)
         ok, err_reason = _fill_smartapply_step(
@@ -713,8 +784,29 @@ def apply_to_job(
                     "url": page.url,
                     "company": company,
                 }
-            submit_btn.click(timeout=5000)
-            page.wait_for_timeout(2000)
+            dismiss_cookie_consent(page)
+            clicked = False
+            try:
+                submit_btn.scroll_into_view_if_needed(timeout=2500)
+                submit_btn.click(timeout=6000)
+                clicked = True
+            except Exception:
+                # A pointer-intercepted button (overlay, sticky footer) still accepts a
+                # direct DOM click. Measured on SimplyHired's handed-off review module,
+                # where the normal click timed out on every job.
+                try:
+                    submit_btn.evaluate("el => el.click()")
+                    clicked = True
+                except Exception:
+                    clicked = False
+            if not clicked:
+                return {
+                    "status": "failed",
+                    "reason": "submit_click_intercepted",
+                    "url": page.url,
+                    "company": company,
+                }
+            page.wait_for_timeout(2500)
             if _is_submitted_anywhere(page):
                 return {"status": "submitted", "reason": "", "application_id": job_id, "url": url, "company": company}
             continue
