@@ -28,11 +28,26 @@ from core.geo.countries import COUNTRIES, country_from_url
 # Portal entry points. Adding a country is a data change, not a code change.
 PORTALS: dict[str, dict[str, Any]] = {
     "glassdoor": {
-        "hosts": {"GB": "www.glassdoor.co.uk", "NZ": "www.glassdoor.co.nz", "FR": "www.glassdoor.fr"},
+        "hosts": {
+            "GB": "www.glassdoor.co.uk",
+            "US": "www.glassdoor.com",
+            "CA": "www.glassdoor.ca",
+            "AU": "www.glassdoor.com.au",
+            "IE": "www.glassdoor.ie",
+            "DE": "www.glassdoor.de",
+            "IN": "www.glassdoor.co.in",
+            "SG": "www.glassdoor.sg",
+            "NZ": "www.glassdoor.co.nz",
+            "FR": "www.glassdoor.fr",
+        },
         "apply_note": "Easy Apply requires a connected Indeed account; otherwise redirects to the employer",
     },
     "simplyhired": {
-        "hosts": {"CA": "www.simplyhired.ca", "US": "www.simplyhired.com"},
+        "hosts": {
+            "US": "www.simplyhired.com",
+            "CA": "www.simplyhired.ca",
+            "GB": "www.simplyhired.co.uk",
+        },
         "apply_note": "One Touch Apply is Indeed underneath; otherwise redirects to the employer",
     },
 }
