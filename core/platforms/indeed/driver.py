@@ -522,6 +522,12 @@ def _fill_smartapply_step(
         if not q_text:
             continue
         ans = _match_profile(q_text, profile) or lookup(q_text, answer_bank)
+        policy = _authorization_policy(q_text, page, profile)
+        if policy == "No":
+            # Truthful and ineligible: skip rather than submit a self-disqualifying claim.
+            return False, "ineligible_work_authorization"
+        if not ans and policy:
+            ans = policy
         if ans:
             matched = grp.locator(f'label:has-text("{ans}")').first
             if matched.count() > 0:
@@ -545,6 +551,52 @@ def _fill_smartapply_step(
                 pass
 
     return True, ""
+
+
+_COUNTRY_CODES = {
+    "india": "IN", "united kingdom": "GB", "uk": "GB", "great britain": "GB",
+    "united states": "US", "usa": "US", "canada": "CA", "australia": "AU",
+    "ireland": "IE", "germany": "DE", "singapore": "SG", "united arab emirates": "AE",
+    "uae": "AE", "new zealand": "NZ", "france": "FR",
+}
+
+_AUTH_MARKERS = (
+    "authorized to work", "authorised to work", "right to work", "legally authorized",
+    "legally authorised", "eligible to work", "work authorization", "work authorisation",
+    "permission to work",
+)
+
+
+def _job_country(page_url: str) -> str:
+    """Country of the market being applied to, from the Indeed host."""
+    host = (page_url or "").lower()
+    for frag, cc in (
+        ("in.indeed", "IN"), ("uk.indeed", "GB"), ("ca.indeed", "CA"), ("au.indeed", "AU"),
+        ("de.indeed", "DE"), ("sg.indeed", "SG"), ("ae.indeed", "AE"), ("ie.indeed", "IE"),
+        ("nz.indeed", "NZ"), ("fr.indeed", "FR"), ("www.indeed", "US"),
+    ):
+        if frag in host:
+            return cc
+    return ""
+
+
+def _authorization_policy(q_text: str, page: Page, profile: dict[str, Any]) -> str | None:
+    """Answer 'authorized to work here?' from the profile's own country of record.
+
+    Only ever returns a truthful verdict: yes when the job's market is the country the
+    profile states, no otherwise. A 'no' means the application is ineligible, so the
+    caller skips the job instead of submitting a self-disqualifying claim or inventing a
+    'yes' that would surface at offer stage.
+    """
+    q = (q_text or "").lower()
+    if "sponsor" in q or not any(m in q for m in _AUTH_MARKERS):
+        return None
+    job_cc = _job_country(page.url)
+    home = str(profile.get("country") or "").strip().lower()
+    home_cc = _COUNTRY_CODES.get(home, home.upper()[:2] if home else "")
+    if not job_cc or not home_cc:
+        return None
+    return "Yes" if job_cc == home_cc else "No"
 
 
 def _is_rate_limited(page: Page) -> bool:

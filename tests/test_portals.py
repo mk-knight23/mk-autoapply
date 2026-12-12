@@ -70,8 +70,14 @@ class TestAggregator(unittest.TestCase):
             build_search_url("simplyhired", "FR", "AI Engineer")
 
     def test_portals_cover_the_required_entries(self):
-        self.assertEqual(set(PORTALS["glassdoor"]["hosts"]), {"GB", "NZ", "FR"})
-        self.assertEqual(set(PORTALS["simplyhired"]["hosts"]), {"CA", "US"})
+        # Glassdoor is host-parameterised, so adding a market is a data change. Assert the
+        # markets we actually run rather than freezing the original three.
+        glassdoor = set(PORTALS["glassdoor"]["hosts"])
+        self.assertTrue({"GB", "US", "CA", "AU", "IE", "DE", "IN", "SG", "NZ", "FR"} <= glassdoor)
+        self.assertTrue({"US", "CA", "GB"} <= set(PORTALS["simplyhired"]["hosts"]))
+        # Every configured host must be buildable, so a queue cannot exist for a dead market.
+        for cc in glassdoor:
+            self.assertIn("glassdoor", build_search_url("glassdoor", cc, "AI Engineer", ""))
 
     def test_normalise_marks_indeed_destination(self):
         rec = normalise("simplyhired", {"title": "AI Engineer", "url": "https://ca.indeed.com/viewjob?jk=1"}, "CA")
