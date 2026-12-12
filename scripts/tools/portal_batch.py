@@ -44,6 +44,8 @@ def main() -> int:
     ap.add_argument("portal", choices=["glassdoor", "simplyhired"])
     ap.add_argument("country")
     ap.add_argument("--send", action="store_true")
+    ap.add_argument("--never-skip", action="store_true",
+                    help="fill required free-text with a declined-answer marker (N/A), never a fact")
     ap.add_argument("--target", type=int, default=25)
     ap.add_argument("--limit", type=int, default=200)
     args = ap.parse_args()
@@ -78,6 +80,7 @@ def main() -> int:
                     page, url, args.portal, answers, profile,
                     send=args.send, assisted=False,
                     answers_path=str(ROOT / "logs/unknown_questions.json"),
+                    never_skip=args.never_skip,
                 )
             except Exception as exc:
                 res = {"status": "failed", "reason": f"exception:{str(exc)[:60]}"}

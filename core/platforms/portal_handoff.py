@@ -85,6 +85,7 @@ def apply_via_portal(
     assisted: bool = False,
     answers_path: str | None = "logs/unknown_questions.json",
     max_steps: int = 12,
+    never_skip: bool = False,
 ) -> dict[str, Any]:
     """Open a portal listing, follow the apply click, and delegate to Indeed Apply."""
     if portal not in PORTALS:
@@ -140,6 +141,7 @@ def apply_via_portal(
         assisted=assisted,
         answers_path=answers_path,
         max_steps=max_steps,
+        never_skip=never_skip,
     )
     result.setdefault("portal", portal)
     result["portal_click"] = label

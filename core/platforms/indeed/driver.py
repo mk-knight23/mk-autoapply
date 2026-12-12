@@ -351,6 +351,7 @@ def _fill_smartapply_step(
     answers_path: str | None,
     job_title: str = "",
     company: str = "",
+    never_skip: bool = False,
 ) -> tuple[bool, str]:
     """Fill visible resume, input, select, radio, and checkbox controls on one SmartApply step."""
     # 1. File upload or saved resume radio selection
@@ -413,6 +414,18 @@ def _fill_smartapply_step(
         else:
             record_unknown(label_text, answer_bank, path=answers_path)
             if field.get_attribute("required") is not None or field.get_attribute("aria-required") == "true":
+                # Never-skip ladder, last rung: a required free-text field with no answer
+                # gets a declined-answer marker, never an invented fact. Only for text
+                # inputs/textareas — a yes/no, clearance, salary or self-identification
+                # question is a claim about the user and must stay unanswered.
+                if never_skip and field.evaluate("el => el.tagName === 'TEXTAREA' || el.type === 'text'"):
+                    try:
+                        field.fill("N/A")
+                        with open(Path(answers_path).parent / "declined_answers.log", "a", encoding="utf-8") as fh:
+                            fh.write(f"{company} | {job_title} | {label_text[:120]}\n")
+                        continue
+                    except Exception:
+                        pass
                 return False, f"unanswered_required_question: {label_text}"
 
     # 4. Custom comboboxes (SmartApply renders country/phone-code as listbox buttons,
@@ -493,8 +506,17 @@ def _fill_smartapply_step(
             continue
         if any(radios.nth(i).is_checked() for i in range(radios.count())):
             continue
+        # Resume preview pagination is not a question. The page chooser renders as a
+        # radio group named `<id>-page` whose options read "Page 1"/"Page 2", labelled by
+        # an sr-only "Select a page". Treating it as a required answer skipped every New
+        # Zealand application with "unanswered_required_question: Select a page".
+        group_name = (radios.nth(0).get_attribute("name") or "").lower()
+        if group_name.endswith("-page") or group_name.endswith("_page"):
+            continue
         legend = grp.locator("legend, [id*='question'], span, p").first
         q_text = (legend.inner_text() or "").strip() if legend.count() > 0 else ""
+        if re.fullmatch(r"select an? page\.?", q_text.strip().lower()):
+            continue
         if not q_text:
             q_text = (grp.get_attribute("aria-label") or "").strip()
         if not q_text:
@@ -656,6 +678,7 @@ def apply_to_job(
     job_title: str = "",
     company: str = "",
     assisted: bool = False,
+    never_skip: bool = False,
     **_kwargs: Any,
 ) -> dict[str, Any]:
     """Open an Indeed job or SmartApply URL and run dry-run or live multi-step submission."""
@@ -749,6 +772,7 @@ def apply_to_job(
             page=page,
             answer_bank=answer_bank,
             profile=prof,
+            never_skip=never_skip,
             answers_path=answers_path,
             job_title=job_title,
             company=company,
@@ -811,11 +835,27 @@ def apply_to_job(
                 return {"status": "submitted", "reason": "", "application_id": job_id, "url": url, "company": company}
             continue
 
-        next_btn = root.locator(
-            'button[data-testid="continue-button"], button:has-text("Continue"), button:has-text("Review your application"), button:has-text("Next")'
-        ).first
-        if next_btn.count() > 0 and next_btn.is_visible():
-            next_btn.click(timeout=5000)
+        # One visible Continue among many hidden responsive duplicates: `.first` can be
+        # an invisible copy, which made the step look unadvanceable (modal_incomplete).
+        next_btn = None
+        for cand in root.locator(
+            'button[data-testid="continue-button"], button:has-text("Continue"), '
+            'button:has-text("Review your application"), button:has-text("Next")'
+        ).all():
+            try:
+                if cand.is_visible() and cand.is_enabled():
+                    next_btn = cand
+                    break
+            except Exception:
+                continue
+        if next_btn is not None:
+            try:
+                next_btn.click(timeout=5000)
+            except Exception:
+                try:
+                    next_btn.evaluate("el => el.click()")
+                except Exception:
+                    pass
             page.wait_for_timeout(1500)
             # Each module is its own mount; give it time to paint before the next
             # inspection pass, otherwise fields are read as empty.
