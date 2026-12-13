@@ -1,3 +1,5 @@
+![mk-autoapply — project banner](assets/banner.svg)
+
 # MK AutoApply
 
 **A modular, self-hosted job-application engine.** It drives your own logged-in Chrome,
