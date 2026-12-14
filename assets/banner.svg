@@ -10,7 +10,7 @@
   <rect x="40" y="34" width="1200" height="352" rx="26" fill="url(#glass)" stroke="rgba(255,255,255,0.16)"/>
   <rect x="40" y="34" width="1200" height="352" rx="26" fill="none" stroke="url(#accent)" stroke-opacity="0.28"/>
   <rect x="40" y="34" width="1200" height="3" rx="1.5" fill="url(#accent)" opacity="0.9"/>
-  <text x="72" y="104" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="13" letter-spacing="3" fill="#22d3ee">KAZI MUSHARRAF</text>
+  <text x="72" y="104" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="13" letter-spacing="3" fill="#22d3ee">SELF-HOSTED ENGINE</text>
   <text x="1208" y="104" text-anchor="end" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12.5" fill="rgba(255,255,255,0.55)">Python</text>
   <text x="72" y="180" font-family="ui-sans-serif,-apple-system,Segoe UI,Roboto,sans-serif" font-size="54" font-weight="700" fill="#ffffff" letter-spacing="-1">mk-autoapply</text>
   <text x="72" y="232" font-family="ui-sans-serif,-apple-system,Segoe UI,Roboto,sans-serif" font-size="20" fill="rgba(255,255,255,0.72)">Modular, self-hosted job-application engine: drives your own Chrome, fills real ATS form…</text>

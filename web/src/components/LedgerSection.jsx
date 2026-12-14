@@ -190,7 +190,7 @@ export default function LedgerSection({ recentApplications = [], liveMode = fals
               {rows.slice(0, 100).map((row, idx) => (
                 <tr key={`${row.timestamp}-${row.job_id}-${idx}`} className="transition hover:bg-slate-900/50">
                   <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-400 tabular-nums">
-                    {row.timestamp.replace('T', ' ')}
+                    {(row.timestamp || row.day || '').replace('T', ' ')}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 font-mono text-xs uppercase text-blue-300">
                     {row.platform}
