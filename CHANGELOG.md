@@ -4,6 +4,52 @@ All notable changes to this project. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows
 [SemVer](https://semver.org/).
 
+## [2.1.0] — 2026-12-14
+
+The Indeed wizard works, and the claims that it couldn't were wrong.
+
+### Fixed
+
+- **Indeed Apply submits end to end.** Three bugs, not a reCAPTCHA gate: the apply module
+  pre-fills the phone and React inputs *append* on repeated `fill()` while the filler skipped
+  fields that already had a value; the dial-code selector defaulted to the job's country while
+  the candidate's number was `+91`/`+1`; and the wizard opens its own tab, so real submissions
+  were logged as `modal_incomplete_after_submit`. Measured after the fix: **6 of 7 submitted in
+  ~100 seconds**. The previous "reCAPTCHA-gated" conclusion stood for weeks and cost every
+  application these portals could have produced.
+- **Confirmation is read across every open tab**, not only the one being driven.
+- **Resume page navigation is not a question.** `_r_8_-page` ("Page 1"/"Page 2") was answered as
+  a required field, skipping 22 New Zealand applications.
+- **The Continue button is chosen by visibility and enabled state**, not `.first` among hidden
+  responsive duplicates — a hidden copy made every step look unadvanceable.
+- **Rate limiting is classified.** A 429 serves the wizard shell with no fields; it now reports
+  `blocked / rate_limited` and stops the batch instead of consuming the queue.
+- **`already_applied` is detected** with a short poll, checked after the success check.
+- **Submit falls back to a direct DOM click** when the pointer is intercepted
+  (`submit_click_intercepted`).
+- **Tabs no longer leak.** 24 open submitted tabs previously wedged `connect_over_cdp` at 30 s
+  while `/json/version` still answered 200.
+
+### Added
+
+- **`core/platforms/portal_handoff.py`** — Glassdoor and SimplyHired delegate into the Indeed
+  engine instead of reimplementing it. Measured: 24 of 25 Glassdoor GB listings submitted.
+- **Glassdoor across ten markets** (GB, US, CA, AU, IE, DE, IN, SG, NZ, FR) and SimplyHired
+  across three. One discovery sweep produced 235 new listings.
+- **Country-aware work authorization** — answered truthfully from the profile's own country:
+  yes within it, otherwise the job is skipped as ineligible rather than self-disqualified.
+- **`--never-skip` free text** — a declined-answer `N/A`, logged to `logs/declined_answers.log`,
+  never applied to yes/no, clearance, salary or self-identification.
+- **`scripts/tools/portal_batch.py`** — apply through portal queues with dedupe and ledger rows.
+- **Docs rewritten where they were wrong**, not merely refreshed: `INDEED_PLAYBOOK.md` and
+  `GLOBAL_PORTALS.md` now carry the measured result instead of the gate theory.
+
+### Removed
+
+- Seven superseded probes (`portal_assist`, `indeed_assist`, `inspect_smartapply`,
+  `smartapply_walk`, `portal_probe`, `apply_destination_probe`, `indeed_single_test`), leaving
+  six focused tools.
+
 ## [2.0.0] — 2026-12-11
 
 First open-source release. Renamed and restructured from the private V2 engine; no personal

@@ -113,25 +113,38 @@ The driver now waits for `input[name="names-first-name"]` explicitly.
 
 Label-based resolution returns an empty string for all of them and silently skips the
 field, so `_value_for_named_field()` maps the `name` attribute straight to `profile.json`.
-Verified values after a run: candidate first name, last name, and phone.
+Verified values after a run: first name, last name and phone read back from the profile,
+with the phone reduced to a single dialable number.
 
 **Country is a hidden native control, not a react-select.**
 `<span id="hidden-country-select-label-_r_j_">Select country United States</span>` — it
 already defaults to `United States +1`, matching the +1 phone. Do not "fix" it by typing
 into it.
 
-**The Continue button does not advance under automation.**
-`button:has-text("Continue")` is visible and enabled, the click registers, the module
-re-renders — and the progress indicator stays at 14%. There are no `aria-invalid` fields
-and no `role="alert"` messages, so it is not validation. `g-recaptcha-response` remains
-empty and a reCAPTCHA Enterprise frame is present on the page. The conclusion is that the
-step transition is gated on a reCAPTCHA token that a synthetic click does not produce.
+**The Continue button appeared not to advance — it was three of our bugs, not a CAPTCHA.**
+This doc previously concluded the step transition was gated on a reCAPTCHA token, because the
+click registered, the module re-rendered and progress stayed at 14% with `g-recaptcha-response`
+empty. That conclusion was wrong and it cost weeks. What was actually happening:
 
-This must not be worked around. Per project rules a CAPTCHA is never solved or bypassed;
-the correct response is to hand the step to a human, whose own click yields a valid token.
+1. **The phone field accumulated.** The module pre-fills contact details, React inputs *append*
+   on repeated `fill()`, and the filler skipped any field that already had a value — so
+   `+91 …, +971 …, +1 …` was never corrected. The step refused with *"Add a valid phone number
+   to continue"* and said nothing else.
+2. **The dial code did not match the number.** The selector defaults to the job's country
+   (`+44` on a UK role) while the candidate's number is `+91`/`+1`. Validation rejects the phone
+   and Continue does nothing at all. The dial code is now derived from the number's own prefix.
+3. **None of this was visible in the ledger**, because the submit confirmation lands in the tab
+   the wizard opens — so real submissions were recorded as `modal_incomplete_after_submit`.
 
-**Consequence for the platform class:** Indeed is `ASSISTED` at best. Discovery, offsite
-routing and form pre-fill are automatable; the step transitions are not. Route Indeed's
-`Apply on company site` results to the ATS drivers — that is where the volume is anyway.
+Fixed, the measured result was **6 of 7 submitted in about 100 seconds**.
+
+An empty `g-recaptcha-response` is consistent with both a real challenge and a click that never
+registered, so it is not evidence of a gate. Prove the click landed on a visible, enabled
+control — and that the form's own validation passed — before concluding anything about the
+platform.
+
+**Consequence for the platform class:** Indeed is `FULL_AUTO`, and so are Glassdoor and
+SimplyHired, which run this same wizard behind their own apply buttons. The limit on these
+portals is supply, not gating: the remaining inventory routes to employer sites.
 
 Related docs: [docs/PLATFORM_BLUEPRINT_AND_UPGRADES.md](PLATFORM_BLUEPRINT_AND_UPGRADES.md) | [docs/SETUP_AND_CONFIG.md](SETUP_AND_CONFIG.md)

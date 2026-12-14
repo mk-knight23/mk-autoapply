@@ -10,10 +10,11 @@ records proof — across job boards and employer ATS platforms.
 [![Playwright](https://img.shields.io/badge/Playwright-CDP-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![Tests](https://img.shields.io/badge/tests-unittest-informational)](tests/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Version](https://img.shields.io/badge/version-2.0.0-success)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.1.0-success)](CHANGELOG.md)
 
-> Reference deployment: **2,615 confirmed submissions**, 486-rule answer bank, zero
-> duplicate applications. Every number comes from an append-only ledger, not a marketing page.
+> Reference deployment: **2,720 confirmed submissions**, 496-rule answer bank, zero
+> duplicate applications since the atomic run lock landed. Every number comes from an
+> append-only ledger, not a marketing page.
 
 ![Showcase site](assets/screenshots/showcase-today.png)
 
@@ -121,13 +122,20 @@ Full guide: **[docs/SETUP_AND_CONFIG.md](docs/SETUP_AND_CONFIG.md)** · Runbook:
 | ZipRecruiter | ✅ Production | highest volume; rate-limits after ~300/day |
 | MyGreenhouse | ✅ Production | native applications inside `my.greenhouse.io` |
 | Greenhouse (direct) | ✅ Production | validation errors name every missing answer |
+| Glassdoor | ✅ Production | 24 of 25 in GB, zero failures — ten markets configured |
+| Indeed | ✅ Production | wizard fully drivable; **on-platform inventory exhausted** (offsite-only) |
 | Lever / Ashby | ⚠️ Partial | submits, confirmation text inconsistent |
 | Workable | ⚠️ Partial | no reliable confirmation signal |
 | Wellfound | ⛔ Capped | 275 active applications per account |
-| Indeed | ⚠️ Assisted | fills the form, stops at Submit (terms + account risk) |
+| SimplyHired | ⚠️ Duplicate | listings resolve to Indeed jobs already submitted |
 | Dice / Built In | ⛔ Not started | login required |
 
-Histograms and root causes: **[docs/PLATFORM_STATUS.md](docs/PLATFORM_STATUS.md)**
+**Indeed, Glassdoor and SimplyHired are one engine.** Glassdoor Easy Apply runs Indeed's
+wizard in a nested tab; SimplyHired's One Touch Apply hands off during the click. They are
+routing problems (`core/platforms/portal_handoff.py`), not three drivers.
+
+Histograms and root causes: **[docs/PLATFORM_STATUS.md](docs/PLATFORM_STATUS.md)** · portal
+mechanics: **[docs/GLOBAL_PORTALS.md](docs/GLOBAL_PORTALS.md)**
 
 ---
 
