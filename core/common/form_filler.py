@@ -251,6 +251,8 @@ def essay_fallback(
             "additional information",
             "additional comments",
             "cover letter",
+            "summarise",
+            "summarize",
         )
     ):
         prof = profile or {}
@@ -296,6 +298,10 @@ def resolve_field_answer(
             "give my consent to these statements",
             "arbitration",
             "agreement to arbitrate",
+            "privacy acknowledgement",
+            "privacy acknowledgment",
+            "applicant privacy acknowledgement",
+            "applicant privacy acknowledgment",
         )
     ):
         return "Yes"
@@ -334,7 +340,16 @@ def resolve_field_answer(
     # only truthful entry is an explicit out-of-country option; without this guard the
     # fuzzy bank matched "Do you reside in Poland?" -> "No" and the picker then took
     # an arbitrary state (Illinois).
-    if "u.s state" in low or "us state" in low or "u.s. state" in low or "state or canadian province" in low:
+    if (
+        "u.s state" in low
+        or "us state" in low
+        or "u.s. state" in low
+        or "state or canadian province" in low
+        or "select the state" in low
+        or "state in which you currently reside" in low
+        or "state where you currently reside" in low
+        or "state do you currently reside" in low
+    ):
         return "Outside US (India)"
     # Answer bank takes precedence over broad heuristics so that explicit,
     # curated answers (e.g. "Do you reside in Poland?" -> "No") are honored
@@ -347,6 +362,25 @@ def resolve_field_answer(
         return "No"
     if "preferred name" in low:
         return str(profile.get("firstName") or profile.get("fullName") or "")
+    if re.search(r"currently (?:an )?employee (?:at|of|for)\b", low):
+        return "No"
+    if any(k in low for k in ("previously worked at", "previously worked for", "worked at or consulted for", "previously consulted for")):
+        return "No"
+    if any(k in low for k in ("need a visa", "need a work permit", "require a work permit", "need visa sponsorship", "will you need sponsorship")):
+        return "Yes"
+    if "gpa" in low:
+        return str(profile.get("cgpa") or "")
+    if "preferred location" in low or "preferred work location" in low:
+        return str(profile.get("city") or "Remote")
+    # On-site / hybrid availability: the candidate is based in India, so any
+    # requirement to work from a specific office or a number of days on-site is a
+    # factual "No". Guarded by an ability phrase so "Do you have office experience?"
+    # style questions are not touched, and never applied when the question is
+    # explicitly about working remotely.
+    _office = ("office", "on-site", "onsite", "in-office", "in person", "in-person", "hybrid", "days a week", "days per week", "days/week", "commute")
+    _ability = ("able to", "open to", "can you", "willing to", "able to easily", "meet the", "are you ok", "comfortably")
+    if any(k in low for k in _office) and any(k in low for k in _ability) and "remote" not in low:
+        return "No"
     if "sexual orientation" in low:
         return "Heterosexual"
     if "attestation" in low:

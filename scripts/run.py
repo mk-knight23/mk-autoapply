@@ -645,6 +645,7 @@ def run_ats(
     state = QueueState(queue_state_path)
     already = state.completed("ats") | get_submitted_job_ids("ats", csv_path=csv_path)
     retry_counts: dict[str, int] = {}
+    req_counts: dict[str, int] = {}
     if Path(csv_path).exists():
         import csv as _csv
         with Path(csv_path).open("r", encoding="utf-8", newline="") as _fh:
@@ -658,16 +659,19 @@ def run_ats(
                     elif "required_field_empty" in rsn:
                         # A blank required screening question. Retry only once the
                         # answer bank / rules can actually answer that exact label,
-                        # otherwise every run burns attempts on the same form.
+                        # and at most once — a field that stayed blank twice is not
+                        # going to be fixed by another identical attempt.
+                        req_counts[_jid] = req_counts.get(_jid, 0) + 1
                         _label = rsn.split("required_field_empty:", 1)[-1].strip()
                         try:
                             from core.common.answers import lookup as _bank_lookup
                             from core.common.form_filler import resolve_field_answer as _resolve
 
-                            if not (_bank_lookup(_label, answers) or _resolve(_label, answers, profile)):
-                                already.add(_jid)
+                            _answerable = bool(_bank_lookup(_label, answers) or _resolve(_label, answers, profile))
                         except Exception:
-                            pass
+                            _answerable = False
+                        if not _answerable or req_counts[_jid] >= 2:
+                            already.add(_jid)
                     elif any(k in rsn for k in ("validation", "no_submit_button")):
                         # Definite non-submissions caused by form-fill bugs. Retry after a
                         # fix, but at most twice so a permanently broken board cannot

@@ -1015,6 +1015,27 @@ class TestFormFillerAndNewPlatforms(unittest.TestCase):
         self.assertEqual(ff._menu_options(scope2).count(), 0)
 
 
+    def test_truthful_eligibility_rules(self) -> None:
+        from core.common import form_filler as ff
+
+        profile = {"country": "India", "city": "Remote", "cgpa": "8.5/10"}
+        cases = {
+            "GPA (Undergraduate)*": "8.5/10",
+            "Please select the state in which you currently reside*": "Outside US (India)",
+            "What is your preferred location?*": "Remote",
+            "Applicant Privacy Acknowledgement *": "Yes",
+            "Are you currently an employee at Dataiku?*": "No",
+            "Have you previously worked at or consulted for GitLab?*": "No",
+            "Would you need a visa / work permit for the role in the location you are applying for? *": "Yes",
+            "Are you able to work onsite in our Mountain View, CA office? (5 days in-office required)*": "No",
+            "Are you open to working 3 days from one of our office hubs in NYC, NJ, CA, WA?*": "No",
+            "Can you meet the 3x per week in-office requirement for this role in Kuwait? This is required. *": "No",
+        }
+        for q, expected in cases.items():
+            self.assertEqual(ff.resolve_field_answer(q, {}, profile), expected, q)
+        # Office questions unrelated to availability must not be answered.
+        self.assertIsNone(ff.resolve_field_answer("Do you have office experience?", {}, profile))
+
     def test_expired_posting_detection(self) -> None:
         from core.common import form_filler as ff
 

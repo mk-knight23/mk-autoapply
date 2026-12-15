@@ -27,7 +27,7 @@ TEMPLATES = [
         "{stack}. I'd welcome the chance to contribute to {company}. More at {portfolio}"
     ),
     (
-        "Hello {company} team — my background pairs {years} years of enterprise production engineering at {employer} "
+        "Hello {company} — my background pairs {years} years of enterprise production engineering at {employer} "
         "with independent AI & full-stack engineering ({stack}). "
         "This {role} role aligns closely with how I build. Portfolio: {portfolio}"
     ),

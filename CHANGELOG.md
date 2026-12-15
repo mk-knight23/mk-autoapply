@@ -53,6 +53,20 @@ Form-fill reliability pass driven by the 10:00–11:30 ATS failure log.
   `skipped: required_field_empty: <question>` so the exact blank screening question is
   recorded (e.g. Notion: "What are some AI specific technologies you are comfortable with?").
 
+### Truthful eligibility rules
+
+- Resolves (all from profile facts, never guessed): `GPA` → profile `cgpa`,
+  "preferred location" → profile city, "Are you currently an employee at X?" → No,
+  "previously worked at / consulted for X" → No, "need a visa / work permit" → Yes,
+  privacy-acknowledgement consent → Yes, U.S.-state phrasing variants
+  ("Please select the state in which you currently reside") → `Outside US (India)`,
+  and on-site/hybrid availability questions (office hub days, 3x/week in-office,
+  "are you able to work onsite") → No. Guarded so "Do you have office experience?" and
+  remote-work questions are untouched. `essay_fallback` also covers "summarise/summarize".
+- `required_field_empty` skips are retried at most once and only while the named
+  question is answerable from the bank/rules.
+- Cover-letter template no longer emits "Hello your team team".
+
 ### Expired postings
 
 - `is_expired_posting()` (shared by Greenhouse, Lever, Ashby, Workable) detects closed
