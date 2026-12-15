@@ -1,15 +1,15 @@
 {
- "generatedAt": "2026-12-14T07:40:43",
+ "generatedAt": "2026-12-15T10:16:43",
  "projectName": "MK AutoApply V2",
  "totals": {
-  "loggedEvents": 20403,
-  "submitted": 2720,
-  "skipped": 16118,
-  "failed": 1537,
+  "loggedEvents": 21201,
+  "submitted": 2758,
+  "skipped": 16850,
+  "failed": 1561,
   "dryRun": 28,
-  "blocked": 0,
-  "overallConversionPct": 13.3,
-  "uniqueCompaniesSubmitted": 1341,
+  "blocked": 4,
+  "overallConversionPct": 13.0,
+  "uniqueCompaniesSubmitted": 1354,
   "answersCount": 496,
   "unknownQuestionsLogged": 0,
   "totalQueued": 0,
@@ -102,13 +102,26 @@
   },
   {
    "date": "2026-12-14",
-   "submitted": 17,
-   "skipped": 762,
-   "failed": 3,
+   "submitted": 23,
+   "skipped": 925,
+   "failed": 4,
    "dryRun": 0,
    "platformsSubmitted": {
     "mygreenhouse": 7,
-    "ziprecruiter": 10
+    "ziprecruiter": 16
+   }
+  },
+  {
+   "date": "2026-12-15",
+   "submitted": 32,
+   "skipped": 569,
+   "failed": 23,
+   "dryRun": 0,
+   "platformsSubmitted": {
+    "ats": 10,
+    "indeed": 1,
+    "mygreenhouse": 2,
+    "ziprecruiter": 19
    }
   }
  ],
@@ -580,6 +593,42 @@
    "submitted": 10,
    "skipped": 185,
    "failed": 0
+  },
+  {
+   "hour": "2026-12-14T23:00",
+   "submitted": 6,
+   "skipped": 163,
+   "failed": 1
+  },
+  {
+   "hour": "2026-12-15T00:00",
+   "submitted": 18,
+   "skipped": 206,
+   "failed": 7
+  },
+  {
+   "hour": "2026-12-15T01:00",
+   "submitted": 0,
+   "skipped": 4,
+   "failed": 0
+  },
+  {
+   "hour": "2026-12-15T08:00",
+   "submitted": 2,
+   "skipped": 81,
+   "failed": 0
+  },
+  {
+   "hour": "2026-12-15T09:00",
+   "submitted": 8,
+   "skipped": 249,
+   "failed": 3
+  },
+  {
+   "hour": "2026-12-15T10:00",
+   "submitted": 4,
+   "skipped": 29,
+   "failed": 13
   }
  ],
  "platforms": [
@@ -591,11 +640,11 @@
    "status": "Production Live",
    "counts": {
     "dry_run": 5,
-    "submitted": 1968,
-    "failed": 22,
-    "skipped": 10097
+    "submitted": 1993,
+    "failed": 23,
+    "skipped": 10578
    },
-   "conversionPct": 16.3,
+   "conversionPct": 15.8,
    "highlights": [
     "In-place split-pane card activation (`job-card-activation`) without slow page reloads",
     "Custom React `role=\"combobox\"`, `[role=\"radiogroup\"]`, CC-305 & Refer.io modal handlers",
@@ -632,10 +681,10 @@
    "driverPath": "core/platforms/mygreenhouse/driver.py",
    "status": "Production Live (9/9 Profile Complete)",
    "counts": {
-    "skipped": 3176,
+    "skipped": 3212,
     "dry_run": 3,
     "failed": 22,
-    "submitted": 287
+    "submitted": 289
    },
    "conversionPct": 8.2,
    "highlights": [
@@ -653,12 +702,12 @@
    "driverPath": "core/platforms/ats/",
    "status": "Live + 1,116 Queued",
    "counts": {
-    "submitted": 119,
-    "failed": 1329,
-    "skipped": 638,
+    "submitted": 129,
+    "failed": 1346,
+    "skipped": 682,
     "dry_run": 1
    },
-   "conversionPct": 5.7,
+   "conversionPct": 6.0,
    "highlights": [
     "Unauthenticated JSON ingestion from `boards-api.greenhouse.io`, `api.lever.co`, `api.ashbyhq.com`",
     "Shared Playwright FormFiller with `?gh_jid=` embed routing and visible-CAPTCHA guard",
@@ -676,10 +725,10 @@
    "counts": {
     "dry_run": 7,
     "failed": 27,
-    "skipped": 175,
-    "submitted": 48
+    "skipped": 279,
+    "submitted": 49
    },
-   "conversionPct": 19.2,
+   "conversionPct": 13.8,
    "highlights": [
     "Isolated split-pane SmartApply flow (`Apply with Indeed`) + profile setup utility",
     "Captures external ATS links to `queue/ats_overflow.jsonl` instead of dropping",
@@ -722,18 +771,23 @@
  ],
  "atsBreakdown": {
   "ashby": {
-   "skipped": 352,
-   "failed": 376,
+   "skipped": 378,
+   "failed": 378,
    "submitted": 2
   },
   "greenhouse": {
-   "submitted": 117,
-   "failed": 881,
-   "skipped": 118
+   "submitted": 123,
+   "failed": 886,
+   "skipped": 119
   },
   "lever": {
    "failed": 43,
-   "skipped": 168
+   "skipped": 183
+  },
+  "other": {
+   "failed": 10,
+   "submitted": 4,
+   "skipped": 2
   },
   "workable": {
    "dry_run": 1,
@@ -743,7 +797,7 @@
  "topSkipReasons": [
   {
    "reason": "unanswered_required_question",
-   "count": 12560
+   "count": 13059
   },
   {
    "reason": "red_qualification_blocker",
@@ -751,35 +805,35 @@
   },
   {
    "reason": "unavailable_offsite_ats",
-   "count": 1112
+   "count": 1237
   },
   {
    "reason": "ashby_unknown_result_after_submit",
-   "count": 322
+   "count": 347
   },
   {
    "reason": "modal_incomplete_after_submit",
-   "count": 278
+   "count": 289
   },
   {
    "reason": "captcha_after_submit",
-   "count": 161
+   "count": 176
   },
   {
    "reason": "no_submit_button",
-   "count": 155
+   "count": 159
   },
   {
    "reason": "has_custom_questions_cover_letter_only",
    "count": 121
   },
   {
-   "reason": "already_applied",
-   "count": 72
+   "reason": "portal_no_apply_control",
+   "count": 76
   },
   {
-   "reason": "portal_no_apply_control",
-   "count": 23
+   "reason": "already_applied",
+   "count": 72
   }
  ],
  "topFailReasons": [
@@ -789,7 +843,7 @@
   },
   {
    "reason": "greenhouse_validation",
-   "count": 480
+   "count": 495
   },
   {
    "reason": "GraphQL errors during CreateJobApplication",
@@ -801,11 +855,11 @@
   },
   {
    "reason": "ashby_validation",
-   "count": 56
+   "count": 58
   },
   {
    "reason": "Locator.click",
-   "count": 46
+   "count": 47
   },
   {
    "reason": "mygreenhouse_no_confirmation",
@@ -971,29 +1025,1039 @@
  "topUnknown": [],
  "recentApplications": [
   {
-   "day": "2026-12-14",
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
    "platform": "ziprecruiter",
    "status": "skipped"
   },
   {
-   "day": "2026-12-14",
+   "day": "2026-12-15",
    "platform": "ziprecruiter",
    "status": "skipped"
   },
   {
-   "day": "2026-12-14",
+   "day": "2026-12-15",
    "platform": "ziprecruiter",
    "status": "skipped"
   },
   {
-   "day": "2026-12-14",
+   "day": "2026-12-15",
    "platform": "ziprecruiter",
    "status": "skipped"
   },
   {
-   "day": "2026-12-14",
+   "day": "2026-12-15",
    "platform": "ziprecruiter",
    "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "glassdoor",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "mygreenhouse",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "mygreenhouse",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "indeed",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ziprecruiter",
+   "status": "submitted"
   },
   {
    "day": "2026-12-14",
@@ -1003,42 +2067,7 @@
   {
    "day": "2026-12-14",
    "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
+   "status": "submitted"
   },
   {
    "day": "2026-12-14",
@@ -1048,17 +2077,7 @@
   {
    "day": "2026-12-14",
    "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
+   "status": "submitted"
   },
   {
    "day": "2026-12-14",
@@ -1068,62 +2087,7 @@
   {
    "day": "2026-12-14",
    "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
+   "status": "submitted"
   },
   {
    "day": "2026-12-14",
@@ -1133,47 +2097,7 @@
   {
    "day": "2026-12-14",
    "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
+   "status": "submitted"
   },
   {
    "day": "2026-12-14",
@@ -1183,7 +2107,7 @@
   {
    "day": "2026-12-14",
    "platform": "ziprecruiter",
-   "status": "skipped"
+   "status": "submitted"
   },
   {
    "day": "2026-12-14",
@@ -1193,32 +2117,7 @@
   {
    "day": "2026-12-14",
    "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
+   "status": "submitted"
   },
   {
    "day": "2026-12-14",
@@ -1228,137 +2127,7 @@
   {
    "day": "2026-12-14",
    "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
+   "status": "submitted"
   },
   {
    "day": "2026-12-14",
@@ -1368,532 +2137,7 @@
   {
    "day": "2026-12-14",
    "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
    "status": "submitted"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "mygreenhouse",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "mygreenhouse",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "mygreenhouse",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "mygreenhouse",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "mygreenhouse",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "mygreenhouse",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "mygreenhouse",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "mygreenhouse",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "mygreenhouse",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "mygreenhouse",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "mygreenhouse",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "mygreenhouse",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-14",
-   "platform": "mygreenhouse",
-   "status": "skipped"
   },
   {
    "day": "2026-12-14",
@@ -2529,196 +2773,6 @@
    "day": "2026-12-11",
    "platform": "ziprecruiter",
    "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
   }
  ],
  "repoInventory": {
@@ -2731,16 +2785,20 @@
    "overlays.py",
    "queue_state.py",
    "resumes.py",
+   "target_roles.py",
    "throttle.py"
   ],
   "platforms": [
    "aggregator",
    "ats",
+   "ats_secondary",
    "builtin",
    "dice",
+   "hiringcafe",
    "indeed",
    "mygreenhouse",
    "simplyhired",
+   "teamtailor",
    "wellfound",
    "ziprecruiter"
   ],
@@ -2750,6 +2808,8 @@
   ],
   "docs": [
    "ATS_AND_BOARDS_PLAYBOOK.md",
+   "ATS_APPLICANT_GUIDE.md",
+   "ATS_PLATFORMS.md",
    "GLOBAL_PORTALS.md",
    "HISTORY.md",
    "INDEED_APPLY.md",
@@ -2776,23 +2836,44 @@
   ]
  },
  "sessionReport": {
-  "day": "2026-12-14",
-  "submittedToday": 17,
+  "day": "2026-12-15",
+  "submittedToday": 32,
   "answerBankSize": 496,
   "platforms": [
    {
     "platform": "ziprecruiter",
-    "submitted": 10,
-    "skipped": 162,
+    "submitted": 19,
+    "skipped": 318,
     "failed": 0,
     "blocked": 0
    },
    {
-    "platform": "mygreenhouse",
-    "submitted": 7,
-    "skipped": 600,
-    "failed": 3,
+    "platform": "ats",
+    "submitted": 10,
+    "skipped": 44,
+    "failed": 17,
     "blocked": 0
+   },
+   {
+    "platform": "mygreenhouse",
+    "submitted": 2,
+    "skipped": 36,
+    "failed": 0,
+    "blocked": 0
+   },
+   {
+    "platform": "indeed",
+    "submitted": 1,
+    "skipped": 104,
+    "failed": 0,
+    "blocked": 0
+   },
+   {
+    "platform": "glassdoor",
+    "submitted": 0,
+    "skipped": 67,
+    "failed": 6,
+    "blocked": 4
    }
   ],
   "changes": [
@@ -2890,7 +2971,7 @@
    }
   ]
  },
+ "answerCount": 496,
  "redacted": true,
- "redactionNote": "Aggregate telemetry only. Job titles, companies, URLs, answer values and profile identity are stripped before publishing; the answer bank shown is illustrative.",
- "answerCount": 496
+ "redactionNote": "Aggregate telemetry only. Job titles, companies, URLs, answer values and profile identity are stripped before publishing; the answer bank shown is illustrative."
 }
