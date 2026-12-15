@@ -15,14 +15,14 @@ import { HourlyVelocityChart, PlatformShareBars } from './Charts'
 
 function KpiCard({ icon: Icon, label, value, sub, accent = 'blue' }) {
   const accentMap = {
-    blue: 'border-blue-500/30 bg-blue-500/10 text-blue-400',
-    emerald: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400',
+    blue: 'border-amber-400/30 bg-amber-400/10 text-amber-300',
+    emerald: 'border-sky-400/30 bg-sky-400/10 text-sky-400',
     amber: 'border-amber-500/30 bg-amber-500/10 text-amber-400',
-    cyan: 'border-cyan-500/30 bg-cyan-500/10 text-cyan-400',
+    cyan: 'border-sky-400/30 bg-sky-400/10 text-sky-400',
   }
 
   return (
-    <div className="rounded-2xl border border-slate-800/90 bg-[#0B1120]/90 p-5 shadow-lg shadow-black/30 transition-colors hover:border-slate-700">
+    <div className="rounded-2xl border border-slate-800/90 bg-[#0C1930]/90 p-5 shadow-lg shadow-black/30 transition-colors hover:border-slate-700">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium uppercase tracking-wider text-slate-400">{label}</p>
@@ -45,17 +45,17 @@ export default function OverviewSection({ data, onNavigate }) {
   return (
     <div className="space-y-8">
       {/* Executive Hero */}
-      <section className="relative overflow-hidden rounded-3xl border border-blue-500/25 bg-gradient-to-br from-[#0B1224] via-[#070C1A] to-[#050814] p-6 sm:p-8 lg:p-10 shadow-2xl shadow-blue-950/20">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-blue-600/15 blur-3xl" />
+      <section className="relative overflow-hidden rounded-3xl border border-amber-400/25 bg-gradient-to-br from-[#0E1C37] via-[#091324] to-[#050B17] p-6 sm:p-8 lg:p-10 shadow-2xl shadow-amber-950/20">
+        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-amber-400/10 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-amber-500/10 blur-3xl" />
 
         <div className="relative grid gap-8 lg:grid-cols-12 lg:items-center">
           <div className="space-y-5 lg:col-span-7">
-            <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-blue-500/30 bg-blue-950/50 px-3.5 py-1.5 text-xs font-medium text-blue-200">
+            <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/10 px-3.5 py-1.5 text-xs font-medium text-amber-100">
               <Zap className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
               <span>Single Persistent Chrome CDP (127.0.0.1:9222)</span>
               <span className="text-slate-600">|</span>
-              <span className="font-mono text-emerald-400">Zero Anti-Bot Bypass</span>
+              <span className="font-mono text-sky-400">Zero Anti-Bot Bypass</span>
             </div>
 
             <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl">
@@ -70,7 +70,7 @@ export default function OverviewSection({ data, onNavigate }) {
               <button
                 type="button"
                 onClick={() => onNavigate('platforms')}
-                className="cursor-pointer inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/25 transition hover:bg-blue-500"
+                className="cursor-pointer inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-300 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-lg shadow-amber-500/25 transition hover:from-amber-300 hover:to-amber-200"
               >
                 <Layers className="h-4 w-4" aria-hidden="true" />
                 Explore {platforms.length} Platform Drivers
@@ -78,9 +78,9 @@ export default function OverviewSection({ data, onNavigate }) {
               <button
                 type="button"
                 onClick={() => onNavigate('ledger')}
-                className="cursor-pointer inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/90 px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:border-blue-500/50 hover:text-white"
+                className="cursor-pointer inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/90 px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:border-amber-400/50 hover:text-white"
               >
-                <Activity className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                <Activity className="h-4 w-4 text-sky-400" aria-hidden="true" />
                 Browse {totals.loggedEvents?.toLocaleString()} Logged Runs
               </button>
             </div>
@@ -92,7 +92,7 @@ export default function OverviewSection({ data, onNavigate }) {
               <span className="font-mono text-xs uppercase tracking-wider text-slate-400">
                 Production Cadence
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 font-mono text-xs text-emerald-400">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-400/10 px-2.5 py-0.5 font-mono text-xs text-sky-400">
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                 {totals.unitTestsCount}/{totals.unitTestsCount} Tests Passing
               </span>
@@ -100,10 +100,10 @@ export default function OverviewSection({ data, onNavigate }) {
 
             <div className="space-y-3">
               {daily.map((d) => (
-                <div key={d.date} className="rounded-xl border border-slate-800/80 bg-[#0B1120] p-3.5">
+                <div key={d.date} className="rounded-xl border border-slate-800/80 bg-[#0C1930] p-3.5">
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-sm font-semibold text-white">{d.date}</span>
-                    <span className="font-mono text-lg font-bold text-emerald-400 tabular-nums">
+                    <span className="font-mono text-lg font-bold text-sky-400 tabular-nums">
                       {d.submitted.toLocaleString()} submitted
                     </span>
                   </div>
@@ -113,7 +113,7 @@ export default function OverviewSection({ data, onNavigate }) {
                         key={plat}
                         className="rounded-md border border-slate-800 bg-slate-900 px-2 py-0.5 text-slate-200"
                       >
-                        {plat}: <strong className="text-blue-400">{count}</strong>
+                        {plat}: <strong className="text-amber-300">{count}</strong>
                       </span>
                     ))}
                     <span className="ml-auto text-slate-500">{d.skipped.toLocaleString()} skipped</span>
@@ -159,7 +159,7 @@ export default function OverviewSection({ data, onNavigate }) {
 
       {/* Charts Row */}
       <section className="grid gap-6 lg:grid-cols-12">
-        <div className="rounded-2xl border border-slate-800/90 bg-[#0B1120]/90 p-5 sm:p-6 lg:col-span-7">
+        <div className="rounded-2xl border border-slate-800/90 bg-[#0C1930]/90 p-5 sm:p-6 lg:col-span-7">
           <div className="mb-4 flex items-center justify-between gap-2">
             <div>
               <h2 className="text-lg font-semibold text-white">Hourly Throughput Velocity</h2>
@@ -167,14 +167,14 @@ export default function OverviewSection({ data, onNavigate }) {
                 Real submission cadence per hour bucket from applications.csv
               </p>
             </div>
-            <span className="rounded-lg border border-blue-500/30 bg-blue-500/10 px-2.5 py-1 font-mono text-xs text-blue-300">
+            <span className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 font-mono text-xs text-amber-200">
               Peak: 327/hr
             </span>
           </div>
           <HourlyVelocityChart hourly={hourly} />
         </div>
 
-        <div className="rounded-2xl border border-slate-800/90 bg-[#0B1120]/90 p-5 sm:p-6 lg:col-span-5">
+        <div className="rounded-2xl border border-slate-800/90 bg-[#0C1930]/90 p-5 sm:p-6 lg:col-span-5">
           <div className="mb-4">
             <h2 className="text-lg font-semibold text-white">Platform Distribution</h2>
             <p className="text-xs text-slate-400">
@@ -187,9 +187,9 @@ export default function OverviewSection({ data, onNavigate }) {
 
       {/* Skip Telemetry + Top Companies + Overflow */}
       <section className="grid gap-6 lg:grid-cols-3">
-        <div className="rounded-2xl border border-slate-800/90 bg-[#0B1120]/90 p-5 sm:p-6">
+        <div className="rounded-2xl border border-slate-800/90 bg-[#0C1930]/90 p-5 sm:p-6">
           <div className="mb-4 flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-blue-400" aria-hidden="true" />
+            <ShieldCheck className="h-5 w-5 text-amber-300" aria-hidden="true" />
             <h2 className="text-base font-semibold text-white">Why Jobs Skip Cleanly</h2>
           </div>
           <div className="space-y-2.5">
@@ -206,7 +206,7 @@ export default function OverviewSection({ data, onNavigate }) {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-800/90 bg-[#0B1120]/90 p-5 sm:p-6">
+        <div className="rounded-2xl border border-slate-800/90 bg-[#0C1930]/90 p-5 sm:p-6">
           <div className="mb-4 flex items-center gap-2">
             <AlertTriangle className="h-5 w-5 text-amber-400" aria-hidden="true" />
             <h2 className="text-base font-semibold text-white">Known Platform Limits & Fails</h2>
@@ -228,16 +228,16 @@ export default function OverviewSection({ data, onNavigate }) {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-800/90 bg-[#0B1120]/90 p-5 sm:p-6">
+        <div className="rounded-2xl border border-slate-800/90 bg-[#0C1930]/90 p-5 sm:p-6">
           <div className="mb-4 flex items-center gap-2">
-            <Building2 className="h-5 w-5 text-emerald-400" aria-hidden="true" />
+            <Building2 className="h-5 w-5 text-sky-400" aria-hidden="true" />
             <h2 className="text-base font-semibold text-white">ATS Overflow & Top Companies</h2>
           </div>
           <div className="mb-4 grid grid-cols-2 gap-2">
             {Object.entries(queues.ats_overflow_breakdown || {}).map(([atsName, count]) => (
               <div key={atsName} className="rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2">
                 <div className="font-mono text-[11px] uppercase text-slate-400">{atsName}</div>
-                <div className="font-mono text-base font-bold text-cyan-300 tabular-nums">{count}</div>
+                <div className="font-mono text-base font-bold text-sky-300 tabular-nums">{count}</div>
               </div>
             ))}
           </div>
@@ -248,7 +248,7 @@ export default function OverviewSection({ data, onNavigate }) {
                 key={item.company}
                 className="rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-300"
               >
-                {item.company} <span className="font-mono text-emerald-400">({item.count})</span>
+                {item.company} <span className="font-mono text-sky-400">({item.count})</span>
               </span>
             ))}
           </div>

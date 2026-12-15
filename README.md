@@ -10,11 +10,14 @@ records proof — across job boards and employer ATS platforms.
 [![Playwright](https://img.shields.io/badge/Playwright-CDP-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![Tests](https://img.shields.io/badge/tests-unittest-informational)](tests/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Version](https://img.shields.io/badge/version-2.1.0-success)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.1.6-success)](CHANGELOG.md)
 
-> Reference deployment: **2,720 confirmed submissions**, 496-rule answer bank, zero
-> duplicate applications since the atomic run lock landed. Every number comes from an
-> append-only ledger, not a marketing page.
+> Reference deployment: **2,802 confirmed submissions**, 496-rule answer bank, 67-test
+> suite, zero duplicate applications since the atomic run lock landed. Every number comes
+> from an append-only ledger, not a marketing page.
+
+**Live showcase:** https://mk-knight23.github.io/mk-autoapply/ — gold & sky-blue telemetry
+console built straight from `applications.csv` (snapshot refreshed 2026-12-15).
 
 ![Showcase site](assets/screenshots/showcase-today.png)
 
@@ -59,7 +62,7 @@ built the other way round:
 | Deduplication | `(platform, job_id)` ledger + atomic `.ats_run.lock` |
 | Crash recovery | `scripts/ops/supervise.py` — restarts until the target is met |
 | Discovery | Indeed GraphQL, SimplyHired `__NEXT_DATA__`, Greenhouse/Lever/Ashby board APIs |
-| Observability | CSV ledger + React showcase with a live API |
+| Observability | CSV ledger + gold/sky-blue React showcase with a live API |
 
 ---
 
@@ -191,6 +194,30 @@ sentences, so exact lookup missed keys already in the bank. Normalising first to
 **A cookie banner stopped 15 attempts.** A generic consent dialog intercepted every click; the
 handler only knew one vendor's ids. Matching consent buttons by label fixed it.
 
+**react-select inside a tall iframe never opened.** Greenhouse embeds never satisfy Playwright's
+"element is stable" check, so pointer clicks timed out and synthetic mouse events were ignored.
+The keyboard path (focus → ArrowDown → option → Enter) selects the option reliably; every
+embedded board's required questions went from blank to answered.
+
+**Chrome autofill concatenated the first name.** Focusing `#first_name` prefilled `KAZI`, so
+`fill("Kazi")` left `KAZIKazi` and the submit failed validation. Text fills now read the value
+back and retry with keystrokes.
+
+**A fabricated residence.** "What U.S State do you currently reside in?" fuzzy-matched the
+bank's "Do you reside in Poland? → No", then the picker clicked option one: `Illinois`. State and
+country pickers now resolve to `Outside US (India)` or stay blank; no arbitrary option is chosen.
+
+**Placeholder cover letters.** Essays read "Hi your team team — I'm your name … Portfolio: your
+portfolio URL". `generate()` now fills candidate fields from `profile.json`.
+
+**One browser restart logged 76 failures.** The shared Chrome was closed while a run was
+mid-queue; every remaining vacancy failed instantly with `Target page… has been closed`. The
+runner now stops on that condition and leaves the vacancies pending (nothing was submitted).
+
+**Expired postings looked like driver bugs.** Closed Greenhouse/Lever/Ashby links were recorded
+as `no_submit_button`. `is_expired_posting()` now detects closed-posting pages and records
+`expired_posting`, excluded permanently from retries.
+
 ---
 
 ## Known limitations
@@ -200,7 +227,13 @@ handler only knew one vendor's ids. Matching consent buttons by label fixed it.
 - **Wellfound** is hard-capped per account; it clears as old applications age out.
 - **Indeed SmartApply** is reCAPTCHA-gated on step transitions; use `--assisted`.
 - **Anti-bot honeypots** ("solve for X: 1 + X = 3") are detected and skipped.
-- **Custom career sites** (JS routers, not ATS forms) often have no submit control to find.
+- **Custom career sites** (JS routers, not ATS forms) often have no submit control to find;
+  expired `gh_jid` links among them are now detected as `expired_posting`.
+- **Export-control / sanctions checkbox declarations** (e.g. Databricks) are deliberately left
+  to a human — legal attestations are never auto-answered.
+- **ZipRecruiter combobox-button questions** — 130 recent skips come from a modal control shape
+  that is still not committed reliably; unresolved ones now write a DOM diagnostic to
+  `logs/zr_modal_dump.json`.
 
 ---
 

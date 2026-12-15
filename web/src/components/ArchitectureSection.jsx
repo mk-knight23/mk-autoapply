@@ -47,9 +47,9 @@ export default function ArchitectureSection({ evolutionStages = [], repoInventor
       </div>
 
       {/* Execution Pipeline Diagram */}
-      <section className="rounded-3xl border border-slate-800 bg-[#0B1120]/90 p-6">
+      <section className="rounded-3xl border border-slate-800 bg-[#0C1930]/90 p-6">
         <div className="mb-5 flex items-center gap-2">
-          <GitBranch className="h-5 w-5 text-blue-400" aria-hidden="true" />
+          <GitBranch className="h-5 w-5 text-amber-300" aria-hidden="true" />
           <h3 className="text-lg font-semibold text-white">End-to-End Execution Pipeline</h3>
         </div>
         <div className="grid gap-3 md:grid-cols-5">
@@ -57,7 +57,7 @@ export default function ArchitectureSection({ evolutionStages = [], repoInventor
             <div key={node.step} className="relative flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-950/80 p-4">
               <div>
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-[11px] font-semibold uppercase text-blue-400">{node.step}</span>
+                  <span className="font-mono text-[11px] font-semibold uppercase text-amber-300">{node.step}</span>
                   {idx < PIPELINE_STEPS.length - 1 && (
                     <ArrowRight className="hidden h-4 w-4 text-slate-600 md:block" aria-hidden="true" />
                   )}
@@ -65,7 +65,7 @@ export default function ArchitectureSection({ evolutionStages = [], repoInventor
                 <div className="mt-2 font-semibold text-white">{node.title}</div>
                 <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{node.detail}</p>
               </div>
-              <div className="mt-3 pt-2 border-t border-slate-800/80 font-mono text-[11px] text-cyan-300">
+              <div className="mt-3 pt-2 border-t border-slate-800/80 font-mono text-[11px] text-sky-300">
                 {node.tag}
               </div>
             </div>
@@ -74,7 +74,7 @@ export default function ArchitectureSection({ evolutionStages = [], repoInventor
       </section>
 
       {/* 5-Stage Evolution Timeline */}
-      <section className="rounded-3xl border border-slate-800 bg-[#0B1120]/90 p-6">
+      <section className="rounded-3xl border border-slate-800 bg-[#0C1930]/90 p-6">
         <h3 className="mb-4 text-lg font-semibold text-white">5-Stage Breakthrough Playbook</h3>
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-2 lg:col-span-5">
@@ -87,11 +87,11 @@ export default function ArchitectureSection({ evolutionStages = [], repoInventor
                   onClick={() => setActiveStage(item.stage)}
                   className={`cursor-pointer flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left transition ${
                     selected
-                      ? 'border-blue-500 bg-blue-950/40 text-white'
+                      ? 'border-amber-400 bg-[#0D1A33] text-white'
                       : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700'
                   }`}
                 >
-                  <span className="font-mono text-sm font-bold text-blue-400">{item.stage}</span>
+                  <span className="font-mono text-sm font-bold text-amber-300">{item.stage}</span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-semibold">{item.title}</div>
                     <div className="truncate font-mono text-[11px] text-slate-400">{item.module}</div>
@@ -108,12 +108,12 @@ export default function ArchitectureSection({ evolutionStages = [], repoInventor
                 <div key={stage.stage} className="h-full rounded-2xl border border-slate-800 bg-slate-950/80 p-6 space-y-5">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4">
                     <div>
-                      <span className="font-mono text-xs uppercase tracking-wider text-blue-400">
+                      <span className="font-mono text-xs uppercase tracking-wider text-amber-300">
                         Stage {stage.stage}
                       </span>
                       <h4 className="mt-1 text-xl font-bold text-white">{stage.title}</h4>
                     </div>
-                    <code className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 font-mono text-xs text-cyan-300">
+                    <code className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 font-mono text-xs text-sky-300">
                       {stage.module}
                     </code>
                   </div>
@@ -125,8 +125,8 @@ export default function ArchitectureSection({ evolutionStages = [], repoInventor
                       </div>
                       <p className="mt-1.5 text-sm leading-relaxed text-slate-200">{stage.problem}</p>
                     </div>
-                    <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
-                      <div className="font-mono text-xs uppercase tracking-wider text-emerald-400">
+                    <div className="rounded-xl border border-sky-400/20 bg-sky-400/5 p-4">
+                      <div className="font-mono text-xs uppercase tracking-wider text-sky-400">
                         Proven Engineering Solution
                       </div>
                       <p className="mt-1.5 text-sm leading-relaxed text-slate-200">{stage.solution}</p>
@@ -140,14 +140,14 @@ export default function ArchitectureSection({ evolutionStages = [], repoInventor
 
       {/* Repository Inventory */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <InventoryCard icon={FolderTree} title="core/common/" items={repoInventory.coreCommon || []} color="text-blue-400" />
-        <InventoryCard icon={FileCode2} title="core/platforms/" items={repoInventory.platforms || []} color="text-emerald-400" />
+        <InventoryCard icon={FolderTree} title="core/common/" items={repoInventory.coreCommon || []} color="text-amber-300" />
+        <InventoryCard icon={FileCode2} title="core/platforms/" items={repoInventory.platforms || []} color="text-sky-400" />
         <InventoryCard icon={Terminal} title="scripts/" items={repoInventory.scripts || []} color="text-amber-400" />
         <InventoryCard
           icon={BookOpen}
           title="docs/ & extension/"
           items={[...(repoInventory.docs || []), ...(repoInventory.extensionFiles || []).map((f) => `ext/${f}`)]}
-          color="text-cyan-400"
+          color="text-sky-400"
         />
       </section>
     </div>
@@ -156,7 +156,7 @@ export default function ArchitectureSection({ evolutionStages = [], repoInventor
 
 function InventoryCard({ icon: Icon, title, items, color }) {
   return (
-    <div className="rounded-2xl border border-slate-800/90 bg-[#0B1120]/90 p-5">
+    <div className="rounded-2xl border border-slate-800/90 bg-[#0C1930]/90 p-5">
       <div className="mb-3 flex items-center gap-2">
         <Icon className={`h-4 w-4 ${color}`} aria-hidden="true" />
         <h3 className="font-mono text-sm font-semibold text-white">{title}</h3>

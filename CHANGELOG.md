@@ -2,6 +2,17 @@
 
 Form-fill reliability pass driven by the 10:00–11:30 ATS failure log.
 
+### Showcase & repository
+
+- **Gold + sky-blue theme** across the whole showcase (amber gold primary accents/CTAs, sky-blue
+  secondary data and charts, deep-navy canvas with gold/sky grid backdrop, gold focus ring).
+  Charts recoloured to gold bars, sky-blue platform share; README screenshots regenerated.
+- `web/src/data/snapshot.json` refreshed: **2,802 submitted · 21,595 logged events · 496 rules ·
+  67 tests · 1,369 companies**, deployed to https://mk-knight23.github.io/mk-autoapply/.
+- Docs realigned with the 2026-12-15 ledger: README reference numbers and lessons,
+  `docs/PLATFORM_STATUS.md` scoreboard/reasons, `docs/GLOBAL_PORTALS.md`, `docs/QA_REPORT.md`
+  current-verification section, version 2.1.6.
+
 ### Fixed
 
 - **Embedded Greenhouse react-select questions left blank** — pointer clicks inside tall

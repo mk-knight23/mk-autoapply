@@ -1,5 +1,37 @@
 # QA Report — MK Auto Apply
 
+## Current verification — 2026-12-15 (v2.1.6)
+
+- `python -m unittest discover -s tests`: **67/67 pass** (was 60 at v2.1.5; +7 tests covering
+  react-select option helpers, the ATS browser-closed guard, the expired-posting detector,
+  truthful eligibility rules, the retry gate for blank required fields, and profile-grounded
+  cover letters).
+- `cd web && VITE_BASE=/mk-autoapply/ npm run build`: **pass** (`vite v8.4.1`, 2219 modules,
+  gold + sky-blue theme, `web/dist/index.html` references `/mk-autoapply/assets/*`).
+- `python scripts/web/build_web_data.py`: snapshot refreshed — **2,802 submitted** across
+  **21,595 logged events**, 496 answer-bank rules, 67 unit tests, 1,369 unique companies.
+- Ledger at 2026-12-15 12:09 IST: submitted 2,802 · skipped 16,956 · failed 1,792 ·
+  dry_run 41 · blocked 4 (21,595 rows). Today (12-15): 76 submitted.
+
+### Live ATS runs on 2026-12-15 (direct Greenhouse/Lever/Ashby/Workable queue)
+
+| Window (IST) | Code | Submitted | Skipped | Failed | Note |
+|---|---|---:|---:|---:|---|
+| 11:03–11:29 | pre-2.1.6 | 13 | 7 | 55 | embedded react-select blanks, autofill corruption, `Degree*` ×17 |
+| 11:29–11:54 | 2.1.6 part 1 | 8 | 61 | 9 | keyboard pick, verified fill, expired postings |
+| 11:54–11:58 | + Ashby pre-submit check | 3 | 8 | 3 | failures: Ashby generic validation only |
+| 11:59–12:02 | 2.1.6 final (stopped for deploy) | 2 | 21 | 3 | skips are named blank required questions |
+
+### Fixes verified on live pages
+
+- Pinterest (Greenhouse embed): all 13 fields filled (was `First Name*` validation failure).
+- Meridial Greenhouse board: 17 `Degree*` failures now fill and reach submit.
+- Nebius custom Greenhouse embed: `Select your city` resolved via `(required)` label cleanup.
+- Verkada Greenhouse / Spotify Lever / Cohere Ashby closed postings: detected as `expired_posting`.
+- Notion Ashby: generic "Your form needs corrections" replaced by the exact blank question.
+
+Sections below are the historical 2026-12-08 snapshot and are kept for the incident record.
+
 Date: 2026-12-08
 
 ---

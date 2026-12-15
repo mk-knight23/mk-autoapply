@@ -24,11 +24,28 @@ _SENSITIVE_ANSWER_KEYWORDS = ("phone", "email", "address", "zip", "postal", "pas
 
 
 def _mask_answer_if_pii(question: str, answer: str) -> str:
-    low = question.lower()
-    if any(k in low for k in ("phone", "mobile", "number (xxx")):
+    """Redact personal contact details from a public answer (question-aware + value-shaped).
+
+    The showcase is public, so the mask cannot rely on question wording alone: the
+    bank also holds "Contact number" and "Address Line" entries whose answers are a
+    phone number and a postal address.
+    """
+    import re as _re
+
+    low = (question or "").lower()
+    text = str(answer or "")
+    # Value-shaped checks: e-mail anywhere, phone-like digit runs, postal codes.
+    if _re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", text):
+        user_part, _, dom = text.partition("@")
+        return f"{user_part[:2]}***@{dom}"
+    if _re.search(r"\+?\d[\d\s().-]{7,}\d", text) and sum(c.isdigit() for c in text) >= 8:
         return "+1 (***) ***-0672 [masked]"
-    if "email" in low and "@" in answer:
-        user_part, _, dom = answer.partition("@")
+    if "address" in low or "zip" in low or "postal" in low or _re.search(r"\b\d{5,6}\b", text) and low.startswith(("address", "postal")):
+        return "[address masked]"
+    if any(k in low for k in ("phone", "mobile", "contact number", "number (xxx")):
+        return "+1 (***) ***-0672 [masked]"
+    if "mail" in low and "@" in text:
+        user_part, _, dom = text.partition("@")
         return f"{user_part[:2]}***@{dom}"
     return answer
 

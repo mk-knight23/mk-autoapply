@@ -33,7 +33,15 @@ class TestWebShowcaseData(unittest.TestCase):
                 encoding="utf-8",
             )
             (root / "answers.json").write_text(
-                '{"Phone Number": "+1 999-555-0199", "Work Email": "secret@example.com", "Open to Remote?": "Yes"}',
+                json.dumps(
+                    {
+                        "Phone Number": "+1 999-555-0199",
+                        "Work Email": "secret@example.com",
+                        "Contact number": "+1 999-555-0199",
+                        "Address Line": "42 Example Street, Springfield 413512",
+                        "Open to Remote?": "Yes",
+                    }
+                ),
                 encoding="utf-8",
             )
             (root / "profile.json").write_text(
@@ -45,10 +53,12 @@ class TestWebShowcaseData(unittest.TestCase):
             payload = build_overview_payload(root)
             self.assertEqual(payload["totals"]["submitted"], 1)
             self.assertEqual(payload["totals"]["skipped"], 1)
-            self.assertEqual(payload["totals"]["answersCount"], 3)
+            self.assertEqual(payload["totals"]["answersCount"], 5)
             answers_map = {a["question"]: a["answer"] for a in payload["answers"]}
             self.assertIn("[masked]", answers_map["Phone Number"])
             self.assertNotIn("secret@example.com", answers_map["Work Email"])
+            self.assertNotIn("555-0199", answers_map["Contact number"])
+            self.assertEqual(answers_map["Address Line"], "[address masked]")
             self.assertEqual(answers_map["Open to Remote?"], "Yes")
 
             q_sub = query_applications(root, status="submitted")

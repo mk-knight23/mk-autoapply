@@ -34,7 +34,7 @@ export function HourlyVelocityChart({ hourly = [] }) {
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-4 text-slate-300">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-blue-500" aria-hidden="true" />
+            <span className="h-2.5 w-2.5 rounded-sm bg-amber-400" aria-hidden="true" />
             Submitted (exact count)
           </span>
           <span className="inline-flex items-center gap-1.5">
@@ -44,8 +44,8 @@ export function HourlyVelocityChart({ hourly = [] }) {
         </div>
         <div className="font-mono text-slate-400 tabular-nums">
           {focused ? (
-            <span className="text-blue-300">
-              {focused.hour.replace('T', ' ')}: <strong className="text-emerald-400">{focused.submitted} sent</strong> / {focused.skipped} skipped / {focused.failed} failed
+            <span className="text-amber-200">
+              {focused.hour.replace('T', ' ')}: <strong className="text-sky-400">{focused.submitted} sent</strong> / {focused.skipped} skipped / {focused.failed} failed
             </span>
           ) : (
             <span>Hover or focus a bar for exact hourly velocity</span>
@@ -70,7 +70,7 @@ export function HourlyVelocityChart({ hourly = [] }) {
                   y1={y}
                   x2={width - padR}
                   y2={y}
-                  stroke="rgba(148, 163, 184, 0.12)"
+                  stroke="rgba(125, 190, 240, 0.16)"
                   strokeDasharray="3 3"
                 />
                 <text
@@ -110,7 +110,7 @@ export function HourlyVelocityChart({ hourly = [] }) {
                   y={padT}
                   width={stepX}
                   height={plotH}
-                  fill={isHovered ? 'rgba(59, 130, 246, 0.08)' : 'transparent'}
+                  fill={isHovered ? 'rgba(245, 185, 66, 0.10)' : 'transparent'}
                   rx="4"
                 />
                 {/* Skipped backdrop bar */}
@@ -120,7 +120,7 @@ export function HourlyVelocityChart({ hourly = [] }) {
                   width={barW}
                   height={skipH}
                   rx="3"
-                  fill={isHovered ? '#475569' : '#334155'}
+                  fill={isHovered ? '#3E5170' : '#273852'}
                   opacity="0.55"
                 />
                 {/* Submitted foreground bar */}
@@ -130,14 +130,14 @@ export function HourlyVelocityChart({ hourly = [] }) {
                   width={Math.max(6, barW - 4)}
                   height={subH}
                   rx="3"
-                  fill={isHovered ? '#60A5FA' : '#2563EB'}
+                  fill={isHovered ? '#FFD87A' : '#E8B44A'}
                 />
                 {item.submitted >= 60 && (
                   <text
                     x={xCenter}
                     y={Math.max(12, padT + plotH - subH - 5)}
                     textAnchor="middle"
-                    className="fill-blue-200 font-mono text-[10px] font-semibold"
+                    className="fill-amber-200 font-mono text-[10px] font-semibold"
                   >
                     {item.submitted}
                   </text>
@@ -182,15 +182,15 @@ export function PlatformShareBars({ platforms = [], totalSubmitted = 1 }) {
                 </span>
               </div>
               <div className="flex items-center gap-3 font-mono text-xs tabular-nums">
-                <span className="text-emerald-400 font-semibold">{sub.toLocaleString()} sent ({share}%)</span>
+                <span className="text-sky-400 font-semibold">{sub.toLocaleString()} sent ({share}%)</span>
                 <span className="text-slate-400">{skip.toLocaleString()} skip</span>
                 {fail > 0 && <span className="text-amber-400">{fail} fail</span>}
-                {dry > 0 && <span className="text-blue-400">{dry} dry</span>}
+                {dry > 0 && <span className="text-amber-300">{dry} dry</span>}
               </div>
             </div>
             <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-900">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-blue-600 via-blue-500 to-cyan-400 transition-all duration-300"
+                className="h-full rounded-full bg-gradient-to-r from-amber-400 via-sky-400 to-sky-300 transition-all duration-300"
                 style={{ width: `${widthPct}%` }}
               />
             </div>

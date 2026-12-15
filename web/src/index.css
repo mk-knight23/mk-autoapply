@@ -27,11 +27,11 @@
   }
 }
 
-/* Custom subtle grid backdrop matching OLED engineering console aesthetic */
+/* Custom subtle grid backdrop: gold vertical + sky-blue horizontal lines on deep navy */
 .bg-console-grid {
   background-image:
-    linear-gradient(to right, rgba(37, 99, 235, 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(37, 99, 235, 0.06) 1px, transparent 1px);
+    linear-gradient(to right, rgba(240, 181, 58, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.06) 1px, transparent 1px);
   background-size: 40px 40px;
 }
 
@@ -40,6 +40,6 @@ button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 2px solid #3B82F6;
+  outline: 2px solid #F0B53A;
   outline-offset: 2px;
 }

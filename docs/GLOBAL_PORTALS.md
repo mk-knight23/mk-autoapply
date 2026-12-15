@@ -16,7 +16,7 @@ Nothing was rebuilt. The expansion reuses the whole engine:
 | `form_filler`, `answers` (496 rules), `resumes`, `throttle`, `queue_state`, `logger` | unchanged |
 | ATS drivers (Greenhouse, Lever, Ashby, Workable) + overflow router | unchanged |
 | Board drivers (ZipRecruiter, Wellfound, MyGreenhouse, Indeed, Dice, BuiltIn) | unchanged |
-| `applications.csv` ledger, 2,720 submissions | untouched |
+| `applications.csv` ledger, 2,802 submissions | untouched |
 | Dedupe, run lock, never-skip mode | extended, not replaced |
 
 Two additions: `core/geo/countries.py` (country intelligence) and

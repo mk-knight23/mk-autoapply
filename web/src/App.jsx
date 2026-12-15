@@ -54,18 +54,18 @@ export default function App() {
   }, [])
 
   return (
-    <div className="min-h-screen bg-[#050814] bg-console-grid text-slate-100">
+    <div className="min-h-screen bg-[#060B18] bg-console-grid text-slate-100">
       {/* Top Sticky Console Bar */}
-      <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#050814]/90 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#060B18]/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-500/40 bg-blue-600/20 text-blue-400">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-400/15 text-amber-300">
               <TerminalSquare className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-bold tracking-tight text-white">MK AutoApply</span>
-                <span className="rounded bg-blue-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-blue-300">
+                <span className="rounded bg-amber-400/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-200">
                   V2 ENGINE
                 </span>
               </div>
@@ -86,7 +86,7 @@ export default function App() {
                   onClick={() => setActiveTab(tab.id)}
                   className={`cursor-pointer inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium transition ${
                     active
-                      ? 'bg-blue-600 text-white shadow-md shadow-blue-600/25'
+                      ? 'bg-gradient-to-r from-amber-400 to-amber-300 text-slate-950 shadow-md shadow-amber-500/25'
                       : 'text-slate-300 hover:bg-slate-900 hover:text-white'
                   }`}
                 >
@@ -101,7 +101,7 @@ export default function App() {
             <span
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] ${
                 liveMode
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                  ? 'border-sky-400/30 bg-sky-400/10 text-sky-300'
                   : 'border-slate-700 bg-slate-900 text-slate-400'
               }`}
               title={liveMode ? 'Reading directly from applications.csv via API' : 'Viewing compiled JSON snapshot'}
@@ -114,7 +114,7 @@ export default function App() {
               onClick={syncFromLiveServer}
               disabled={refreshing}
               aria-label="Refresh telemetry from local API"
-              className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-[11px] text-slate-200 transition hover:border-blue-500 hover:text-white disabled:opacity-50"
+              className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-[11px] text-slate-200 transition hover:border-amber-400 hover:text-white disabled:opacity-50"
             >
               <RefreshCw className={`h-3 w-3 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
               Sync
@@ -150,24 +150,24 @@ export default function App() {
         )}
       </main>
 
-      <footer className="mt-12 border-t border-slate-800/80 bg-[#050814]/80 py-6">
+      <footer className="mt-12 border-t border-slate-800/80 bg-[#060B18]/80 py-6">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 text-xs text-slate-500 sm:px-6 lg:px-8">
           <div>
             MK AutoApply V2 Showcase · Built from live repository logs (<code className="font-mono text-slate-400">applications.csv</code>, <code className="font-mono text-slate-400">answers.json</code>, <code className="font-mono text-slate-400">queue/</code>).
           </div>
           <div className="flex items-center gap-4 font-mono">
             {data.profile?.website && (
-              <a href={data.profile.website} target="_blank" rel="noreferrer" className="text-slate-400 hover:text-blue-400">
+              <a href={data.profile.website} target="_blank" rel="noreferrer" className="text-slate-400 hover:text-amber-300">
                 Portfolio
               </a>
             )}
             {data.profile?.github && (
-              <a href={data.profile.github} target="_blank" rel="noreferrer" className="text-slate-400 hover:text-blue-400">
+              <a href={data.profile.github} target="_blank" rel="noreferrer" className="text-slate-400 hover:text-amber-300">
                 GitHub
               </a>
             )}
             {data.profile?.linkedin && (
-              <a href={data.profile.linkedin} target="_blank" rel="noreferrer" className="text-slate-400 hover:text-blue-400">
+              <a href={data.profile.linkedin} target="_blank" rel="noreferrer" className="text-slate-400 hover:text-amber-300">
                 LinkedIn
               </a>
             )}

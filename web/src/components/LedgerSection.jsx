@@ -2,11 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Search, Download, ExternalLink, Filter } from 'lucide-react'
 
 const STATUS_BADGE = {
-  submitted: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
+  submitted: 'border-sky-400/30 bg-sky-400/10 text-sky-300',
   skipped: 'border-slate-700 bg-slate-900 text-slate-300',
   failed: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
   blocked: 'border-rose-500/30 bg-rose-500/10 text-rose-300',
-  dry_run: 'border-blue-500/30 bg-blue-500/10 text-blue-300',
+  dry_run: 'border-amber-400/30 bg-amber-400/10 text-amber-200',
 }
 
 export default function LedgerSection({ recentApplications = [], liveMode = false, daily = [] }) {
@@ -97,15 +97,15 @@ export default function LedgerSection({ recentApplications = [], liveMode = fals
         <button
           type="button"
           onClick={downloadFilteredCsv}
-          className="cursor-pointer inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-blue-500 hover:text-white"
+          className="cursor-pointer inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:border-amber-400 hover:text-white"
         >
-          <Download className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
+          <Download className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
           Export Visible CSV ({rows.length})
         </button>
       </div>
 
       {/* Filters Bar */}
-      <div className="grid gap-3 rounded-2xl border border-slate-800 bg-[#0B1120]/90 p-4 sm:grid-cols-2 lg:grid-cols-12">
+      <div className="grid gap-3 rounded-2xl border border-slate-800 bg-[#0C1930]/90 p-4 sm:grid-cols-2 lg:grid-cols-12">
         <div className="relative lg:col-span-5">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
           <input
@@ -114,7 +114,7 @@ export default function LedgerSection({ recentApplications = [], liveMode = fals
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search job title, company, or skip reason..."
             aria-label="Search job title, company, or reason"
-            className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500"
+            className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-amber-400"
           />
         </div>
 
@@ -168,13 +168,13 @@ export default function LedgerSection({ recentApplications = [], liveMode = fals
         </div>
 
         <div className="flex items-center justify-end gap-1.5 font-mono text-xs text-slate-400 lg:col-span-1">
-          <Filter className="h-3.5 w-3.5 text-blue-400" aria-hidden="true" />
+          <Filter className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
           <span className="tabular-nums">{loading ? '...' : totalCount.toLocaleString()}</span>
         </div>
       </div>
 
       {/* Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0B1120]/90">
+      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0C1930]/90">
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-800 text-left text-sm">
             <thead className="bg-slate-950/90 font-mono text-xs uppercase tracking-wider text-slate-400">
@@ -192,7 +192,7 @@ export default function LedgerSection({ recentApplications = [], liveMode = fals
                   <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-400 tabular-nums">
                     {(row.timestamp || row.day || '').replace('T', ' ')}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 font-mono text-xs uppercase text-blue-300">
+                  <td className="whitespace-nowrap px-4 py-3 font-mono text-xs uppercase text-amber-200">
                     {row.platform}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3">
@@ -218,7 +218,7 @@ export default function LedgerSection({ recentApplications = [], liveMode = fals
                           target="_blank"
                           rel="noreferrer"
                           aria-label={`Open listing for ${row.title}`}
-                          className="mt-0.5 shrink-0 text-slate-500 transition hover:text-blue-400"
+                          className="mt-0.5 shrink-0 text-slate-500 transition hover:text-amber-300"
                         >
                           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                         </a>

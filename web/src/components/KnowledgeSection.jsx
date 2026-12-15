@@ -17,20 +17,20 @@ export default function KnowledgeSection({ answers = [], profile = {}, configHig
       <div>
         <h2 className="text-2xl font-bold text-white">Q&amp;A Intelligence, Profile &amp; Targeting</h2>
         <p className="mt-1 text-sm text-slate-400">
-          Zero-blank answer bank (<code className="font-mono text-blue-300">answers.json</code>), mirrored to Chrome extension &amp; driven by 3-tier exact / fuzzy / regex resolution.
+          Zero-blank answer bank (<code className="font-mono text-amber-200">answers.json</code>), mirrored to Chrome extension &amp; driven by 3-tier exact / fuzzy / regex resolution.
         </p>
       </div>
 
       {/* Candidate Identity & Resume Variants */}
       <section className="grid gap-6 lg:grid-cols-12">
-        <div className="rounded-2xl border border-slate-800 bg-[#0B1120]/90 p-6 lg:col-span-6 space-y-4">
+        <div className="rounded-2xl border border-slate-800 bg-[#0C1930]/90 p-6 lg:col-span-6 space-y-4">
           <div className="flex items-center gap-2">
-            <Globe2 className="h-5 w-5 text-blue-400" aria-hidden="true" />
+            <Globe2 className="h-5 w-5 text-amber-300" aria-hidden="true" />
             <h3 className="text-lg font-semibold text-white">Candidate Identity &amp; Market Matrix</h3>
           </div>
           <div>
             <div className="text-xl font-bold text-white">{profile.fullName}</div>
-            <p className="mt-1 text-sm text-blue-300">{profile.headline}</p>
+            <p className="mt-1 text-sm text-amber-200">{profile.headline}</p>
             <p className="mt-2 font-mono text-xs text-slate-400">
               {profile.yearsOfExperience}+ Years Experience · Prev: {profile.previousCompany} · {profile.workPreference} ({profile.country})
             </p>
@@ -62,9 +62,9 @@ export default function KnowledgeSection({ answers = [], profile = {}, configHig
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-800 bg-[#0B1120]/90 p-6 lg:col-span-6 space-y-5">
+        <div className="rounded-2xl border border-slate-800 bg-[#0C1930]/90 p-6 lg:col-span-6 space-y-5">
           <div className="flex items-center gap-2">
-            <FileCheck2 className="h-5 w-5 text-emerald-400" aria-hidden="true" />
+            <FileCheck2 className="h-5 w-5 text-sky-400" aria-hidden="true" />
             <h3 className="text-lg font-semibold text-white">Resume Tracks &amp; Search Coverage</h3>
           </div>
 
@@ -74,7 +74,7 @@ export default function KnowledgeSection({ answers = [], profile = {}, configHig
             </div>
             <div className="flex flex-wrap gap-2">
               {(profile.resumeVariants || []).map((variant) => (
-                <span key={variant} className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-xs text-emerald-300">
+                <span key={variant} className="rounded-lg border border-sky-400/30 bg-sky-400/10 px-3 py-1 font-mono text-xs text-sky-300">
                   {variant}
                 </span>
               ))}
@@ -97,11 +97,11 @@ export default function KnowledgeSection({ answers = [], profile = {}, configHig
           <div className="grid grid-cols-2 gap-3 pt-1 font-mono text-xs">
             <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
               <div className="text-slate-400">Configured ATS Boards</div>
-              <div className="mt-1 text-lg font-bold text-cyan-300 tabular-nums">{configHighlights.atsBoardsCount || 0} Slugs</div>
+              <div className="mt-1 text-lg font-bold text-sky-300 tabular-nums">{configHighlights.atsBoardsCount || 0} Slugs</div>
             </div>
             <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
               <div className="text-slate-400">Daily Safety Cap</div>
-              <div className="mt-1 text-lg font-bold text-blue-300 tabular-nums">{configHighlights.maxPerDay || 1000}/day</div>
+              <div className="mt-1 text-lg font-bold text-amber-200 tabular-nums">{configHighlights.maxPerDay || 1000}/day</div>
             </div>
           </div>
         </div>
@@ -109,10 +109,10 @@ export default function KnowledgeSection({ answers = [], profile = {}, configHig
 
       {/* Searchable 204-Entry Q&A Bank + Unknown Triage */}
       <section className="grid gap-6 lg:grid-cols-12">
-        <div className="rounded-2xl border border-slate-800 bg-[#0B1120]/90 p-6 lg:col-span-8 space-y-4">
+        <div className="rounded-2xl border border-slate-800 bg-[#0C1930]/90 p-6 lg:col-span-8 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <BrainCircuit className="h-5 w-5 text-blue-400" aria-hidden="true" />
+              <BrainCircuit className="h-5 w-5 text-amber-300" aria-hidden="true" />
               <h3 className="text-lg font-semibold text-white">
                 Clean Answer Bank ({answers.length} Entries, 0 Blanks)
               </h3>
@@ -134,7 +134,7 @@ export default function KnowledgeSection({ answers = [], profile = {}, configHig
             {filteredAnswers.slice(0, 80).map((item, idx) => (
               <div key={idx} className="grid gap-2 rounded-xl border border-slate-800/80 bg-slate-950/70 p-3 sm:grid-cols-12 sm:items-center">
                 <div className="text-xs font-medium text-slate-300 sm:col-span-7">{item.question}</div>
-                <div className="font-mono text-xs text-emerald-300 sm:col-span-5 sm:text-right break-words">
+                <div className="font-mono text-xs text-sky-300 sm:col-span-5 sm:text-right break-words">
                   {item.answer}
                 </div>
               </div>
@@ -145,7 +145,7 @@ export default function KnowledgeSection({ answers = [], profile = {}, configHig
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-800 bg-[#0B1120]/90 p-6 lg:col-span-4 space-y-4">
+        <div className="rounded-2xl border border-slate-800 bg-[#0C1930]/90 p-6 lg:col-span-4 space-y-4">
           <div className="flex items-center gap-2">
             <HelpCircle className="h-5 w-5 text-amber-400" aria-hidden="true" />
             <h3 className="text-base font-semibold text-white">Unknown Question Triage Log</h3>
