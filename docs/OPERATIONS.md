@@ -58,6 +58,35 @@ rest with it.
 
 ---
 
+## 2a. The daily routine
+
+```bash
+.venv/bin/python scripts/ops/routine.py --status   # report only: submitted/target per platform
+.venv/bin/python scripts/ops/routine.py            # top every ready platform up to 100 today
+```
+
+`routine.py` is the idempotent "top-up" launcher, safe to run from cron every couple of
+hours. For each platform in `ats, ziprecruiter, mygreenhouse, indeed, wellfound, linkedin,
+dice, builtin`:
+
+- already at the day's target → `done`, untouched;
+- a supervisor/runner already live for it → `running`, untouched (no duplicates);
+- otherwise it runs `exclude_ambiguous.py`, ensures the persistent Chrome on :9222, verifies
+  (and populates with `--send`) that platform's profile, and detaches
+  `supervise.py --platform <p> --target <remaining> --never-skip`
+  (log: `logs/runs/routine-YYYYMMDD-<platform>.log`).
+
+A platform whose profile is `needs_login`, `unsupported` or `unverified` is reported as
+`not ready` and never launched. The `STOP` file still stops it; `.routine.lock` keeps one
+routine from overlapping another.
+
+`scripts/ops/routine_tick.sh` is the cron entry point (target from `MK_ROUTINE_TARGET`,
+default 100). The Hermes cron job **MK AutoApply daily routine** runs it every 2 hours
+between 07:00 and 23:00 IST and posts the report to the inbox. Its history is appended to
+`logs/routine.log`.
+
+---
+
 ## 3. Watching
 
 ```bash

@@ -1,3 +1,17 @@
+## [1.0.1] — 2026-12-15
+
+### Daily apply routine
+
+- `scripts/ops/routine.py` — idempotent per-platform top-up launcher: reads today's
+  confirmed submissions from `applications.csv`, skips platforms that are done or already
+  have a live runner, excludes ambiguous submits, ensures Chrome, verifies/populates each
+  platform profile (profile-first gate), then detaches `supervise.py` for the remaining gap
+  to the daily target (default 100 per platform). `--status` reports without launching.
+- `scripts/ops/routine_tick.sh` — cron entry point (`MK_ROUTINE_TARGET`, default 100).
+- Hermes cron job "MK AutoApply daily routine" runs the tick every 2 hours, 07:00–23:00 IST.
+- Tests: `tests/test_routine.py` (ledger counting, running-process parsing, action plan).
+- Docs: `docs/OPERATIONS.md` § 2a.
+
 ## [1.0.0] — 2026-12-15
 
 **MK AutoApply v1.0.0 — Synchronized Product Baseline.** Official synchronized baseline:

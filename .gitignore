@@ -10,6 +10,7 @@ session.json
 queue_state.json
 STOP
 .ats_run.lock
+.routine.lock
 .env
 .env.*
 profile.json
