@@ -1,3 +1,23 @@
+## [2.1.2] — 2026-12-15
+
+Nine-platform audit and the HiringCafe integration.
+
+### Added
+
+- **HiringCafe discovery via its official MCP endpoint** (`core/platforms/hiringcafe/client.py`).
+  `search_jobs` / `get_job_details` over JSON-RPC at `https://hiringcafe.com/api/mcp`, markdown
+  parser, `discover_hiringcafe.py` CLI and `run.py --platform hiringcafe`.
+  Measured: plain urllib → 403, `curl_cffi chrome124` → 200; job pages are Cloudflare-gated, so
+  HiringCafe is DISCOVERY_ONLY. First funnel: fetched 230 → unique 134 → role-matched 65 → queued.
+- **Cross-source dedupe** in HiringCafe discovery: a vacancy already submitted elsewhere is
+  dropped by normalised company + title (2 dropped on the first run).
+- 3 parser tests (51 total).
+
+### Investigated, not built
+
+- **Google Jobs** — no public search API; pages heavily protected; same ToS question as Indeed.
+  Employer boards and HiringCafe already mirror the same vacancies.
+
 # Changelog
 
 All notable changes to this project. Format follows

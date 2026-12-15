@@ -1274,7 +1274,7 @@ def parse_args() -> argparse.Namespace:
         help="LinkedIn mode: extension queue handoff (default) or python Easy Apply driver.",
     )
     args = parser.parse_args()
-    valid = {"wellfound", "ziprecruiter", "mygreenhouse", "indeed", "dice", "builtin", "linkedin", "ats", "glassdoor", "simplyhired", "all"}
+    valid = {"wellfound", "ziprecruiter", "mygreenhouse", "indeed", "dice", "builtin", "linkedin", "ats", "glassdoor", "simplyhired", "hiringcafe", "all"}
     chosen = [p.strip().lower() for p in str(args.platform).split(",") if p.strip()]
     if not chosen or any(p not in valid for p in chosen):
         parser.error(f"Invalid --platform '{args.platform}'. Choose from {sorted(valid)} or comma-separated list.")
@@ -1513,6 +1513,13 @@ def main() -> int:
             )
         )
 
+    def _run_hiringcafe() -> None:
+        """Discovery only: HiringCafe exposes a read-only MCP endpoint and no apply API."""
+        import subprocess as _sp
+        script = Path(__file__).resolve().parent / "tools" / "discover_hiringcafe.py"
+        _sp.run([sys.executable, "-u", str(script)], cwd=str(Path(__file__).resolve().parent.parent),
+                check=False)
+
     dispatch = {
         "wellfound": _run_wf,
         "ziprecruiter": _run_zr,
@@ -1520,6 +1527,7 @@ def main() -> int:
         "indeed": _run_in,
         "glassdoor": lambda: run_aggregator(config, "glassdoor"),
         "simplyhired": lambda: run_aggregator(config, "simplyhired"),
+        "hiringcafe": _run_hiringcafe,
         "dice": _run_dice,
         "builtin": _run_builtin,
         "linkedin": _run_li,

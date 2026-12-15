@@ -184,5 +184,42 @@ unsupported-country rejection, destination classification, job-id stability acro
 that every configured host is actually buildable.
 
 ```
-Ran 41 tests — OK
+Ran 51 tests — OK
 ```
+
+---
+
+## 10. HiringCafe — official MCP discovery (verified 2026-12-15)
+
+HiringCafe exposes a documented read-only MCP server at `https://hiringcafe.com/api/mcp`
+(JSON-RPC 2.0 over POST). It is the only programmatic surface that answers:
+
+| Call | What it gives |
+|---|---|
+| `tools/list` | `search_jobs` (search, location, workplace_types, employment_types, seniority_levels, posted_within_days, limit, company_names, exclude_company_names, …) and `get_job_details` (job_id) |
+| `tools/call` → `search_jobs` | structured markdown: title+link, company, location, workplace, compensation, employment type, seniority, **Posted** date, **Job ID** |
+| `tools/call` → `get_job_details` | full description — the "View & apply" link is the HiringCafe page, not the employer ATS |
+
+Measured constraints:
+
+- **A plain `urllib` POST gets HTTP 403; `curl_cffi` with `impersonate="chrome124"` gets 200.**
+  The endpoint is TLS-fingerprint gated, exactly like SimplyHired's `__NEXT_DATA__` endpoint.
+- **Job pages are Cloudflare-gated in the browser too** — opening one in the real Chrome
+  returns "Just a moment … Performing security verification". So employer destinations cannot be
+  resolved from a job page without clearing a challenge; HiringCafe is therefore
+  `DISCOVERY_ONLY`.
+- **No submission API exists** (read-only MCP; the connector does not submit).
+
+Implementation: `core/platforms/hiringcafe/client.py` (MCP call + markdown parser),
+`scripts/tools/discover_hiringcafe.py` (searches the twelve `target_roles` with
+`posted_within_days=3`, applies the role gate, cross-source dedupe against submitted
+company+title in the ledger, appends to `queue/portal_hiringcafe.jsonl`), and
+`run.py --platform hiringcafe` as a discovery entry.
+
+First live funnel: **fetched 230 → unique 134 → role-matched 65 → queued 65**, with 2 dropped as
+already submitted elsewhere (cross-source dedupe working).
+
+Google Jobs was investigated and deliberately not built: no public search API, and the job
+listing pages are among the most aggressively protected on the web — a browser scraper there
+would be high-friction discovery with the same ToS question as Indeed. Job-sharing services
+that mirror it (HiringCafe, employer boards) already cover the same vacancies without the gate.
