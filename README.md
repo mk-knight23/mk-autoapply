@@ -68,6 +68,7 @@ built the other way round:
 | Protected-question guards | `core/common/guards.py` — self-ID, work auth, salary, consent, legal and export-control questions are answered only from the curated bank or a deterministic rule, never fuzzy-matched or written as prose |
 | Submission evidence | `core/common/evidence.py` — screenshot + index row per confirmed submission (`logs/evidence/`) |
 | ATS plugin specs | `docs/ATS_SPECS.md` — one capability sheet per driver (discovery, URL shapes, form quirks, confirmation) |
+| Product boundary | `docs/PRODUCT_BOUNDARIES.md` — AutoApply is Product 01 (discover → fill → apply → verify, owns the application ledger). Post-application recruitment email belongs to the separate **MK Gmail Handler** product and is deliberately out of scope here. |
 | Profile-first gate | `core/profile/` — canonical profile payload, per-platform profile adapters (Wellfound, ZipRecruiter, Indeed, MyGreenhouse), `scripts/ops/profile_setup.py`, `logs/profile_status.json`; `run.py` refuses to apply on a platform whose profile is not verified |
 
 ---
@@ -122,7 +123,7 @@ python scripts/ops/supervise.py --platform ziprecruiter --target 25        # liv
 ```
 
 Everything is dry-run unless `--send` is passed. **Profile first — continuously:** every run verifies the platform profile and, whenever `profile.json` / `answers.json` changed since the last sync, upgrades the profile on each platform before any application runs. A platform whose profile is not ready is skipped unless you pass `--skip-profile-check`. Details: **[docs/PROFILE_FIRST.md](docs/PROFILE_FIRST.md)**.
-Full guide: **[docs/SETUP_AND_CONFIG.md](docs/SETUP_AND_CONFIG.md)** · Runbook: **[docs/OPERATIONS.md](docs/OPERATIONS.md)** · ATS specs: **[docs/ATS_SPECS.md](docs/ATS_SPECS.md)**
+Full guide: **[docs/SETUP_AND_CONFIG.md](docs/SETUP_AND_CONFIG.md)** · Runbook: **[docs/OPERATIONS.md](docs/OPERATIONS.md)** · ATS specs: **[docs/ATS_SPECS.md](docs/ATS_SPECS.md)** · Product boundaries: **[docs/PRODUCT_BOUNDARIES.md](docs/PRODUCT_BOUNDARIES.md)**
 
 ---
 

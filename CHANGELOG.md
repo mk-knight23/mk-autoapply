@@ -1,3 +1,18 @@
+## [2.2.2] — 2026-12-15
+
+### Docs
+
+- **`docs/PRODUCT_BOUNDARIES.md`** — the two-product ecosystem boundary (MK AutoApply =
+  Product 01: discover → fill → apply → verify; MK Gmail Handler = Product 02:
+  post-application recruitment email) written from this repository's side: what
+  AutoApply owns, the fixed nine-platform scope, the shared-data rules (AutoApply owns
+  the application ledger; Gmail Handler reads it read-only), independence rules, what to
+  do when a request crosses the boundary (document and stop), and AutoApply's success
+  metrics.
+- README + CONTRIBUTING now state the scope rule and link the boundary document.
+- Repo audit for boundary compliance: no Gmail/email/calendar/interview code exists in
+  this repository.
+
 ## [2.2.1] — 2026-12-15
 
 **Continuous profile upgrade.** The profile-first gate is now a standing loop rather

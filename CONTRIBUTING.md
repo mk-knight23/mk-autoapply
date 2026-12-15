@@ -4,6 +4,18 @@ Thanks for considering a contribution. This project automates real job applicati
 correctness matters more than cleverness — a wrong answer submitted to an employer cannot be
 taken back.
 
+## Scope: one product, nine platforms
+
+This repository is **MK AutoApply** only — job discovery, platform/ATS integrations,
+application form filling, screening-question resolution, submission, confirmation and the
+application ledger. Post-application recruitment email (Gmail monitoring, recruiter
+replies, follow-ups, interview scheduling, email analytics) belongs to the separate
+**MK Gmail Handler** product: do not add it here — document the requirement and stop.
+The authorized platform scope is Wellfound, Indeed, ZipRecruiter, SimplyHired, HiringCafe,
+Google Jobs, Greenhouse (incl. MyGreenhouse), Lever and Ashby; do not add platforms or
+job-scoring/resume-generation features without approval. Full rules:
+**[docs/PRODUCT_BOUNDARIES.md](docs/PRODUCT_BOUNDARIES.md)**.
+
 ## Two non-negotiables
 
 1. **No CAPTCHA or anti-bot bypass.** No solver integrations, no headless evasion, no proxy
