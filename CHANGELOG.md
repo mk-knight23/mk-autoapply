@@ -1,3 +1,20 @@
+## [1.0.9] — 2026-12-15
+
+### Answer-loop round 3
+
+- `core/common/form_filler.py` deterministic rules: "Race (…how you identify…)" self-ID
+  phrasing → Asian, `Years of Work Experience` → 3, "which programming language(s)" →
+  Python, military service → No, relatives/household members working → No, "How soon can
+  you join?" → Immediately, "Which cloud platform … (AWS, Azure, or GCP)" → Azure.
+- `_yes_no_repair`: "Are you from <country>" and citizen/permanent-resident questions
+  answer Yes/No from the profile country; export-control declarations are explicitly never
+  auto-answered (guard preserved).
+- Essay keywords: "influence your decision to apply", "what types of agents",
+  "dream project".
+- `scripts/ops/answer_loop.py`: prose answers to "Can you explain / describe…" questions
+  are no longer flagged as Yes/No mismatches.
+- Tests: `tests/test_answer_loop.py` round-three cases (suite 140 OK).
+
 ## [1.0.8] — 2026-12-15
 
 ### One company, one upload — stricter key + cross-runner claim

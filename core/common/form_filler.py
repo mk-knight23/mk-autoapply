@@ -270,6 +270,9 @@ def essay_fallback(
             "how would you contribute",
             "rag-based applications",
             "backend languages and frameworks",
+            "influence your decision to apply",
+            "what types of agents",
+            "dream project",
         )
     ):
         prof = profile or {}
@@ -443,6 +446,20 @@ def _resolve_field_answer(
         return "Python (FastAPI, Django), Node.js/Express, TypeScript, Java/Spring Boot; PostgreSQL and Redis in production"
     if "employers can find you" in low or "profile can appear in employer searches" in low:
         return "Yes"
+    if re.match(r"^race\b", low) and ("identify" in low or "select one option" in low or low.strip(" *:") == "race"):
+        return "Asian"
+    if low.strip(" *:") in {"years of work experience", "years of experience", "years experience", "work experience", "total years of experience"} or low.startswith("years of work experience"):
+        return years_raw or "3"
+    if "which programming language" in low:
+        return "Python"
+    if "served in the military" in low or "military service" in low:
+        return "No"
+    if "relatives or household members" in low and "working" in low:
+        return "No"
+    if "how soon can you join" in low:
+        return "Immediately"
+    if "which cloud platform" in low and any(k in low for k in ("aws", "azure", "gcp")):
+        return "Azure"
     if low.startswith("if you answered") and "please list" in low:
         return "N/A"
     if "clearance" in low:
@@ -574,7 +591,13 @@ def _yes_no_repair(label_text: str, answer: str | None, profile: dict[str, Any])
     low = (label_text or "").lower().strip()
     if not _YESNO_QUESTION_RE.search(low):
         return None
+    if guards.classify_question(label_text) == "export_control":
+        return None  # export-control declarations are never auto-answered
     if re.search(r"\b(?:live in|reside in|based in|located in)\b", low):
+        return "Yes" if "india" in low else "No"
+    if "are you from" in low:
+        return "Yes" if "india" in low else "No"
+    if "citizen" in low or "permanent resident" in low:
         return "Yes" if "india" in low else "No"
     if "india" in low:
         return None  # country-specific questions keep their own rules

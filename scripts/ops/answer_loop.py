@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import sys
 import time
 from collections import Counter, defaultdict
@@ -115,6 +116,10 @@ def classify_questions(
             # A URL/link answer (GitHub for "…projects or a Git repository?") is a text
             # input answer, not a broken Yes/No.
             if str(ans).strip().lower().startswith(("http://", "https://", "www.")):
+                covered[original] = str(ans)
+                continue
+            # "Have you built …? Can you explain …?" is prose, not a radio Yes/No.
+            if re.search(r"\b(explain|describe|tell us|provide (?:some )?detail)", low):
                 covered[original] = str(ans)
                 continue
             mismatches.append((original, ans))

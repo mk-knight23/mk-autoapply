@@ -137,6 +137,31 @@ class TestDeterministicRuleUpgrades(unittest.TestCase):
         self.assertIn("FastAPI", backend or "")
         self.assertTrue(resolve_field_answer("How would you contribute to the team?*", {}, PROFILE, company="Acme", job_title="AI Engineer"))
 
+    def test_round_three_rules(self) -> None:
+        self.assertEqual(resolve_field_answer("Race (*Please select one option that best describes how you identify*)*", {}, PROFILE), "Asian")
+        self.assertEqual(resolve_field_answer("Years of Work Experience*", {}, PROFILE), "3")
+        self.assertEqual(
+            resolve_field_answer(
+                "Some roles at CoreWeave require a live paired coding exercise in Python or Go. Which programming language(s) do you prefer to use?*",
+                {}, PROFILE,
+            ),
+            "Python",
+        )
+        self.assertEqual(resolve_field_answer("Have you served in the military?*", {}, PROFILE), "No")
+        self.assertEqual(resolve_field_answer("Do you have any relatives or household members working at Axogen or an Axogen partner currently? If yes, who?", {}, PROFILE), "No")
+        self.assertEqual(resolve_field_answer("How soon can you join?", {}, PROFILE), "Immediately")
+        self.assertEqual(resolve_field_answer("Which cloud platform have you secured most extensively (AWS, Azure, or GCP)?", {}, PROFILE), "Azure")
+        self.assertEqual(resolve_field_answer("Are you from the Philippines?", {}, PROFILE), "No")
+        self.assertEqual(resolve_field_answer("Are you from India?", {}, PROFILE), "Yes")
+        self.assertEqual(resolve_field_answer("Are you a Canadian citizen or a Canadian permanent resident?*", {}, PROFILE), "No")
+        for essay_q in (
+            "How much did content from the DoorDash Engineering blog influence your decision to apply for a role at DoorDash?*",
+            "What types of agents have you built? How many? Please provide some information",
+            "If you could design your dream project here, what would it be?",
+        ):
+            essay = resolve_field_answer(essay_q, {}, PROFILE, company="Acme", job_title="AI Engineer")
+            self.assertTrue(essay and len(essay) > 40, essay_q)
+
 
 if __name__ == "__main__":
     unittest.main()
