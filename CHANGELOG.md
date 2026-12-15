@@ -1,3 +1,19 @@
+## [1.0.8] — 2026-12-15
+
+### One company, one upload — stricter key + cross-runner claim
+
+- `core/common/company_guard.py`: company key is now compact (punctuation, spaces,
+  legal suffixes incl. PBC/PC, trailing digits removed): "Scale AI" == "Scaleai" ==
+  "SCALE-AI, Inc.", "Talkdesk2" == "Talkdesk".
+- New cross-process claim (`logs/company_claims/<key>.json`, O_EXCL, 30-minute TTL,
+  re-entrant within one pid, reclaimed when the owner pid is dead): two runners working the
+  same company at the same moment can no longer both submit — the loser logs a
+  `company_in_progress` skip. Claims are released when an attempt ends without a
+  submission.
+- Wired through `scripts/run.py` (Wellfound, ATS, card boards, MyGreenhouse, Indeed and
+  ZipRecruiter result callbacks) and the Indeed / ZipRecruiter search loops.
+- Tests: `tests/test_company_guard.py` (11 tests; suite 139 OK).
+
 ## [1.0.7] — 2026-12-15
 
 ### One application per company (never twice)

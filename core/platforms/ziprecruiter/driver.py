@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 from playwright.sync_api import Locator, Page
 
 from core.common.answers import lookup, record_unknown
-from core.common.company_guard import guard_reason as company_guard_reason
+from core.common.company_guard import claim_for_application as company_claim, guard_reason as company_guard_reason
 from core.common.cover_letters import generate as generate_cover_letter
 from core.common.logger import get_logger
 from core.common.resumes import select_resume_for_job
@@ -1110,7 +1110,7 @@ def apply_from_search_pages(
                 if dedupe_key in already:
                     continue
 
-                _gate = company_guard_reason(company)
+                _gate = company_claim(company, owner="ziprecruiter")
                 if _gate:
                     already.add(dedupe_key)
                     counts["skipped"] += 1

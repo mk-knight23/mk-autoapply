@@ -211,10 +211,11 @@ def run_wellfound(
                 url = "https://wellfound.com/jobs"
             if not job_id:
                 continue
-            _company_reason = company_guard.guard_reason(company, csv_path=csv_path)
+            _company_reason = company_guard.claim_for_application(company, csv_path=csv_path, owner="wellfound")
             if _company_reason:
                 counts["skipped"] += 1
-                state.mark_completed("wellfound", job_id)
+                if _company_reason == company_guard.BLOCK_REASON:
+                    state.mark_completed("wellfound", job_id)
                 log_application(
                     platform="wellfound",
                     job_id=job_id,
@@ -263,6 +264,8 @@ def run_wellfound(
             )
             company = result.get("company") or company
             status = result["status"]
+            if status != "submitted":
+                company_guard.release_company(company, csv_path=csv_path)
 
             if status == "ready":
                 print(f"\n[DRY-RUN] job_id={job_id} ({title} @ {company})")
@@ -526,6 +529,8 @@ def run_ziprecruiter(
                 csv_path=csv_path,
             )
             counts[status] = counts.get(status, 0) + 1
+            if status != "submitted":
+                company_guard.release_company(company, csv_path=csv_path)
             if status == "submitted":
                 state.mark_completed("ziprecruiter", job_id)
                 throttle.record_apply()
@@ -780,10 +785,11 @@ def run_ats(
             company = str(item.get("company") or "")
             url = str(item["url"])
 
-            _company_reason = company_guard.guard_reason(company, csv_path=csv_path)
+            _company_reason = company_guard.claim_for_application(company, csv_path=csv_path, owner="ats")
             if _company_reason:
                 counts["skipped"] += 1
-                state.mark_completed("ats", job_id)
+                if _company_reason == company_guard.BLOCK_REASON:
+                    state.mark_completed("ats", job_id)
                 log_application(
                     platform="ats",
                     job_id=job_id,
@@ -836,6 +842,8 @@ def run_ats(
                 csv_path=csv_path,
             )
             counts[status] = counts.get(status, 0) + 1
+            if status != "submitted":
+                company_guard.release_company(company, csv_path=csv_path)
             if status == "blocked":
                 log_health("ats", reason, f"Blocked on {url}")
             if status == "submitted":
@@ -921,6 +929,8 @@ def run_indeed(
                 csv_path=csv_path,
             )
             counts[status] = counts.get(status, 0) + 1
+            if status != "submitted":
+                company_guard.release_company(company, csv_path=csv_path)
             if status == "submitted":
                 state.mark_completed("indeed", job_id)
                 throttle.record_apply()
@@ -1050,9 +1060,10 @@ def _run_card_board(
                         continue
                     already.add(job_id)
 
-                    _company_reason = company_guard.guard_reason(company, csv_path=csv_path)
+                    _company_reason = company_guard.claim_for_application(company, csv_path=csv_path, owner=platform_name)
                     if _company_reason:
-                        state.mark_completed(platform_name, job_id)
+                        if _company_reason == company_guard.BLOCK_REASON:
+                            state.mark_completed(platform_name, job_id)
                         log_application(
                             platform=platform_name,
                             job_id=job_id,
@@ -1094,6 +1105,8 @@ def _run_card_board(
                         csv_path=csv_path,
                     )
                     counts[status] = counts.get(status, 0) + 1
+                    if status != "submitted":
+                        company_guard.release_company(company, csv_path=csv_path)
                     if status == "submitted":
                         state.mark_completed(platform_name, job_id)
                         throttle.record_apply()
@@ -1252,9 +1265,10 @@ def run_mygreenhouse(
                         already.add(job_id)
                         already.add(dedupe_id)
 
-                        _company_reason = company_guard.guard_reason(company, csv_path=csv_path)
+                        _company_reason = company_guard.claim_for_application(company, csv_path=csv_path, owner="mygreenhouse")
                         if _company_reason:
-                            state.mark_completed("mygreenhouse", job_id)
+                            if _company_reason == company_guard.BLOCK_REASON:
+                                state.mark_completed("mygreenhouse", job_id)
                             log_application(
                                 platform="mygreenhouse",
                                 job_id=job_id,
@@ -1296,6 +1310,8 @@ def run_mygreenhouse(
                             csv_path=csv_path,
                         )
                         counts[status] = counts.get(status, 0) + 1
+                        if status != "submitted":
+                            company_guard.release_company(company, csv_path=csv_path)
                         if status == "submitted":
                             state.mark_completed("mygreenhouse", job_id)
                             throttle.record_apply()

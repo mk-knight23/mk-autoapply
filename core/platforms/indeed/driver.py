@@ -12,7 +12,7 @@ from urllib.parse import urlencode
 from playwright.sync_api import FrameLocator, Locator, Page
 
 from core.common.answers import record_unknown
-from core.common.company_guard import guard_reason as company_guard_reason
+from core.common.company_guard import claim_for_application as company_claim, guard_reason as company_guard_reason
 from core.common.cover_letters import generate as generate_cover_letter
 from core.common.form_filler import _option_matches, resolve_field_answer
 from core.common.logger import get_logger
@@ -1182,7 +1182,7 @@ def apply_from_search_pages(
                     seen.add(jk)
                     seen.add(dedupe_key)
                     view_url = f"{base_url.rstrip('/')}/viewjob?jk={jk}"
-                    _gate = company_guard_reason(company)
+                    _gate = company_claim(company, owner="indeed")
                     if _gate:
                         res = {
                             "job_id": jk,
