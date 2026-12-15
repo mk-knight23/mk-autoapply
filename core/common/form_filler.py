@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -80,6 +81,60 @@ def _clean_phone(value: Any) -> str:
     return cleaned
 
 
+def safe_fill_text(field: Locator, value: str, page: Page) -> bool:
+    """Fill a text field and verify the browser kept exactly that value.
+
+    Chrome's saved-address autofill populates autocomplete="given-name" inputs the
+    moment they receive focus, so a plain fill("Kazi") on a Greenhouse board landed
+    as "KAZIKazi" and the submission failed server-side validation ("First Name*").
+    Focus, wait for any autofill to land, clear, fill, then read the value back and
+    fall back to real keystrokes if the check fails.
+    """
+    target = str(value)
+    if not target:
+        return True
+    want = target.strip()
+    for _attempt in range(3):
+        try:
+            field.scroll_into_view_if_needed(timeout=1500)
+        except Exception:
+            pass
+        try:
+            field.click(timeout=1500)
+        except Exception:
+            pass
+        page.wait_for_timeout(120)
+        try:
+            field.fill("", timeout=2000)
+        except Exception:
+            pass
+        page.wait_for_timeout(60)
+        try:
+            field.fill(target, timeout=2000)
+        except Exception:
+            try:
+                field.press_sequentially(target, delay=8)
+            except Exception:
+                pass
+        page.wait_for_timeout(90)
+        try:
+            if (field.input_value(timeout=1500) or "").strip() == want:
+                return True
+        except Exception:
+            return False
+        try:
+            field.click(timeout=1500)
+            field.press("Meta+a" if sys.platform == "darwin" else "Control+a")
+            field.press("Backspace")
+            field.press_sequentially(target, delay=8)
+            page.wait_for_timeout(90)
+            if (field.input_value(timeout=1500) or "").strip() == want:
+                return True
+        except Exception:
+            pass
+    return False
+
+
 def match_profile_value(label_text: str, profile: dict[str, Any]) -> str | None:
     """Match a field label/name against known candidate profile fields."""
     low = (label_text or "").lower()
@@ -106,7 +161,12 @@ def dismiss_cookie_banner(page: Page) -> None:
         pass
 
 
-def essay_fallback(label_text: str, company: str = "", job_title: str = "") -> str | None:
+def essay_fallback(
+    label_text: str,
+    company: str = "",
+    job_title: str = "",
+    profile: dict[str, Any] | None = None,
+) -> str | None:
     """Return a concise tailored AI engineering summary for open-ended screening prompts."""
     low = (label_text or "").lower().strip()
     if low.startswith("why ") or any(
@@ -153,7 +213,8 @@ def essay_fallback(label_text: str, company: str = "", job_title: str = "") -> s
             "cover letter",
         )
     ):
-        return generate_cover_letter(company=company or "your team", role=job_title or "AI Engineer")
+        prof = profile or {}
+        return generate_cover_letter(company=company or "", role=job_title or "", profile=prof)
     return None
 
 
@@ -215,6 +276,12 @@ def resolve_field_answer(
             "previously been employed or contracted",
             "previously hold a position",
             "ever been employed",
+            "transgender",
+            "non-compete",
+            "non compete",
+            "non-solicitation",
+            "non solicitation",
+            "employment agreement",
         )
     ):
         return "No"
@@ -224,8 +291,17 @@ def resolve_field_answer(
     bank_hit = lookup(label_text, answer_bank)
     if bank_hit is not None:
         return bank_hit
-    if ("authorized to work" in low or "legal right to live and work" in low or "legally authorized" in low) and "india" not in low:
+    if (("authorized to work" in low or "legal right to live and work" in low or "legally authorized" in low
+         or "legally entitled" in low or "eligible to work" in low) and "india" not in low):
         return "No"
+    if "sexual orientation" in low:
+        return "Heterosexual"
+    if "attestation" in low:
+        return "Yes"
+    if "notice" in low and ("provide" in low or "period" in low):
+        return "Immediate"
+    if "languages" in low and "fluent" in low:
+        return "English"
     if "programming languages" in low or "used in the last" in low:
         return "Python"
     if "last ship production code" in low or "ship production code" in low:
@@ -256,13 +332,13 @@ def resolve_field_answer(
         return "No"
     if "require sponsorship" in low or re.search(r"require\w*.*?\bsponsor\w*", low):
         return "Yes"
-    if "ethnic" in low or low.strip() == "race" or "race or ethnicity" in low:
+    if "ethnic" in low or low.strip(" *:") == "race" or "race or ethnicity" in low:
         return "Asian"
-    if "sex/gender" in low or low.strip() == "gender":
+    if "sex/gender" in low or low.strip(" *:") == "gender":
         return "Male"
     return (
         match_profile_value(label_text, profile)
-        or essay_fallback(label_text, company=company, job_title=job_title)
+        or essay_fallback(label_text, company=company, job_title=job_title, profile=profile)
     )
 
 
@@ -371,20 +447,25 @@ def _option_matches(opt_txt: str, ans_low: str) -> bool:
     )
 
 
-def _menu_options(page: Page):
+def _menu_options(scope):
     """Options inside a visible react-select menu.
 
     A global `[role="option"]` query is poisoned by the phone country picker,
     which renders ~246 options and sits on the same page. Scoping to
     `.select__menu` is what makes "Yes"/"No" findable at all.
+
+    `scope` MUST be the same frame the field lives in (the Page for top-level
+    forms, the FrameLocator for Greenhouse embeds). Playwright locators do not
+    pierce iframe boundaries, so querying the top-level Page inside an embed
+    returns zero options and every React-select question silently fails.
     """
     try:
-        menu = page.locator(".select__menu:visible")
+        menu = scope.locator(".select__menu:visible")
         if menu.count() > 0:
             return menu.last.locator('[role="option"]')
     except Exception:
         pass
-    return page.locator('[role="option"]:visible')
+    return scope.locator('[role="option"]:visible')
 
 
 def _commit_dropdown_choice(page: Page, root: Page | FrameLocator | Locator, answer: str) -> bool:
@@ -402,10 +483,10 @@ def _commit_dropdown_choice(page: Page, root: Page | FrameLocator | Locator, ans
     option_sel = '[role="listbox"] [role="option"]:visible, [role="option"]:visible'
     for attempt in range(3):
         try:
-            opts = _menu_options(page)
+            opts = _menu_options(root)
             if opts.count() == 0:
                 page.wait_for_timeout(250 + attempt * 150)
-                opts = _menu_options(page)
+                opts = _menu_options(root)
             if opts.count() == 0:
                 continue
             for j in range(min(opts.count(), 30)):
@@ -501,13 +582,15 @@ def fill_form_fields(
                     if digits:
                         fill_val = digits[0].replace(",", "")
                 try:
-                    field.fill("", timeout=2000)
-                    field.fill(fill_val, timeout=2000)
+                    verified = safe_fill_text(field, fill_val, page)
                     # A text input may be a searchable select: typing only filters,
                     # so the matching option still has to be chosen.
                     if len(fill_val) <= 30:
                         _commit_dropdown_choice(page, root, fill_val)
-                    filled += 1
+                    if verified:
+                        filled += 1
+                    else:
+                        print(f"[DBG fill-verify] stuck value on {label_text[:60]!r}: wanted {fill_val[:40]!r}", flush=True)
                     if "pick date" in ph_low:
                         page.keyboard.press("Escape")
                 except Exception:
@@ -615,18 +698,30 @@ def fill_form_fields(
             continue
         try:
             page.keyboard.press("Escape")
-            ctrl = cb.locator('xpath=ancestor::div[contains(@class,"select__control")][1]').first
-            if ctrl.count() and ctrl.is_visible():
-                ctrl.scroll_into_view_if_needed(timeout=1500)
-                ctrl.click(force=True, timeout=2000)
-            else:
+            # Click the inner input FIRST. On Greenhouse's remix-css react-select the
+            # control wrapper swallows the click (menu stays closed, aria-expanded
+            # false), while clicking the input itself opens the option list — that
+            # asymmetry left every embedded-board React-select question blank.
+            try:
                 cb.scroll_into_view_if_needed(timeout=1500)
                 cb.click(force=True, timeout=2000)
-            page.wait_for_timeout(300)
-            opts = _menu_options(page)
+            except Exception:
+                pass
+            page.wait_for_timeout(350)
+            opts = _menu_options(root)
+            if opts.count() == 0:
+                ctrl = cb.locator('xpath=ancestor::div[contains(@class,"select__control")][1]').first
+                if ctrl.count() and ctrl.is_visible():
+                    try:
+                        ctrl.scroll_into_view_if_needed(timeout=1500)
+                        ctrl.click(force=True, timeout=2000)
+                    except Exception:
+                        pass
+                page.wait_for_timeout(300)
+                opts = _menu_options(root)
             if opts.count() == 0:
                 page.wait_for_timeout(200)
-                opts = _menu_options(page)
+                opts = _menu_options(root)
             ans_low = ans.strip().lower()
             picked = False
             for j in range(opts.count()):
@@ -643,17 +738,17 @@ def fill_form_fields(
                     "Mumbai" if "location" in label_text.lower() and "working" not in label_text.lower() else ans[:24]
                 )
                 cb.fill(type_str)
-                opts2 = _menu_options(page)
+                opts2 = _menu_options(root)
                 for _poll in range(8):
                     page.wait_for_timeout(250)
-                    opts2 = _menu_options(page)
+                    opts2 = _menu_options(root)
                     if opts2.count() > 0:
                         break
                 if opts2.count() == 0 and any(k in label_text.lower() for k in ("currently live", "currently located", "country")):
                     cb.fill("India")
                     for _poll in range(6):
                         page.wait_for_timeout(250)
-                        opts2 = page.locator('[role="listbox"] [role="option"]:visible, [role="option"]:visible')
+                        opts2 = root.locator('[role="listbox"] [role="option"]:visible, [role="option"]:visible')
                         if opts2.count() > 0:
                             break
                 for j in range(opts2.count()):
@@ -666,6 +761,30 @@ def fill_form_fields(
                         picked = True
                         page.wait_for_timeout(150)
                         break
+            if not picked:
+                # List-constrained questions whose true value is absent from the site's
+                # fixed option list (Greenhouse's school picker omits most Indian
+                # colleges) still block submission if left blank. "Other" is a neutral,
+                # non-claiming fallback — never a fabricated fact — so take it when the
+                # list offers one.
+                low_lbl2 = (label_text or "").lower()
+                if not any(k in low_lbl2 for k in ("salary", "compensation", "hourly", "rate", "amount", "currency", "visa", "sponsor")):
+                    try:
+                        cb.fill("")
+                        page.wait_for_timeout(150)
+                        cb.fill("Other")
+                        page.wait_for_timeout(700)
+                        opts3 = _menu_options(root)
+                        for j in range(min(opts3.count(), 12)):
+                            ot = (opts3.nth(j).inner_text() or "").strip().lower()
+                            if ot == "other" or ot.startswith("other ") or ot.startswith("other,") or ot.startswith("other ("):
+                                opts3.nth(j).click(force=True, timeout=2000)
+                                filled += 1
+                                picked = True
+                                page.wait_for_timeout(150)
+                                break
+                    except Exception:
+                        pass
             if not picked:
                 page.keyboard.press("Escape")
                 is_req = (
