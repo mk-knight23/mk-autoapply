@@ -14,6 +14,7 @@ from urllib.parse import urlencode
 from playwright.sync_api import Locator, Page
 
 from core.common.answers import lookup, record_unknown
+from core.common.company_guard import guard_reason as company_guard_reason
 from core.common.cover_letters import generate as generate_cover_letter
 from core.common.logger import get_logger
 from core.common.resumes import select_resume_for_job
@@ -773,6 +774,9 @@ def _submit_opened_modal_or_verify(
     company: str = "",
 ) -> dict[str, Any]:
     """Complete a multi-step 1-Click Apply modal and confirm Applied status."""
+    _gate = company_guard_reason(company)
+    if _gate:
+        return {"status": "skipped", "reason": _gate, "application_id": "", "url": job_url}
     submitted_clicked = False
     prev_txt = ""
     for _step in range(4):
@@ -1104,6 +1108,23 @@ def apply_from_search_pages(
                 company = str(card.get("company") or "")
                 dedupe_key = _job_dedupe_key(title, company)
                 if dedupe_key in already:
+                    continue
+
+                _gate = company_guard_reason(company)
+                if _gate:
+                    already.add(dedupe_key)
+                    counts["skipped"] += 1
+                    processed += 1
+                    if on_result:
+                        on_result({
+                            "job_id": dedupe_key,
+                            "title": title,
+                            "company": company,
+                            "url": search_url,
+                            "status": "skipped",
+                            "reason": _gate,
+                            "application_id": "",
+                        })
                     continue
 
                 idx = int(card["idx"])

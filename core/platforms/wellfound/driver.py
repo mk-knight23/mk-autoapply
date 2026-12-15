@@ -11,6 +11,7 @@ from urllib.parse import urlencode
 from playwright.sync_api import Page
 
 from core.common.answers import lookup, record_unknown
+from core.common.company_guard import guard_reason as company_guard_reason
 from core.common.cover_letters import generate as generate_cover_letter
 from core.platforms.wellfound.graphql import GraphQLHTTPError, GraphQLQueryError, graphql
 from core.common.logger import get_logger
@@ -521,6 +522,16 @@ def apply_to_job(
     startup_id = modal["startup_id"]
     company = modal["startup_name"]
     title = modal.get("title") or "software engineering"
+
+    _gate = company_guard_reason(company)
+    if _gate:
+        return {
+            "status": "skipped",
+            "reason": _gate,
+            "application_id": "",
+            "company": company,
+            "payload": None,
+        }
 
     if not startup_id:
         return {

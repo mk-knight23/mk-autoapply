@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from core.common.company_guard import guard_reason as company_guard_reason
 from core.common.logger import get_logger
 from core.common.resumes import select_resume_for_job
 from core.platforms.ats import ashby, greenhouse, lever, workable
@@ -103,6 +104,9 @@ def apply_overflow_item(
         ats_type = "greenhouse"
     title = str(item.get("title") or "")
     company = str(item.get("company") or "")
+    _gate = company_guard_reason(company)
+    if _gate:
+        return {"status": "skipped", "reason": _gate, "url": url}
     job_profile = dict(profile or {})
     job_profile["resumePath"] = select_resume_for_job(title, job_profile)
 

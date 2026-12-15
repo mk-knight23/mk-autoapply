@@ -21,7 +21,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from core.common import cover_letters
+from core.common import cover_letters, company_guard
 from core.platforms import builtin, dice, indeed, mygreenhouse, wellfound, ziprecruiter
 from core.platforms.ats import linkedin, overflow
 from core.common.answers import load_answers
@@ -210,6 +210,22 @@ def run_wellfound(
             if not url:
                 url = "https://wellfound.com/jobs"
             if not job_id:
+                continue
+            _company_reason = company_guard.guard_reason(company, csv_path=csv_path)
+            if _company_reason:
+                counts["skipped"] += 1
+                state.mark_completed("wellfound", job_id)
+                log_application(
+                    platform="wellfound",
+                    job_id=job_id,
+                    title=title,
+                    company=company,
+                    url=url,
+                    status="skipped",
+                    reason=_company_reason,
+                    csv_path=csv_path,
+                )
+                print(f"[WF skip] {title} @ {company} ({_company_reason})", flush=True)
                 continue
 
             cover = _resolve_cover_letter(wf_cfg, company=company, title=title)
@@ -764,6 +780,23 @@ def run_ats(
             company = str(item.get("company") or "")
             url = str(item["url"])
 
+            _company_reason = company_guard.guard_reason(company, csv_path=csv_path)
+            if _company_reason:
+                counts["skipped"] += 1
+                state.mark_completed("ats", job_id)
+                log_application(
+                    platform="ats",
+                    job_id=job_id,
+                    title=title,
+                    company=company,
+                    url=url,
+                    status="skipped",
+                    reason=_company_reason,
+                    csv_path=csv_path,
+                )
+                print(f"[ATS skip] {title} @ {company} ({_company_reason})", flush=True)
+                continue
+
             throttle.wait()
             try:
                 res = overflow.apply_overflow_item(
@@ -1017,6 +1050,23 @@ def _run_card_board(
                         continue
                     already.add(job_id)
 
+                    _company_reason = company_guard.guard_reason(company, csv_path=csv_path)
+                    if _company_reason:
+                        state.mark_completed(platform_name, job_id)
+                        log_application(
+                            platform=platform_name,
+                            job_id=job_id,
+                            title=title,
+                            company=company,
+                            url=job_url,
+                            status="skipped",
+                            reason=_company_reason,
+                            csv_path=csv_path,
+                        )
+                        counts["skipped"] += 1
+                        print(f"[{platform_name.upper()} skip] {title} @ {company} ({_company_reason})", flush=True)
+                        continue
+
                     if title_keywords and not _matches_title_keywords(title, [str(k) for k in title_keywords]):
                         continue
 
@@ -1201,6 +1251,23 @@ def run_mygreenhouse(
                             continue
                         already.add(job_id)
                         already.add(dedupe_id)
+
+                        _company_reason = company_guard.guard_reason(company, csv_path=csv_path)
+                        if _company_reason:
+                            state.mark_completed("mygreenhouse", job_id)
+                            log_application(
+                                platform="mygreenhouse",
+                                job_id=job_id,
+                                title=title,
+                                company=company,
+                                url=job_url,
+                                status="skipped",
+                                reason=_company_reason,
+                                csv_path=csv_path,
+                            )
+                            counts["skipped"] += 1
+                            print(f"[MG skip] {title} @ {company} ({_company_reason})", flush=True)
+                            continue
 
                         if title_keywords and not _matches_title_keywords(title, title_keywords):
                             continue

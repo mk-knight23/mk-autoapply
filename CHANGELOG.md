@@ -1,3 +1,20 @@
+## [1.0.7] — 2026-12-15
+
+### One application per company (never twice)
+
+- `core/common/company_guard.py`: normalised company set from `applications.csv` where
+  `status == submitted` or the submit outcome is ambiguous (`captcha_after_submit`,
+  `ashby_unknown_result_after_submit`, `ashby_no_confirmation`,
+  `unknown_result_after_submit`, `timeout_after_submit`). Names normalise case,
+  punctuation, parentheticals and legal suffixes (Inc, LLC, Ltd, Corp …); the set is
+  memoised by ledger mtime/size.
+- Enforced on every platform path, before the browser navigates: `scripts/run.py`
+  (Wellfound, ATS, card boards, MyGreenhouse), `core/platforms/indeed/driver.py`
+  (search loop and `apply_to_job`), `ziprecruiter/driver.py` (search loop, modal submit),
+  `wellfound/driver.py`, `mygreenhouse/driver.py`, `core/platforms/ats/overflow.py`.
+  Skipped rows are logged with reason `company_already_applied` and marked completed.
+- Tests: `tests/test_company_guard.py`. Docs: `docs/OPERATIONS.md` § 5.
+
 ## [1.0.6] — 2026-12-15
 
 ### Answer-loop round 2

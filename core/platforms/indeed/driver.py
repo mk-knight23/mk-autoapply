@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 from playwright.sync_api import FrameLocator, Locator, Page
 
 from core.common.answers import record_unknown
+from core.common.company_guard import guard_reason as company_guard_reason
 from core.common.cover_letters import generate as generate_cover_letter
 from core.common.form_filler import _option_matches, resolve_field_answer
 from core.common.logger import get_logger
@@ -819,6 +820,10 @@ def apply_to_job(
     is_smartapply = "smartapply.indeed.com" in (target or "").lower()
     url = target if (target or "").startswith("http") else f"https://www.indeed.com/viewjob?jk={target}"
 
+    _gate = company_guard_reason(company)
+    if _gate:
+        return {"status": "skipped", "reason": _gate, "application_id": "", "url": url, "company": company}
+
     if not send:
         return {
             "status": "ready",
@@ -1177,6 +1182,21 @@ def apply_from_search_pages(
                     seen.add(jk)
                     seen.add(dedupe_key)
                     view_url = f"{base_url.rstrip('/')}/viewjob?jk={jk}"
+                    _gate = company_guard_reason(company)
+                    if _gate:
+                        res = {
+                            "job_id": jk,
+                            "title": title,
+                            "company": company,
+                            "url": view_url,
+                            "status": "skipped",
+                            "reason": _gate,
+                        }
+                        counts["skipped"] += 1
+                        processed += 1
+                        if on_result:
+                            on_result(res)
+                        continue
 
                     card.scroll_into_view_if_needed()
                     card.click(timeout=5000)

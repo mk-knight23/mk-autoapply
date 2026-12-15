@@ -192,6 +192,18 @@ This marks jobs whose submit outcome was ambiguous (`captcha_after_submit`,
 `ashby_no_confirmation`, `*_after_submit`) as completed, so no future run re-applies to them.
 Skipping this step is how duplicate applications happen.
 
+### One application per company (standing rule)
+
+`core/common/company_guard.py` enforces the user's rule: **never apply to the same company
+twice.** When a company already has an application in `applications.csv` — a confirmed
+`submitted` row, or an ambiguous submit outcome that probably landed — every other role at
+that company is skipped with reason `company_already_applied` on every platform (Wellfound,
+ZipRecruiter, Indeed, ATS/Greenhouse/Lever/Ashby/Workable, MyGreenhouse, Dice, BuiltIn).
+Company names are normalised (case, punctuation, parentheticals, legal suffixes Inc/LLC/Ltd/
+Corp) so "Acme, Inc." and "ACME LLC" are one company. The set is memoised and refreshes as
+soon as the ledger changes. If a company has several open roles, only the first one is ever
+applied to.
+
 Then check for duplicates directly:
 
 ```bash

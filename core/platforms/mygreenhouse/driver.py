@@ -11,6 +11,7 @@ from urllib.parse import urlencode
 from playwright.sync_api import Locator, Page
 
 from core.common.cover_letters import generate as generate_cover_letter
+from core.common.company_guard import guard_reason as company_guard_reason
 from core.common.form_filler import (
     _option_matches,
     dismiss_cookie_banner,
@@ -559,6 +560,10 @@ def apply_to_job(
         job_url = str(job.get("url") or "")
         title = str(job.get("title") or "")
         company = str(job.get("company") or "")
+
+    _gate = company_guard_reason(company)
+    if _gate:
+        return {"status": "skipped", "reason": _gate, "url": job_url, "filled": 0}
 
     last_nav_err: Exception | None = None
     for _attempt in range(2):

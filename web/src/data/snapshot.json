@@ -1,10 +1,15 @@
 {
-  "generatedAt": "2026-12-15T15:04:54",
+  "generatedAt": "2026-12-15T15:12:22",
   "projectName": "MK AutoApply",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "repositoryUrl": "https://github.com/mk-knight23/mk-autoapply",
   "siteUrl": "https://mk-knight23.github.io/mk-autoapply/",
   "releaseHistory": [
+    {
+      "version": "1.0.7",
+      "date": "2026-12-15",
+      "summary": "`core/common/company_guard.py`: normalised company set from `applications.csv` where"
+    },
     {
       "version": "1.0.6",
       "date": "2026-12-15",
@@ -49,26 +54,21 @@
       "version": "2.2.1",
       "date": "2026-12-15",
       "summary": "Continuous profile upgrade.** The profile-first gate is now a standing loop rather"
-    },
-    {
-      "version": "2.2.0",
-      "date": "2026-12-15",
-      "summary": "Profile first.** Applications on a platform now require that platform's candidate"
     }
   ],
   "totals": {
-    "loggedEvents": 22648,
-    "submitted": 2840,
-    "skipped": 17654,
-    "failed": 2109,
+    "loggedEvents": 22803,
+    "submitted": 2846,
+    "skipped": 17770,
+    "failed": 2142,
     "dryRun": 41,
     "blocked": 4,
-    "overallConversionPct": 12.6,
-    "uniqueCompaniesSubmitted": 1379,
+    "overallConversionPct": 12.5,
+    "uniqueCompaniesSubmitted": 1380,
     "answersCount": 496,
-    "unknownQuestionsLogged": 502,
-    "totalQueued": 8156,
-    "unitTestsCount": 128
+    "unknownQuestionsLogged": 528,
+    "totalQueued": 8171,
+    "unitTestsCount": 135
   },
   "daily": [
     {
@@ -168,16 +168,16 @@
     },
     {
       "date": "2026-12-15",
-      "submitted": 114,
-      "skipped": 1373,
-      "failed": 571,
+      "submitted": 120,
+      "skipped": 1489,
+      "failed": 604,
       "dryRun": 13,
       "platformsSubmitted": {
-        "ats": 73,
+        "ats": 78,
         "indeed": 7,
         "mygreenhouse": 2,
         "wellfound": 3,
-        "ziprecruiter": 29
+        "ziprecruiter": 30
       }
     }
   ],
@@ -712,9 +712,9 @@
     },
     {
       "hour": "2026-12-15T15:00",
-      "submitted": 4,
-      "skipped": 72,
-      "failed": 17
+      "submitted": 10,
+      "skipped": 188,
+      "failed": 50
     }
   ],
   "platforms": [
@@ -726,9 +726,9 @@
       "status": "Production Live",
       "counts": {
         "dry_run": 18,
-        "submitted": 2003,
+        "submitted": 2004,
         "failed": 26,
-        "skipped": 10939
+        "skipped": 10996
       },
       "conversionPct": 15.4,
       "highlights": [
@@ -746,12 +746,12 @@
       "driverPath": "core/platforms/wellfound/driver.py",
       "status": "Live (Account ~250 Active Cap)",
       "counts": {
-        "failed": 273,
-        "skipped": 2042,
+        "failed": 305,
+        "skipped": 2064,
         "dry_run": 12,
         "submitted": 277
       },
-      "conversionPct": 10.7,
+      "conversionPct": 10.5,
       "highlights": [
         "In-page GraphQL `JobApplicationModal` & `CreateJobApplication` persisted `operationId` execution",
         "Resolves Wellfound `SINGLE`/`MULTIPLE` `jobListingQuestionOptionId` objects automatically",
@@ -767,7 +767,7 @@
       "driverPath": "core/platforms/mygreenhouse/driver.py",
       "status": "Production Live (9/9 Profile Complete)",
       "counts": {
-        "skipped": 3268,
+        "skipped": 3277,
         "dry_run": 3,
         "failed": 23,
         "submitted": 289
@@ -788,12 +788,12 @@
       "driverPath": "core/platforms/ats/",
       "status": "Live + 1,116 Queued",
       "counts": {
-        "submitted": 192,
-        "failed": 1720,
-        "skipped": 849,
+        "submitted": 197,
+        "failed": 1721,
+        "skipped": 862,
         "dry_run": 1
       },
-      "conversionPct": 7.0,
+      "conversionPct": 7.1,
       "highlights": [
         "Unauthenticated JSON ingestion from `boards-api.greenhouse.io`, `api.lever.co`, `api.ashbyhq.com`",
         "Shared Playwright FormFiller with `?gh_jid=` embed routing and visible-CAPTCHA guard",
@@ -811,10 +811,10 @@
       "counts": {
         "dry_run": 7,
         "failed": 59,
-        "skipped": 406,
+        "skipped": 421,
         "submitted": 55
       },
-      "conversionPct": 10.6,
+      "conversionPct": 10.3,
       "highlights": [
         "Isolated split-pane SmartApply flow (`Apply with Indeed`) + profile setup utility",
         "Captures external ATS links to `queue/ats_overflow.jsonl` instead of dropping",
@@ -857,18 +857,18 @@
   ],
   "atsBreakdown": {
     "ashby": {
-      "skipped": 414,
+      "skipped": 416,
       "failed": 410,
       "submitted": 2
     },
     "greenhouse": {
-      "submitted": 190,
-      "failed": 1228,
-      "skipped": 243
+      "submitted": 195,
+      "failed": 1229,
+      "skipped": 253
     },
     "lever": {
       "failed": 49,
-      "skipped": 192
+      "skipped": 193
     },
     "workable": {
       "dry_run": 1,
@@ -878,11 +878,11 @@
   "topSkipReasons": [
     {
       "reason": "unanswered_required_question",
-      "count": 13592
+      "count": 13677
     },
     {
       "reason": "unavailable_offsite_ats",
-      "count": 1332
+      "count": 1347
     },
     {
       "reason": "red_qualification_blocker",
@@ -890,15 +890,15 @@
     },
     {
       "reason": "ashby_unknown_result_after_submit",
-      "count": 363
+      "count": 364
     },
     {
       "reason": "modal_incomplete_after_submit",
-      "count": 298
+      "count": 301
     },
     {
       "reason": "no_submit_button",
-      "count": 202
+      "count": 205
     },
     {
       "reason": "captcha_after_submit",
@@ -910,7 +910,7 @@
     },
     {
       "reason": "required_field_empty",
-      "count": 91
+      "count": 98
     },
     {
       "reason": "portal_no_apply_control",
@@ -924,11 +924,11 @@
     },
     {
       "reason": "greenhouse_validation",
-      "count": 632
+      "count": 633
     },
     {
       "reason": "GraphQL errors during CreateJobApplication",
-      "count": 268
+      "count": 300
     },
     {
       "reason": "ashby_no_confirmation",
@@ -970,7 +970,7 @@
     },
     {
       "company": "Cloudflare",
-      "count": 25
+      "count": 26
     },
     {
       "company": "Northern Base",
@@ -1003,13 +1003,13 @@
   ],
   "queues": {
     "wellfound": 5721,
-    "ats_overflow": 2428,
+    "ats_overflow": 2443,
     "browser": 7,
     "ats_overflow_breakdown": {
       "ashby": 498,
       "greenhouse": 691,
       "lever": 149,
-      "other": 1084,
+      "other": 1099,
       "teamtailor": 5,
       "workable": 1
     }
@@ -3182,6 +3182,1711 @@
   ],
   "recentApplications": [
     {
+      "timestamp": "2026-12-15T15:12:21",
+      "day": "2026-12-15",
+      "platform": "ats",
+      "job_id": "ac95080929219865",
+      "title": "General Manager, Agent Management",
+      "company": "Dataiku",
+      "url": "https://job-boards.greenhouse.io/dataiku/jobs/6250336004",
+      "status": "submitted",
+      "reason": "greenhouse_submitted"
+    },
+    {
+      "timestamp": "2026-12-15T15:12:20",
+      "day": "2026-12-15",
+      "platform": "mygreenhouse",
+      "job_id": "alertmedia-sourced:8981606002",
+      "title": "Sr. AI/ML Engineer (US)",
+      "company": "AlertMedia \u2013 Sourced Candidates",
+      "url": "https://my.greenhouse.io/jobs/alertmedia-sourced/8981606002",
+      "status": "skipped",
+      "reason": "unanswered_required_question: How many years of software engineering experience do you have?\u00a0\u00a0 *"
+    },
+    {
+      "timestamp": "2026-12-15T15:12:18",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "DHM3EwmAVibWXwCwmnWuVA",
+      "title": "AI Solutions Engineer",
+      "company": "Harris Blitzer Sports & Entertainment",
+      "url": "https://www.ziprecruiter.com/jobs-search/2?search=AI+Integration+Developer&location=United+States&refine_by_location_type=remote&lk=DHM3EwmAVibWXwCwmnWuVA",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Are you legally permitted to work in the US?"
+    },
+    {
+      "timestamp": "2026-12-15T15:12:14",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5242570",
+      "title": "Founding AI Engineer (AI Agents)",
+      "company": "BuildG",
+      "url": "https://wellfound.com/jobs/5242570-founding-ai-engineer-ai-agents",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:12:13",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243239",
+      "title": "AI Engineer",
+      "company": "LandOffer",
+      "url": "https://wellfound.com/jobs/5243239-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:12:11",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243387",
+      "title": "AI Engineer",
+      "company": "TensorPass",
+      "url": "https://wellfound.com/jobs/5243387-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:12:10",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "QXYbRfwuMGerkWOFbLYE0A",
+      "title": "Mid-Senior Software Developer (.NET, C#, Azure, AI Integration) (Remote)",
+      "company": "Sigao",
+      "url": "https://www.ziprecruiter.com/jobs-search/2?search=AI+Integration+Developer&location=United+States&refine_by_location_type=remote&lk=QXYbRfwuMGerkWOFbLYE0A",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Sigao prioritizes candidates who live in the greater Birmingham, Alabama area or who are willing to relocate to Birmingham at their own expense. Which best describes you?"
+    },
+    {
+      "timestamp": "2026-12-15T15:12:10",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5094966",
+      "title": "AI Creative Engineer (Social Media)",
+      "company": "Elvoro",
+      "url": "https://wellfound.com/jobs/5094966-ai-creative-engineer-social-media",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Share your best-performing social media posts that you programmatically created"
+    },
+    {
+      "timestamp": "2026-12-15T15:12:09",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "4263154",
+      "title": "Senior Machine Learning Engineer: ML Recall / Search Quality",
+      "company": "Constructor.io",
+      "url": "https://wellfound.com/jobs/4263154-senior-machine-learning-engineer-ml-recall-search-quality",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Which team are you considering?"
+    },
+    {
+      "timestamp": "2026-12-15T15:12:06",
+      "day": "2026-12-15",
+      "platform": "ats",
+      "job_id": "dff50dae8b36b0b0",
+      "title": "Machine Learning Intern/Co-op  (Winter 2027)",
+      "company": "Cohere",
+      "url": "https://jobs.ashbyhq.com/cohere/36d1f52f-8270-4652-adf5-5303a0ff341b",
+      "status": "skipped",
+      "reason": "expired_posting"
+    },
+    {
+      "timestamp": "2026-12-15T15:12:03",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "Mb3IlDZNwyFjbVC3p-MUlw",
+      "title": "Applied AI Intern",
+      "company": "ITI Engineering",
+      "url": "https://www.ziprecruiter.com/jobs-search/2?search=AI+Integration+Developer&location=United+States&refine_by_location_type=remote&lk=Mb3IlDZNwyFjbVC3p-MUlw",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Have you ever been convicted of a crime, pled no contest, had adjudication withheld, or been a defendant in a civil action for an intentional tort? Yes or No. If \"Yes\" please explain."
+    },
+    {
+      "timestamp": "2026-12-15T15:11:58",
+      "day": "2026-12-15",
+      "platform": "ats",
+      "job_id": "c9c80dc42026f3d3",
+      "title": "Staff Machine Learning Engineer - Content Intelligence",
+      "company": "Spotify",
+      "url": "https://jobs.lever.co/spotify/ae1009f2-ac77-47ea-90c0-e2f88b2019b2/apply",
+      "status": "skipped",
+      "reason": "expired_posting"
+    },
+    {
+      "timestamp": "2026-12-15T15:11:52",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "82-l5H52ujAb2hvGoxsbZw",
+      "title": "Software Developer",
+      "company": "Auld & White Constructors",
+      "url": "https://www.ziprecruiter.com/jobs-search?search=AI+Integration+Developer&location=United+States&refine_by_location_type=remote&lk=82-l5H52ujAb2hvGoxsbZw",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Will you now or in the future require visa sponsorship?"
+    },
+    {
+      "timestamp": "2026-12-15T15:11:50",
+      "day": "2026-12-15",
+      "platform": "ats",
+      "job_id": "040481f3b24b26c3",
+      "title": "Platform Engineer - Enterprise AI",
+      "company": "Turing",
+      "url": "https://job-boards.greenhouse.io/turing/jobs/6234874004",
+      "status": "submitted",
+      "reason": "greenhouse_submitted"
+    },
+    {
+      "timestamp": "2026-12-15T15:11:39",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "EhPpezYVrW4Fj7OJfjZAMQ",
+      "title": "Senior Full Stack Developer - Active TS is required (ONSITE - 100%)",
+      "company": "VISUAL SOFT, INC",
+      "url": "https://www.ziprecruiter.com/jobs-search/10?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=EhPpezYVrW4Fj7OJfjZAMQ",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Do you have active Top SECRET clearance? / Are you a US Citizen?"
+    },
+    {
+      "timestamp": "2026-12-15T15:11:39",
+      "day": "2026-12-15",
+      "platform": "ats",
+      "job_id": "28fd77c44e786e40",
+      "title": "AI Deployment Manager, Scale",
+      "company": "Spacex",
+      "url": "https://boards.greenhouse.io/spacex/jobs/8946036002?gh_jid=8946036002",
+      "status": "skipped",
+      "reason": "required_field_empty: School*"
+    },
+    {
+      "timestamp": "2026-12-15T15:11:30",
+      "day": "2026-12-15",
+      "platform": "mygreenhouse",
+      "job_id": "alertmedia-sourced:8981590002",
+      "title": "Sr. AI/ML Engineer (MXC)",
+      "company": "AlertMedia \u2013 Sourced Candidates",
+      "url": "https://my.greenhouse.io/jobs/alertmedia-sourced/8981590002",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Is your permanent residence in Mexico?*"
+    },
+    {
+      "timestamp": "2026-12-15T15:11:29",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "K-oZEXRkFy93KIm9cEmm6Q",
+      "title": "Senior Full-Stack Software Engineer",
+      "company": "MicroHealth, LLC",
+      "url": "https://www.ziprecruiter.com/jobs-search/9?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=K-oZEXRkFy93KIm9cEmm6Q",
+      "status": "skipped",
+      "reason": "unanswered_required_question: custom_modal_fields"
+    },
+    {
+      "timestamp": "2026-12-15T15:11:28",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5242570",
+      "title": "Founding AI Engineer (AI Agents)",
+      "company": "BuildG",
+      "url": "https://wellfound.com/jobs/5242570-founding-ai-engineer-ai-agents",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:11:27",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243239",
+      "title": "AI Engineer",
+      "company": "LandOffer",
+      "url": "https://wellfound.com/jobs/5243239-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:11:25",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243387",
+      "title": "AI Engineer",
+      "company": "TensorPass",
+      "url": "https://wellfound.com/jobs/5243387-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:11:24",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5094966",
+      "title": "AI Creative Engineer (Social Media)",
+      "company": "Elvoro",
+      "url": "https://wellfound.com/jobs/5094966-ai-creative-engineer-social-media",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Share your best-performing social media posts that you programmatically created"
+    },
+    {
+      "timestamp": "2026-12-15T15:11:23",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "4263154",
+      "title": "Senior Machine Learning Engineer: ML Recall / Search Quality",
+      "company": "Constructor.io",
+      "url": "https://wellfound.com/jobs/4263154-senior-machine-learning-engineer-ml-recall-search-quality",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Which team are you considering?"
+    },
+    {
+      "timestamp": "2026-12-15T15:11:22",
+      "day": "2026-12-15",
+      "platform": "indeed",
+      "job_id": "5ea49c48041bd077",
+      "title": "Electrical Design Engineer, AI Factory Deployment",
+      "company": "NVIDIA",
+      "url": "https://www.indeed.com/viewjob?jk=5ea49c48041bd077",
+      "status": "skipped",
+      "reason": "unavailable_offsite_ats"
+    },
+    {
+      "timestamp": "2026-12-15T15:11:21",
+      "day": "2026-12-15",
+      "platform": "indeed",
+      "job_id": "9b8cd472cc8c62ea",
+      "title": "Senior AI and ML HPC Cluster Engineer",
+      "company": "NVIDIA",
+      "url": "https://www.indeed.com/viewjob?jk=9b8cd472cc8c62ea",
+      "status": "skipped",
+      "reason": "unavailable_offsite_ats"
+    },
+    {
+      "timestamp": "2026-12-15T15:11:19",
+      "day": "2026-12-15",
+      "platform": "indeed",
+      "job_id": "f8a3b5dc81f21e34",
+      "title": "Secure AI Consultant",
+      "company": "Concentrix",
+      "url": "https://www.indeed.com/viewjob?jk=f8a3b5dc81f21e34",
+      "status": "skipped",
+      "reason": "unavailable_offsite_ats"
+    },
+    {
+      "timestamp": "2026-12-15T15:11:18",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "9eTep0li5BVgNSO4EVdmOQ",
+      "title": "Outstanding Full Stack Software Engineer",
+      "company": "Black Cape",
+      "url": "https://www.ziprecruiter.com/jobs-search/9?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=9eTep0li5BVgNSO4EVdmOQ",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Do you have US Citizenship?"
+    },
+    {
+      "timestamp": "2026-12-15T15:11:10",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "vuUrnadJTRa2S4qxBWiUqQ",
+      "title": "Java Full Stack Developer",
+      "company": "Inabia Software & Consulting Inc.",
+      "url": "https://www.ziprecruiter.com/jobs-search/9?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=vuUrnadJTRa2S4qxBWiUqQ",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Preferred work location?"
+    },
+    {
+      "timestamp": "2026-12-15T15:11:05",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "hCyqwt7_90N285RGEHsrXQ",
+      "title": "Senior Full Stack Developer",
+      "company": "@Gov, Inc.",
+      "url": "https://www.ziprecruiter.com/jobs-search/9?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=hCyqwt7_90N285RGEHsrXQ",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Are you legally authorized to work in the United States?"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:58",
+      "day": "2026-12-15",
+      "platform": "ats",
+      "job_id": "78c97fceeeacdfc8",
+      "title": "Machine Learning Engineer, LLM Post-Training",
+      "company": "Newsbreak",
+      "url": "https://job-boards.greenhouse.io/newsbreak/jobs/4688409006",
+      "status": "skipped",
+      "reason": "required_field_empty: Have you built data pipelines for LLM post-training (preference pairs, reward signals, etc.*"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:54",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "RsyJtgXbTlCl5PstoTekpg",
+      "title": "Developer (.NET Full Stack)",
+      "company": "Global Evangelism Inc",
+      "url": "https://www.ziprecruiter.com/jobs-search/8?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=RsyJtgXbTlCl5PstoTekpg",
+      "status": "skipped",
+      "reason": "unanswered_required_question: If you're not a member of Cornerstone Church, what church do you attend?"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:48",
+      "day": "2026-12-15",
+      "platform": "indeed",
+      "job_id": "5ea49c48041bd077",
+      "title": "Electrical Design Engineer, AI Factory Deployment",
+      "company": "NVIDIA",
+      "url": "https://www.indeed.com/viewjob?jk=5ea49c48041bd077",
+      "status": "skipped",
+      "reason": "unavailable_offsite_ats"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:47",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "_lIOcrcFu6Zp01MaktD18Q",
+      "title": "Full Stack Developer",
+      "company": "GliaCell Technologies",
+      "url": "https://www.ziprecruiter.com/jobs-search/7?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=_lIOcrcFu6Zp01MaktD18Q",
+      "status": "skipped",
+      "reason": "unanswered_required_question: When was your polygraph last active or adjudicated?"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:46",
+      "day": "2026-12-15",
+      "platform": "indeed",
+      "job_id": "9b8cd472cc8c62ea",
+      "title": "Senior AI and ML HPC Cluster Engineer",
+      "company": "NVIDIA",
+      "url": "https://www.indeed.com/viewjob?jk=9b8cd472cc8c62ea",
+      "status": "skipped",
+      "reason": "unavailable_offsite_ats"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:45",
+      "day": "2026-12-15",
+      "platform": "indeed",
+      "job_id": "f8a3b5dc81f21e34",
+      "title": "Secure AI Consultant",
+      "company": "Concentrix",
+      "url": "https://www.indeed.com/viewjob?jk=f8a3b5dc81f21e34",
+      "status": "skipped",
+      "reason": "unavailable_offsite_ats"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:44",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5242570",
+      "title": "Founding AI Engineer (AI Agents)",
+      "company": "BuildG",
+      "url": "https://wellfound.com/jobs/5242570-founding-ai-engineer-ai-agents",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:10:43",
+      "day": "2026-12-15",
+      "platform": "mygreenhouse",
+      "job_id": "nexaminds:5321518007",
+      "title": "AI-Native Data Engineer",
+      "company": "Nexaminds",
+      "url": "https://my.greenhouse.io/jobs/nexaminds/5321518007",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Are you a Mexican citizen currently residing in Mexico? (This is a legal requirement for this role)*"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:42",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243239",
+      "title": "AI Engineer",
+      "company": "LandOffer",
+      "url": "https://wellfound.com/jobs/5243239-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:10:41",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "sV0485hvMvwojPIZw4_HXw",
+      "title": "Full Stack Developer - NO OUT OF STATE APPLICANTS!",
+      "company": "Ascent Administration Services",
+      "url": "https://www.ziprecruiter.com/jobs-search/7?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=sV0485hvMvwojPIZw4_HXw",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Please give a brief summary of your Angular and/or C# experience. Include examples of applications you have built, your role in their development, and your years of experience with each tech"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:41",
+      "day": "2026-12-15",
+      "platform": "ats",
+      "job_id": "4687291818f470ce",
+      "title": "Machine Learning Intern (Masters) - Summer 2027",
+      "company": "Doordashusa",
+      "url": "https://job-boards.greenhouse.io/doordashusa/jobs/8204111",
+      "status": "skipped",
+      "reason": "required_field_empty: Please select and confirm your anticipated graduation date *"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:41",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243387",
+      "title": "AI Engineer",
+      "company": "TensorPass",
+      "url": "https://wellfound.com/jobs/5243387-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:10:39",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5094966",
+      "title": "AI Creative Engineer (Social Media)",
+      "company": "Elvoro",
+      "url": "https://wellfound.com/jobs/5094966-ai-creative-engineer-social-media",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Share your best-performing social media posts that you programmatically created"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:38",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "4263154",
+      "title": "Senior Machine Learning Engineer: ML Recall / Search Quality",
+      "company": "Constructor.io",
+      "url": "https://wellfound.com/jobs/4263154-senior-machine-learning-engineer-ml-recall-search-quality",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Which team are you considering?"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:36",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "QZPA4Pl-MoPgI2Ziu2grfA",
+      "title": "Web Developer",
+      "company": "2HB Incorporated",
+      "url": "https://www.ziprecruiter.com/jobs-search/7?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=QZPA4Pl-MoPgI2Ziu2grfA",
+      "status": "skipped",
+      "reason": "unanswered_required_question: custom_modal_fields"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:26",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "U46d-tUxfBnYO3q7QwDSbg",
+      "title": "AI Systems Developer",
+      "company": "Advanced Input Systems",
+      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=U46d-tUxfBnYO3q7QwDSbg",
+      "status": "skipped",
+      "reason": "unanswered_required_question: You understand that this position is required to conform with U.S. export control regulations and applicant should be eligible for any required authorizations from the US government."
+    },
+    {
+      "timestamp": "2026-12-15T15:10:20",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "iG4I2ViJ94lEtW4p-ccV_A",
+      "title": "Full Stack Developer",
+      "company": "Ivan Ware & Son Inc",
+      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=iG4I2ViJ94lEtW4p-ccV_A",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Do you have at least 5 years experience in writing production code in PHP?"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:16",
+      "day": "2026-12-15",
+      "platform": "ats",
+      "job_id": "c396801987f10b7a",
+      "title": "Territory Account Executive (AI & Digital Natives)",
+      "company": "Cloudflare",
+      "url": "https://boards.greenhouse.io/cloudflare/jobs/7804941?gh_jid=7804941",
+      "status": "submitted",
+      "reason": "greenhouse_submitted"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:16",
+      "day": "2026-12-15",
+      "platform": "indeed",
+      "job_id": "5ea49c48041bd077",
+      "title": "Electrical Design Engineer, AI Factory Deployment",
+      "company": "NVIDIA",
+      "url": "https://www.indeed.com/viewjob?jk=5ea49c48041bd077",
+      "status": "skipped",
+      "reason": "unavailable_offsite_ats"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:14",
+      "day": "2026-12-15",
+      "platform": "indeed",
+      "job_id": "9b8cd472cc8c62ea",
+      "title": "Senior AI and ML HPC Cluster Engineer",
+      "company": "NVIDIA",
+      "url": "https://www.indeed.com/viewjob?jk=9b8cd472cc8c62ea",
+      "status": "skipped",
+      "reason": "unavailable_offsite_ats"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:13",
+      "day": "2026-12-15",
+      "platform": "indeed",
+      "job_id": "f8a3b5dc81f21e34",
+      "title": "Secure AI Consultant",
+      "company": "Concentrix",
+      "url": "https://www.indeed.com/viewjob?jk=f8a3b5dc81f21e34",
+      "status": "skipped",
+      "reason": "unavailable_offsite_ats"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:13",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "3KqtticPHcdSXgglRUXd5A",
+      "title": "Senior Full-Stack Developer / Front-End Lead",
+      "company": "Vytwo",
+      "url": "https://www.ziprecruiter.com/jobs-search/5?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=3KqtticPHcdSXgglRUXd5A",
+      "status": "skipped",
+      "reason": "unanswered_required_question: frontend (React / Angular), BFF / GraphQL, backend APIs, cloud, and CI/CD."
+    },
+    {
+      "timestamp": "2026-12-15T15:10:09",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "ZKrdeZ4G-q8cYVODoUiOmg",
+      "title": "Senior Full Stack Developer",
+      "company": "Paradigm",
+      "url": "https://www.ziprecruiter.com/jobs-search/5?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=ZKrdeZ4G-q8cYVODoUiOmg",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Are you legally authorized to work in the United States?"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:03",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "Y1UeZ3ryjmcjpoQf8iP98Q",
+      "title": "Full Stack Software Developer",
+      "company": "Roland DGA Corporation",
+      "url": "https://www.ziprecruiter.com/jobs-search/5?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=Y1UeZ3ryjmcjpoQf8iP98Q",
+      "status": "skipped",
+      "reason": "modal_incomplete_after_submit"
+    },
+    {
+      "timestamp": "2026-12-15T15:10:00",
+      "day": "2026-12-15",
+      "platform": "mygreenhouse",
+      "job_id": "stage:6280510004",
+      "title": "AI Forward Deployed Engineer (Contract) / Remote",
+      "company": "Careers at KKR",
+      "url": "https://my.greenhouse.io/jobs/stage/6280510004",
+      "status": "skipped",
+      "reason": "unanswered_required_question: School*"
+    },
+    {
+      "timestamp": "2026-12-15T15:09:59",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5242570",
+      "title": "Founding AI Engineer (AI Agents)",
+      "company": "BuildG",
+      "url": "https://wellfound.com/jobs/5242570-founding-ai-engineer-ai-agents",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:09:58",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243239",
+      "title": "AI Engineer",
+      "company": "LandOffer",
+      "url": "https://wellfound.com/jobs/5243239-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:09:57",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243387",
+      "title": "AI Engineer",
+      "company": "TensorPass",
+      "url": "https://wellfound.com/jobs/5243387-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:09:55",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5094966",
+      "title": "AI Creative Engineer (Social Media)",
+      "company": "Elvoro",
+      "url": "https://wellfound.com/jobs/5094966-ai-creative-engineer-social-media",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Share your best-performing social media posts that you programmatically created"
+    },
+    {
+      "timestamp": "2026-12-15T15:09:54",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "4263154",
+      "title": "Senior Machine Learning Engineer: ML Recall / Search Quality",
+      "company": "Constructor.io",
+      "url": "https://wellfound.com/jobs/4263154-senior-machine-learning-engineer-ml-recall-search-quality",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Which team are you considering?"
+    },
+    {
+      "timestamp": "2026-12-15T15:09:53",
+      "day": "2026-12-15",
+      "platform": "ats",
+      "job_id": "ccd238dcf8c4d9ac",
+      "title": "Staff Software Engineer - Physical AI",
+      "company": "Coreweave",
+      "url": "https://coreweave.com/careers/job?4703844006&board=coreweave&gh_jid=4703844006",
+      "status": "skipped",
+      "reason": "required_field_empty: Some roles at CoreWeave require a live paired coding exercise in Python or Go. Which programming language(s) do you prefer to use?*"
+    },
+    {
+      "timestamp": "2026-12-15T15:09:51",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "bm2Mr5QQ1986oNHdJV3sQw",
+      "title": "Full Stack Developer- Tier 2",
+      "company": "Envita Medical Centers LLC",
+      "url": "https://www.ziprecruiter.com/jobs-search/4?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=bm2Mr5QQ1986oNHdJV3sQw",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Do you currently reside within reasonable driving distance of Scottsdale, Arizona?"
+    },
+    {
+      "timestamp": "2026-12-15T15:09:47",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "TlvBbN7_5P6BL4nJsGuuXQ",
+      "title": "Full Stack AI Developer",
+      "company": "Simeio",
+      "url": "https://www.ziprecruiter.com/jobs-search/4?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=TlvBbN7_5P6BL4nJsGuuXQ",
+      "status": "skipped",
+      "reason": "unanswered_required_question: What types of agents have you built? How many? Please provide some information"
+    },
+    {
+      "timestamp": "2026-12-15T15:09:41",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "9rRoOsCjOw9sMEG853EOhQ",
+      "title": "Sr. Full Stack Developer",
+      "company": "MountainSeed Appraisal Management LLC",
+      "url": "https://www.ziprecruiter.com/jobs-search/4?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=9rRoOsCjOw9sMEG853EOhQ",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Are you eligible to work in the U.S without sponsorship?"
+    },
+    {
+      "timestamp": "2026-12-15T15:09:30",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "yEwUk1dftP4jBgAnmyF76A",
+      "title": "Senior Full-Stack Engineer",
+      "company": "Pearl",
+      "url": "https://www.ziprecruiter.com/jobs-search/3?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=yEwUk1dftP4jBgAnmyF76A",
+      "status": "skipped",
+      "reason": "unanswered_required_question: REQUIRED: Please share a brief 1-minute voice note or video link (using Loom, Vocaroo, or any similar platform) answering:\n\n\u201cWhat gets you excited about this specific opportunity and your ca"
+    },
+    {
+      "timestamp": "2026-12-15T15:09:27",
+      "day": "2026-12-15",
+      "platform": "ats",
+      "job_id": "ccd41d902a01389c",
+      "title": "Software Engineer, Agent - Financial Services",
+      "company": "Sierra",
+      "url": "https://jobs.ashbyhq.com/Sierra/33dbd62f-8212-4ea8-9b59-74370c1f2803",
+      "status": "skipped",
+      "reason": "ashby_unknown_result_after_submit"
+    },
+    {
+      "timestamp": "2026-12-15T15:09:25",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "CLnO0OAjvEktthsiPMnZsg",
+      "title": "Full-Stack Web Developer",
+      "company": "BubbleUp LLC",
+      "url": "https://www.ziprecruiter.com/jobs-search/3?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=CLnO0OAjvEktthsiPMnZsg",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Ethnicity"
+    },
+    {
+      "timestamp": "2026-12-15T15:09:17",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5242570",
+      "title": "Founding AI Engineer (AI Agents)",
+      "company": "BuildG",
+      "url": "https://wellfound.com/jobs/5242570-founding-ai-engineer-ai-agents",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:09:15",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243239",
+      "title": "AI Engineer",
+      "company": "LandOffer",
+      "url": "https://wellfound.com/jobs/5243239-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:09:14",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243387",
+      "title": "AI Engineer",
+      "company": "TensorPass",
+      "url": "https://wellfound.com/jobs/5243387-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:09:12",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5094966",
+      "title": "AI Creative Engineer (Social Media)",
+      "company": "Elvoro",
+      "url": "https://wellfound.com/jobs/5094966-ai-creative-engineer-social-media",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Share your best-performing social media posts that you programmatically created"
+    },
+    {
+      "timestamp": "2026-12-15T15:09:11",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "4263154",
+      "title": "Senior Machine Learning Engineer: ML Recall / Search Quality",
+      "company": "Constructor.io",
+      "url": "https://wellfound.com/jobs/4263154-senior-machine-learning-engineer-ml-recall-search-quality",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Which team are you considering?"
+    },
+    {
+      "timestamp": "2026-12-15T15:09:08",
+      "day": "2026-12-15",
+      "platform": "ats",
+      "job_id": "5572f2d724d3fe15",
+      "title": "Senior Machine Learning Engineer, Trust",
+      "company": "Airbnb",
+      "url": "https://careers.airbnb.com/positions/8232153?gh_jid=8232153",
+      "status": "submitted",
+      "reason": "greenhouse_submitted"
+    },
+    {
+      "timestamp": "2026-12-15T15:09:07",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "ZkXuo6Z8z7haiMDfpUbd9w",
+      "title": "Python Full Stack Developer AWS/PostgreSQL, router remix next tanstack",
+      "company": "Fast Growing Healthcare AI company",
+      "url": "https://www.ziprecruiter.com/jobs-search?search=Full+Stack+AI+Developer&location=United+States&refine_by_location_type=remote&lk=ZkXuo6Z8z7haiMDfpUbd9w",
+      "status": "skipped",
+      "reason": "modal_incomplete_after_submit"
+    },
+    {
+      "timestamp": "2026-12-15T15:08:58",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "Hg4V2QZ0iwQE3coFskS3Jg",
+      "title": "Senior Full Stack Engineer - React and Python/Node",
+      "company": "Codal",
+      "url": "https://www.ziprecruiter.com/jobs-search/10?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=Hg4V2QZ0iwQE3coFskS3Jg",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Do you have 7+ years of Experience?"
+    },
+    {
+      "timestamp": "2026-12-15T15:08:54",
+      "day": "2026-12-15",
+      "platform": "mygreenhouse",
+      "job_id": "datapao:5078033101",
+      "title": "Senior AI Engineer (Databricks) - UK",
+      "company": "DATAPAO",
+      "url": "https://my.greenhouse.io/jobs/datapao/5078033101",
+      "status": "skipped",
+      "reason": "unanswered_required_question: How did you hear about DATAPAO?*"
+    },
+    {
+      "timestamp": "2026-12-15T15:08:52",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "-9uTAn1tAnLtFdLv_ZwOAg",
+      "title": "Full Stack Developer",
+      "company": "Oasys",
+      "url": "https://www.ziprecruiter.com/jobs-search/10?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=-9uTAn1tAnLtFdLv_ZwOAg",
+      "status": "skipped",
+      "reason": "unanswered_required_question: This position requires U.S. citizenship due to federal contract requirements. Are you a U.S. citizen?"
+    },
+    {
+      "timestamp": "2026-12-15T15:08:41",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "_quHlIHBurhUZr3WNm16OQ",
+      "title": "Lead Software Engineer - AI & Distributed Systems",
+      "company": "Vidha It Solutions Llc",
+      "url": "https://www.ziprecruiter.com/jobs-search/9?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=_quHlIHBurhUZr3WNm16OQ",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Are you currently on OPT or CPT?"
+    },
+    {
+      "timestamp": "2026-12-15T15:08:38",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "P1g_W-beD6IVzQ5IkAtndw",
+      "title": "Full Stack Python Developer",
+      "company": "A Blair Enterprises",
+      "url": "https://www.ziprecruiter.com/jobs-search/9?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=P1g_W-beD6IVzQ5IkAtndw",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Are you willing to travel to our national sites (Texas and Florida)?"
+    },
+    {
+      "timestamp": "2026-12-15T15:08:32",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5242570",
+      "title": "Founding AI Engineer (AI Agents)",
+      "company": "BuildG",
+      "url": "https://wellfound.com/jobs/5242570-founding-ai-engineer-ai-agents",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:08:31",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243239",
+      "title": "AI Engineer",
+      "company": "LandOffer",
+      "url": "https://wellfound.com/jobs/5243239-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:08:30",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243387",
+      "title": "AI Engineer",
+      "company": "TensorPass",
+      "url": "https://wellfound.com/jobs/5243387-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:08:28",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5094966",
+      "title": "AI Creative Engineer (Social Media)",
+      "company": "Elvoro",
+      "url": "https://wellfound.com/jobs/5094966-ai-creative-engineer-social-media",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Share your best-performing social media posts that you programmatically created"
+    },
+    {
+      "timestamp": "2026-12-15T15:08:27",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "4263154",
+      "title": "Senior Machine Learning Engineer: ML Recall / Search Quality",
+      "company": "Constructor.io",
+      "url": "https://wellfound.com/jobs/4263154-senior-machine-learning-engineer-ml-recall-search-quality",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Which team are you considering?"
+    },
+    {
+      "timestamp": "2026-12-15T15:08:27",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "Rhtk9EMTOF9fYpf4Ge4yAw",
+      "title": "Java Full Stack Developer with Agentic AI",
+      "company": "INFOZEN INC",
+      "url": "https://www.ziprecruiter.com/jobs-search/8?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=Rhtk9EMTOF9fYpf4Ge4yAw",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Are you local to Ohio"
+    },
+    {
+      "timestamp": "2026-12-15T15:08:24",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "AsMy3dVVHmn1yjBF8qis0Q",
+      "title": "US Full Stack Engineer (Back-End Leaning)",
+      "company": "Solve Intelligence",
+      "url": "https://www.ziprecruiter.com/jobs-search/8?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=AsMy3dVVHmn1yjBF8qis0Q",
+      "status": "skipped",
+      "reason": "unanswered_required_question: We are a Mon\u2013Fri, on-site team. Would this work for you?"
+    },
+    {
+      "timestamp": "2026-12-15T15:08:20",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "dh95qUQXOqch29LBqPFdrQ",
+      "title": "Staff Full-Stack Engineer",
+      "company": "Nilus",
+      "url": "https://www.ziprecruiter.com/jobs-search/8?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=dh95qUQXOqch29LBqPFdrQ",
+      "status": "skipped",
+      "reason": "unanswered_required_question: custom_modal_fields"
+    },
+    {
+      "timestamp": "2026-12-15T15:08:12",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "xbcR8hPpnhan19SgwSaeng",
+      "title": "Lead Full Stack Software Engineer",
+      "company": "Commence",
+      "url": "https://www.ziprecruiter.com/jobs-search/8?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=xbcR8hPpnhan19SgwSaeng",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Are you able to maintain and hold a government clearance?"
+    },
+    {
+      "timestamp": "2026-12-15T15:08:11",
+      "day": "2026-12-15",
+      "platform": "mygreenhouse",
+      "job_id": "nexaminds:5320916007",
+      "title": "AI Forward Deployed Engineer",
+      "company": "Nexaminds",
+      "url": "https://my.greenhouse.io/jobs/nexaminds/5320916007",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Are you a Canadian citizen or a Canadian permanent resident?*"
+    },
+    {
+      "timestamp": "2026-12-15T15:08:09",
+      "day": "2026-12-15",
+      "platform": "indeed",
+      "job_id": "5ea49c48041bd077",
+      "title": "Electrical Design Engineer, AI Factory Deployment",
+      "company": "NVIDIA",
+      "url": "https://www.indeed.com/viewjob?jk=5ea49c48041bd077",
+      "status": "skipped",
+      "reason": "unavailable_offsite_ats"
+    },
+    {
+      "timestamp": "2026-12-15T15:08:08",
+      "day": "2026-12-15",
+      "platform": "indeed",
+      "job_id": "9b8cd472cc8c62ea",
+      "title": "Senior AI and ML HPC Cluster Engineer",
+      "company": "NVIDIA",
+      "url": "https://www.indeed.com/viewjob?jk=9b8cd472cc8c62ea",
+      "status": "skipped",
+      "reason": "unavailable_offsite_ats"
+    },
+    {
+      "timestamp": "2026-12-15T15:08:07",
+      "day": "2026-12-15",
+      "platform": "ats",
+      "job_id": "53fbbed17e3c9dd3",
+      "title": "Senior Engineering Manager, AI Foundations",
+      "company": "Coinbase",
+      "url": "https://www.coinbase.com/careers/positions/8275226?gh_jid=8275226",
+      "status": "skipped",
+      "reason": "no_submit_button"
+    },
+    {
+      "timestamp": "2026-12-15T15:08:06",
+      "day": "2026-12-15",
+      "platform": "indeed",
+      "job_id": "f8a3b5dc81f21e34",
+      "title": "Secure AI Consultant",
+      "company": "Concentrix",
+      "url": "https://www.indeed.com/viewjob?jk=f8a3b5dc81f21e34",
+      "status": "skipped",
+      "reason": "unavailable_offsite_ats"
+    },
+    {
+      "timestamp": "2026-12-15T15:08:03",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "wU3oU9eFVdnA8zmszXoSUQ",
+      "title": "Full Stack Software Engineer",
+      "company": "BOAB Ventures",
+      "url": "https://www.ziprecruiter.com/jobs-search/7?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=wU3oU9eFVdnA8zmszXoSUQ",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Are you a current or former employee of any government (including any governmental entities at the federal/national, state/provincial, and local levels and including publicly funded institut"
+    },
+    {
+      "timestamp": "2026-12-15T15:07:55",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "EVkKxnCR0VOl_ERbE-aBow",
+      "title": "Full Stack Developer (Node.js / TypeScript)",
+      "company": "AVUM INC",
+      "url": "https://www.ziprecruiter.com/jobs-search/7?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=EVkKxnCR0VOl_ERbE-aBow",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Are you a U.S. Citizen?"
+    },
+    {
+      "timestamp": "2026-12-15T15:07:49",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5242570",
+      "title": "Founding AI Engineer (AI Agents)",
+      "company": "BuildG",
+      "url": "https://wellfound.com/jobs/5242570-founding-ai-engineer-ai-agents",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:07:49",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "b9ifsiHVeZ9bwhMKjHH5HA",
+      "title": "Senior Full Stack Developer (GenAI + Agentic AI) - Fully Remote Contract",
+      "company": "Greenfield Talent",
+      "url": "https://www.ziprecruiter.com/jobs-search/7?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=b9ifsiHVeZ9bwhMKjHH5HA",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Are you actively looking?  If so, do you believe you may be close to an offer."
+    },
+    {
+      "timestamp": "2026-12-15T15:07:48",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243239",
+      "title": "AI Engineer",
+      "company": "LandOffer",
+      "url": "https://wellfound.com/jobs/5243239-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:07:46",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243387",
+      "title": "AI Engineer",
+      "company": "TensorPass",
+      "url": "https://wellfound.com/jobs/5243387-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:07:45",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5094966",
+      "title": "AI Creative Engineer (Social Media)",
+      "company": "Elvoro",
+      "url": "https://wellfound.com/jobs/5094966-ai-creative-engineer-social-media",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Share your best-performing social media posts that you programmatically created"
+    },
+    {
+      "timestamp": "2026-12-15T15:07:45",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "OAho1Qw587N54eF4F8UJTA",
+      "title": "AI Full Stack Developer",
+      "company": "PRECISE SOFTWARE SOLUTIONS INCORPORATED",
+      "url": "https://www.ziprecruiter.com/jobs-search/7?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=OAho1Qw587N54eF4F8UJTA",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Are you authorized to work in the United States?"
+    },
+    {
+      "timestamp": "2026-12-15T15:07:44",
+      "day": "2026-12-15",
+      "platform": "ats",
+      "job_id": "983d6e19ab90a5a2",
+      "title": "Staff Solutions Architect, AI Subject Matter Expert",
+      "company": "Gitlab",
+      "url": "https://job-boards.greenhouse.io/gitlab/jobs/8860196002",
+      "status": "submitted",
+      "reason": "greenhouse_submitted"
+    },
+    {
+      "timestamp": "2026-12-15T15:07:44",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "4263154",
+      "title": "Senior Machine Learning Engineer: ML Recall / Search Quality",
+      "company": "Constructor.io",
+      "url": "https://wellfound.com/jobs/4263154-senior-machine-learning-engineer-ml-recall-search-quality",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Which team are you considering?"
+    },
+    {
+      "timestamp": "2026-12-15T15:07:35",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "sxAp3zA3C-CBg9pOkUdG3g",
+      "title": "Full-Stack Developer",
+      "company": "Woven Solutions LLC",
+      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=sxAp3zA3C-CBg9pOkUdG3g",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Do you possess an active TS/SCI with CI Poly security clearance, or higher level security clearance?"
+    },
+    {
+      "timestamp": "2026-12-15T15:07:33",
+      "day": "2026-12-15",
+      "platform": "ats",
+      "job_id": "eb9e563b63f88ae0",
+      "title": "Machine Learning Research Intern (Summer 2027)",
+      "company": "Scaleai",
+      "url": "https://job-boards.greenhouse.io/scaleai/jobs/4735665005",
+      "status": "skipped",
+      "reason": "required_field_empty: I confirm my availability for a Summer 2027 (May/June start) Internship*"
+    },
+    {
+      "timestamp": "2026-12-15T15:07:30",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "TBG-bcGRlaJjrd_h8wcuXg",
+      "title": "AI Full Stack Developer",
+      "company": "Ethic Tech, LLC",
+      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=TBG-bcGRlaJjrd_h8wcuXg",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Would you like to opt-in to receive email notifications about new jobs from Ethic Tech, LLC?\r\nBy choosing Yes, you agree to the Refer.io terms of service and privacy policy.\r\nTerms of Servic"
+    },
+    {
+      "timestamp": "2026-12-15T15:07:28",
+      "day": "2026-12-15",
+      "platform": "mygreenhouse",
+      "job_id": "topsort:5509377008",
+      "title": "Senior AI Engineer",
+      "company": "Topsort",
+      "url": "https://my.greenhouse.io/jobs/topsort/5509377008",
+      "status": "skipped",
+      "reason": "unanswered_required_question: School*"
+    },
+    {
+      "timestamp": "2026-12-15T15:07:24",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "jZV5usr6nrxrE5JKGPPoIA",
+      "title": "Sr. Full Stack Engineer",
+      "company": "Capital Technology Group",
+      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=jZV5usr6nrxrE5JKGPPoIA",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Please provide two references and contact information. We will not reach out to them without your prior consent."
+    },
+    {
+      "timestamp": "2026-12-15T15:07:20",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "U1i--VphWIfZZdnhXPNQYA",
+      "title": "Senior Staff Software Engineer, AI Developer Platform",
+      "company": "Handshake",
+      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=U1i--VphWIfZZdnhXPNQYA",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Are you willing to relocate for this position if required?"
+    },
+    {
+      "timestamp": "2026-12-15T15:07:12",
+      "day": "2026-12-15",
+      "platform": "ats",
+      "job_id": "b35edae979110197",
+      "title": "Solution Architect, Metronome (AI Native)",
+      "company": "Stripe",
+      "url": "https://stripe.com/jobs/search?gh_jid=8338845",
+      "status": "skipped",
+      "reason": "no_submit_button"
+    },
+    {
+      "timestamp": "2026-12-15T15:07:11",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "bEW4dSNVu8lxf8jOWxdDwg",
+      "title": "Java Full-Stack Developer",
+      "company": "ZAPCOM GROUP INC",
+      "url": "https://www.ziprecruiter.com/jobs-search/5?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=bEW4dSNVu8lxf8jOWxdDwg",
+      "status": "skipped",
+      "reason": "unanswered_required_question: 2. What's your visa status?"
+    },
+    {
+      "timestamp": "2026-12-15T15:07:07",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "IuAkXPirmC4iqGV67bc6sg",
+      "title": "Software Engineer 1 - (React, TypeScript, Java)",
+      "company": "Akina, Inc.",
+      "url": "https://www.ziprecruiter.com/jobs-search/5?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=IuAkXPirmC4iqGV67bc6sg",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Current Security Clearance"
+    },
+    {
+      "timestamp": "2026-12-15T15:07:05",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5242570",
+      "title": "Founding AI Engineer (AI Agents)",
+      "company": "BuildG",
+      "url": "https://wellfound.com/jobs/5242570-founding-ai-engineer-ai-agents",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:07:04",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243239",
+      "title": "AI Engineer",
+      "company": "LandOffer",
+      "url": "https://wellfound.com/jobs/5243239-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:07:02",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243387",
+      "title": "AI Engineer",
+      "company": "TensorPass",
+      "url": "https://wellfound.com/jobs/5243387-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:07:01",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "pafqj1xP0Vt4QI3kdRwkng",
+      "title": "Senior AI Engineer-AI Agentic/Python",
+      "company": "GTN Technical Staffing",
+      "url": "https://www.ziprecruiter.com/jobs-search/5?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=pafqj1xP0Vt4QI3kdRwkng",
+      "status": "skipped",
+      "reason": "unanswered_required_question: custom_modal_fields"
+    },
+    {
+      "timestamp": "2026-12-15T15:07:00",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5094966",
+      "title": "AI Creative Engineer (Social Media)",
+      "company": "Elvoro",
+      "url": "https://wellfound.com/jobs/5094966-ai-creative-engineer-social-media",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Share your best-performing social media posts that you programmatically created"
+    },
+    {
+      "timestamp": "2026-12-15T15:06:59",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "4263154",
+      "title": "Senior Machine Learning Engineer: ML Recall / Search Quality",
+      "company": "Constructor.io",
+      "url": "https://wellfound.com/jobs/4263154-senior-machine-learning-engineer-ml-recall-search-quality",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Which team are you considering?"
+    },
+    {
+      "timestamp": "2026-12-15T15:06:55",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "zF9-ZE3W-dli3stI3yFruA",
+      "title": "Full Stack Engineer - AI Marketplace",
+      "company": "Loft Orbital Solutions",
+      "url": "https://www.ziprecruiter.com/jobs-search/5?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=zF9-ZE3W-dli3stI3yFruA",
+      "status": "skipped",
+      "reason": "unanswered_required_question: This role requires at least 3 days a week in the office, are you able to easily commute to the location the role is based in?"
+    },
+    {
+      "timestamp": "2026-12-15T15:06:49",
+      "day": "2026-12-15",
+      "platform": "ats",
+      "job_id": "846312b98819169c",
+      "title": "Senior AI Engineer - Grafana AI/ML | Australia | Remote",
+      "company": "Grafanalabs",
+      "url": "https://job-boards.greenhouse.io/grafanalabs/jobs/6278574004",
+      "status": "skipped",
+      "reason": "required_field_empty: Which of the following best describes you?*"
+    },
+    {
+      "timestamp": "2026-12-15T15:06:49",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "BJqT9W7SaAxNA1Dexk5_iw",
+      "title": "Full Stack Software Developer",
+      "company": "Material in Motion",
+      "url": "https://www.ziprecruiter.com/jobs-search/5?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=BJqT9W7SaAxNA1Dexk5_iw",
+      "status": "skipped",
+      "reason": "unanswered_required_question: custom_modal_fields"
+    },
+    {
+      "timestamp": "2026-12-15T15:06:41",
+      "day": "2026-12-15",
+      "platform": "mygreenhouse",
+      "job_id": "inspiraeducation:5502445008",
+      "title": "AI Product Engineer",
+      "company": "Inspira Education",
+      "url": "https://my.greenhouse.io/jobs/inspiraeducation/5502445008",
+      "status": "skipped",
+      "reason": "unanswered_required_question: This role will work 8:00am - 6:00pm PST. Does that work for you?*"
+    },
+    {
+      "timestamp": "2026-12-15T15:06:39",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "nse_76xiJYlOLSL3P2GvsQ",
+      "title": "Full stack Lead AI Engineer",
+      "company": "Symphony Solutions",
+      "url": "https://www.ziprecruiter.com/jobs-search/5?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=nse_76xiJYlOLSL3P2GvsQ",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Are you Either Local to CA/AZ/NC?"
+    },
+    {
+      "timestamp": "2026-12-15T15:06:29",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "NDPUs4bX-wJIju0Oelal0g",
+      "title": "Full-Stack Product Developer",
+      "company": "VGM Group Inc",
+      "url": "https://www.ziprecruiter.com/jobs-search/4?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=NDPUs4bX-wJIju0Oelal0g",
+      "status": "skipped",
+      "reason": "unanswered_required_question: custom_modal_fields"
+    },
+    {
+      "timestamp": "2026-12-15T15:06:26",
+      "day": "2026-12-15",
+      "platform": "indeed",
+      "job_id": "5ea49c48041bd077",
+      "title": "Electrical Design Engineer, AI Factory Deployment",
+      "company": "NVIDIA",
+      "url": "https://www.indeed.com/viewjob?jk=5ea49c48041bd077",
+      "status": "skipped",
+      "reason": "unavailable_offsite_ats"
+    },
+    {
+      "timestamp": "2026-12-15T15:06:24",
+      "day": "2026-12-15",
+      "platform": "indeed",
+      "job_id": "9b8cd472cc8c62ea",
+      "title": "Senior AI and ML HPC Cluster Engineer",
+      "company": "NVIDIA",
+      "url": "https://www.indeed.com/viewjob?jk=9b8cd472cc8c62ea",
+      "status": "skipped",
+      "reason": "unavailable_offsite_ats"
+    },
+    {
+      "timestamp": "2026-12-15T15:06:23",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "TqCx841JBqO4mE6tygGiqg",
+      "title": "Mid-Level Full Stack Developer",
+      "company": "Meyer Distributing",
+      "url": "https://www.ziprecruiter.com/jobs-search/4?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=TqCx841JBqO4mE6tygGiqg",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Do you have any publicly available projects or a Git repository that you would like to showcase? (optional link in textbox)"
+    },
+    {
+      "timestamp": "2026-12-15T15:06:23",
+      "day": "2026-12-15",
+      "platform": "indeed",
+      "job_id": "f8a3b5dc81f21e34",
+      "title": "Secure AI Consultant",
+      "company": "Concentrix",
+      "url": "https://www.indeed.com/viewjob?jk=f8a3b5dc81f21e34",
+      "status": "skipped",
+      "reason": "unavailable_offsite_ats"
+    },
+    {
+      "timestamp": "2026-12-15T15:06:22",
+      "day": "2026-12-15",
+      "platform": "ats",
+      "job_id": "ce140b425010c501",
+      "title": "Applied AI Architect, Industries",
+      "company": "Anthropic",
+      "url": "https://job-boards.greenhouse.io/anthropic/jobs/5502013008",
+      "status": "skipped",
+      "reason": "required_field_empty: Have you delivered technical demonstrations and presented architectural solutions to Enterprise C-level executives in the last 12 months?*"
+    },
+    {
+      "timestamp": "2026-12-15T15:06:20",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "J4WDthhauSk_m7qmCwIzfQ",
+      "title": "Principal Full Stack Engineer",
+      "company": "Steer",
+      "url": "https://www.ziprecruiter.com/jobs-search/4?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=J4WDthhauSk_m7qmCwIzfQ",
+      "status": "skipped",
+      "reason": "unanswered_required_question: With software engineers and companies still trying to figure out how/the extent of using AI, we\u2019re interested in how you think about the use of AI in engineering :\n\nWhat is your AI philosoph"
+    },
+    {
+      "timestamp": "2026-12-15T15:06:18",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5242570",
+      "title": "Founding AI Engineer (AI Agents)",
+      "company": "BuildG",
+      "url": "https://wellfound.com/jobs/5242570-founding-ai-engineer-ai-agents",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:06:17",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243239",
+      "title": "AI Engineer",
+      "company": "LandOffer",
+      "url": "https://wellfound.com/jobs/5243239-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:06:15",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243387",
+      "title": "AI Engineer",
+      "company": "TensorPass",
+      "url": "https://wellfound.com/jobs/5243387-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:06:14",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "Ui6cm35_gOqIQSvV7_sV0A",
+      "title": "Full Stack Engineer -- Agentic AI Tools",
+      "company": "Intezra, Inc.",
+      "url": "https://www.ziprecruiter.com/jobs-search/4?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=Ui6cm35_gOqIQSvV7_sV0A",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Are you a current or former employee of any government (including any governmental entities at the federal/national, state/provincial, and local levels and including publicly funded institut"
+    },
+    {
+      "timestamp": "2026-12-15T15:06:14",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5094966",
+      "title": "AI Creative Engineer (Social Media)",
+      "company": "Elvoro",
+      "url": "https://wellfound.com/jobs/5094966-ai-creative-engineer-social-media",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Share your best-performing social media posts that you programmatically created"
+    },
+    {
+      "timestamp": "2026-12-15T15:06:13",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "4263154",
+      "title": "Senior Machine Learning Engineer: ML Recall / Search Quality",
+      "company": "Constructor.io",
+      "url": "https://wellfound.com/jobs/4263154-senior-machine-learning-engineer-ml-recall-search-quality",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Which team are you considering?"
+    },
+    {
+      "timestamp": "2026-12-15T15:06:09",
+      "day": "2026-12-15",
+      "platform": "ats",
+      "job_id": "ab2a6def98c97c73",
+      "title": "AI Engineer \u2013 Forward Deployed Engineering (AI FDE), U.S. Public Sector (Federal Focus)",
+      "company": "Databricks",
+      "url": "https://databricks.com/company/careers/open-positions/job?gh_jid=8931449002",
+      "status": "failed",
+      "reason": "greenhouse_validation: Please confirm whether any of the below applies to you. Select all that apply. N"
+    },
+    {
+      "timestamp": "2026-12-15T15:06:01",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "FD2ABCqxRY2Kgs6-xxXV2w",
+      "title": "Full Stack Engineer, GTM Systems (Built with and powered by AI)",
+      "company": "Chowbus",
+      "url": "https://www.ziprecruiter.com/jobs-search/3?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=FD2ABCqxRY2Kgs6-xxXV2w",
+      "status": "skipped",
+      "reason": "unanswered_required_question: This position is based onsite in Chicago. Are you willing to work onsite in Chicago?"
+    },
+    {
+      "timestamp": "2026-12-15T15:05:54",
+      "day": "2026-12-15",
+      "platform": "mygreenhouse",
+      "job_id": "coherehealth:8225778003",
+      "title": "AI Engineer II",
+      "company": "Cohere Health",
+      "url": "https://my.greenhouse.io/jobs/coherehealth/8225778003",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Do you have 2+ years of professional software development experience? *"
+    },
+    {
+      "timestamp": "2026-12-15T15:05:48",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "tzba4zQsIGo_Gzdm2Z73Nw",
+      "title": "Full Stack Software Developer",
+      "company": "CubX Inc.",
+      "url": "https://www.ziprecruiter.com/jobs-search/2?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=tzba4zQsIGo_Gzdm2Z73Nw",
+      "status": "skipped",
+      "reason": "unanswered_required_question: custom_modal_fields"
+    },
+    {
+      "timestamp": "2026-12-15T15:05:39",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "v5Y4nXlFzrtIkOeyoqb7cQ",
+      "title": "Full Stack Software Engineer - AI Finance Agent",
+      "company": "Bjak",
+      "url": "https://www.ziprecruiter.com/jobs-search/2?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=v5Y4nXlFzrtIkOeyoqb7cQ",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Do you need a work visa?"
+    },
+    {
+      "timestamp": "2026-12-15T15:05:32",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "Uw4Mhh8B9FVd8b1fccoDiA",
+      "title": "Senior Full Stack Engineer--SmartCenter (Remote)",
+      "company": "Teaching Strategies, LLC",
+      "url": "https://www.ziprecruiter.com/jobs-search/2?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=Uw4Mhh8B9FVd8b1fccoDiA",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Salary expected"
+    },
+    {
+      "timestamp": "2026-12-15T15:05:32",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5242570",
+      "title": "Founding AI Engineer (AI Agents)",
+      "company": "BuildG",
+      "url": "https://wellfound.com/jobs/5242570-founding-ai-engineer-ai-agents",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:05:30",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243239",
+      "title": "AI Engineer",
+      "company": "LandOffer",
+      "url": "https://wellfound.com/jobs/5243239-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:05:29",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243387",
+      "title": "AI Engineer",
+      "company": "TensorPass",
+      "url": "https://wellfound.com/jobs/5243387-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:05:29",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "yCYCjkO5HAsTxdhg0Tbbsg",
+      "title": "Full Stack Engineer",
+      "company": "Evident ID",
+      "url": "https://www.ziprecruiter.com/jobs-search/2?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=yCYCjkO5HAsTxdhg0Tbbsg",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Are you willing to visit our Atlanta office 3 days a week?"
+    },
+    {
+      "timestamp": "2026-12-15T15:05:28",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5094966",
+      "title": "AI Creative Engineer (Social Media)",
+      "company": "Elvoro",
+      "url": "https://wellfound.com/jobs/5094966-ai-creative-engineer-social-media",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Share your best-performing social media posts that you programmatically created"
+    },
+    {
+      "timestamp": "2026-12-15T15:05:26",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "4263154",
+      "title": "Senior Machine Learning Engineer: ML Recall / Search Quality",
+      "company": "Constructor.io",
+      "url": "https://wellfound.com/jobs/4263154-senior-machine-learning-engineer-ml-recall-search-quality",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Which team are you considering?"
+    },
+    {
+      "timestamp": "2026-12-15T15:05:21",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "fYZxP7yrVqVF8FvtlNt53w",
+      "title": "Senior Full Stack Engineer- Mobile",
+      "company": "Actalent",
+      "url": "https://www.ziprecruiter.com/jobs-search?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=fYZxP7yrVqVF8FvtlNt53w",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Are you willing to submit to additional post-offer, pre-employment Drug Test if required by the client?"
+    },
+    {
+      "timestamp": "2026-12-15T15:05:17",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "9--FRbUTspxb6XJSmkaAWg",
+      "title": "Full-Stack Developer - ROR, Python, Javascript",
+      "company": "Everforth, Cybercoders",
+      "url": "https://www.ziprecruiter.com/jobs-search?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=9--FRbUTspxb6XJSmkaAWg",
+      "status": "submitted",
+      "reason": ""
+    },
+    {
+      "timestamp": "2026-12-15T15:04:59",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243239",
+      "title": "AI Engineer",
+      "company": "LandOffer",
+      "url": "https://wellfound.com/jobs/5243239-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:04:58",
+      "day": "2026-12-15",
+      "platform": "ziprecruiter",
+      "job_id": "Y1UeZ3ryjmcjpoQf8iP98Q",
+      "title": "Full Stack Software Developer",
+      "company": "Roland DGA Corporation",
+      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=Y1UeZ3ryjmcjpoQf8iP98Q",
+      "status": "skipped",
+      "reason": "modal_incomplete_after_submit"
+    },
+    {
+      "timestamp": "2026-12-15T15:04:57",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5243387",
+      "title": "AI Engineer",
+      "company": "TensorPass",
+      "url": "https://wellfound.com/jobs/5243387-ai-engineer",
+      "status": "failed",
+      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
+    },
+    {
+      "timestamp": "2026-12-15T15:04:56",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "5094966",
+      "title": "AI Creative Engineer (Social Media)",
+      "company": "Elvoro",
+      "url": "https://wellfound.com/jobs/5094966-ai-creative-engineer-social-media",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Share your best-performing social media posts that you programmatically created"
+    },
+    {
+      "timestamp": "2026-12-15T15:04:55",
+      "day": "2026-12-15",
+      "platform": "wellfound",
+      "job_id": "4263154",
+      "title": "Senior Machine Learning Engineer: ML Recall / Search Quality",
+      "company": "Constructor.io",
+      "url": "https://wellfound.com/jobs/4263154-senior-machine-learning-engineer-ml-recall-search-quality",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Which team are you considering?"
+    },
+    {
+      "timestamp": "2026-12-15T15:04:54",
+      "day": "2026-12-15",
+      "platform": "ats",
+      "job_id": "9c3a6551efcdd752",
+      "title": "Government Relations Manager, AI",
+      "company": "Stripe",
+      "url": "https://stripe.com/jobs/search?gh_jid=8334539",
+      "status": "skipped",
+      "reason": "no_submit_button"
+    },
+    {
       "timestamp": "2026-12-15T15:04:45",
       "day": "2026-12-15",
       "platform": "ziprecruiter",
@@ -3468,237 +5173,6 @@
       "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
     },
     {
-      "timestamp": "2026-12-15T15:03:29",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "5243239",
-      "title": "AI Engineer",
-      "company": "LandOffer",
-      "url": "https://wellfound.com/jobs/5243239-ai-engineer",
-      "status": "failed",
-      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
-    },
-    {
-      "timestamp": "2026-12-15T15:03:27",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "5243387",
-      "title": "AI Engineer",
-      "company": "TensorPass",
-      "url": "https://wellfound.com/jobs/5243387-ai-engineer",
-      "status": "failed",
-      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
-    },
-    {
-      "timestamp": "2026-12-15T15:03:26",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "5094966",
-      "title": "AI Creative Engineer (Social Media)",
-      "company": "Elvoro",
-      "url": "https://wellfound.com/jobs/5094966-ai-creative-engineer-social-media",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Share your best-performing social media posts that you programmatically created"
-    },
-    {
-      "timestamp": "2026-12-15T15:03:25",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "4263154",
-      "title": "Senior Machine Learning Engineer: ML Recall / Search Quality",
-      "company": "Constructor.io",
-      "url": "https://wellfound.com/jobs/4263154-senior-machine-learning-engineer-ml-recall-search-quality",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Which team are you considering?"
-    },
-    {
-      "timestamp": "2026-12-15T15:03:16",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "fYZxP7yrVqVF8FvtlNt53w",
-      "title": "Senior Full Stack Engineer- Mobile",
-      "company": "Actalent",
-      "url": "https://www.ziprecruiter.com/jobs-search?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=fYZxP7yrVqVF8FvtlNt53w",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Are you willing to submit to additional post-offer, pre-employment Drug Test if required by the client?"
-    },
-    {
-      "timestamp": "2026-12-15T15:03:00",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "4263154",
-      "title": "Senior Machine Learning Engineer: ML Recall / Search Quality",
-      "company": "Constructor.io",
-      "url": "https://wellfound.com/jobs/4263154-senior-machine-learning-engineer-ml-recall-search-quality",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Which team are you considering?"
-    },
-    {
-      "timestamp": "2026-12-15T15:02:57",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "e6e0104d03be259f",
-      "title": "AI Safety Residency \u2014 Scale Labs Preparedness & Policy (SLPreP)",
-      "company": "Scaleai",
-      "url": "https://job-boards.greenhouse.io/scaleai/jobs/4744402005",
-      "status": "skipped",
-      "reason": "required_field_empty: What other commitments do you have between now and program end? This program is expected to run until at least February and May 2027. Note: this program requires ~20 hours per we"
-    },
-    {
-      "timestamp": "2026-12-15T15:02:54",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "zm-7aF7U2910oTU5VGw4lw",
-      "title": "Software Engineer 3 - (Python, Kafka, AI/ML)",
-      "company": "Akina, Inc.",
-      "url": "https://www.ziprecruiter.com/jobs-search/7?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=zm-7aF7U2910oTU5VGw4lw",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Current Security Clearance"
-    },
-    {
-      "timestamp": "2026-12-15T15:02:43",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "2OYaicaigN7PLnb4foWc-g",
-      "title": "Backend Engineer - Mission Experiences",
-      "company": "Loft Orbital Solutions",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=2OYaicaigN7PLnb4foWc-g",
-      "status": "skipped",
-      "reason": "unanswered_required_question: This role requires at least 3 days a week in the office, are you able to easily commute to the location the role is based in?"
-    },
-    {
-      "timestamp": "2026-12-15T15:02:36",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "yQoAAsZ89NtneZm-MHSh1A",
-      "title": "Principal Machine Learning Engineer",
-      "company": "AppFolio Inc",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=yQoAAsZ89NtneZm-MHSh1A",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Applicant Initials:"
-    },
-    {
-      "timestamp": "2026-12-15T15:02:32",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "gB8umBNt8RSFyIB6BADFGw",
-      "title": "Backend ML Engineer",
-      "company": "Sterling Computers Corporation",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=gB8umBNt8RSFyIB6BADFGw",
-      "status": "skipped",
-      "reason": "unanswered_required_question: How did you hear about Sterling?"
-    },
-    {
-      "timestamp": "2026-12-15T15:02:27",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "718cfd53bc0320c6",
-      "title": "Senior Systems Engineer, Enterprise AI Platforms",
-      "company": "Coreweave",
-      "url": "https://coreweave.com/careers/job?4717371006&board=coreweave&gh_jid=4717371006",
-      "status": "failed",
-      "reason": "greenhouse_no_confirmation"
-    },
-    {
-      "timestamp": "2026-12-15T15:02:25",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "ZXVlNZ3PgLCEA3knFV9uYw",
-      "title": "Senior Azure AI Foundry Engineer",
-      "company": "Interon IT Solutions",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=ZXVlNZ3PgLCEA3knFV9uYw",
-      "status": "skipped",
-      "reason": "unanswered_required_question: 3. If you require sponsorship, please indicate your current U.S. work authorization (optional):"
-    },
-    {
-      "timestamp": "2026-12-15T15:02:21",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "5242570",
-      "title": "Founding AI Engineer (AI Agents)",
-      "company": "BuildG",
-      "url": "https://wellfound.com/jobs/5242570-founding-ai-engineer-ai-agents",
-      "status": "failed",
-      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
-    },
-    {
-      "timestamp": "2026-12-15T15:02:19",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "5243239",
-      "title": "AI Engineer",
-      "company": "LandOffer",
-      "url": "https://wellfound.com/jobs/5243239-ai-engineer",
-      "status": "failed",
-      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
-    },
-    {
-      "timestamp": "2026-12-15T15:02:19",
-      "day": "2026-12-15",
-      "platform": "mygreenhouse",
-      "job_id": "securityscorecard:8417761",
-      "title": "Staff Software Engineer, AI (Squad Lead)",
-      "company": "SecurityScorecard",
-      "url": "https://my.greenhouse.io/jobs/securityscorecard/8417761",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Do you currently live in Brazil or Argentina and have the right to work there without visa sponsorship?*"
-    },
-    {
-      "timestamp": "2026-12-15T15:02:17",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "5243387",
-      "title": "AI Engineer",
-      "company": "TensorPass",
-      "url": "https://wellfound.com/jobs/5243387-ai-engineer",
-      "status": "failed",
-      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
-    },
-    {
-      "timestamp": "2026-12-15T15:02:17",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "c6dD6AK177yL5aStwn-VhQ",
-      "title": "Senior Backend API Engineer",
-      "company": "Modern Family Law",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=c6dD6AK177yL5aStwn-VhQ",
-      "status": "skipped",
-      "reason": "unanswered_required_question: custom_modal_fields"
-    },
-    {
-      "timestamp": "2026-12-15T15:02:16",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "5094966",
-      "title": "AI Creative Engineer (Social Media)",
-      "company": "Elvoro",
-      "url": "https://wellfound.com/jobs/5094966-ai-creative-engineer-social-media",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Share your best-performing social media posts that you programmatically created"
-    },
-    {
-      "timestamp": "2026-12-15T15:02:14",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "4263154",
-      "title": "Senior Machine Learning Engineer: ML Recall / Search Quality",
-      "company": "Constructor.io",
-      "url": "https://wellfound.com/jobs/4263154-senior-machine-learning-engineer-ml-recall-search-quality",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Which team are you considering?"
-    },
-    {
-      "timestamp": "2026-12-15T15:02:11",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "28e841c45fcd4448",
-      "title": "Machine Learning Engineer - Applied / Product (Lead / Staff+)",
-      "company": "Yobi",
-      "url": "https://www.indeed.com/viewjob?jk=28e841c45fcd4448",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
       "timestamp": "2026-12-15T15:02:09",
       "day": "2026-12-15",
       "platform": "indeed",
@@ -3708,28 +5182,6 @@
       "url": "https://www.indeed.com/viewjob?jk=79be78c2b2fe3f98",
       "status": "submitted",
       "reason": ""
-    },
-    {
-      "timestamp": "2026-12-15T15:02:07",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "HppwSphZI4IcPnE8p7IxGw",
-      "title": "AI Platform and Orchestration Engineer (TS/SCI Required)",
-      "company": "SAJ Technologies",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=HppwSphZI4IcPnE8p7IxGw",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Which container platform did you operate, and how did you implement agent access controls, logging, and tracing?"
-    },
-    {
-      "timestamp": "2026-12-15T15:02:03",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "AsMy3dVVHmn1yjBF8qis0Q",
-      "title": "US Full Stack Engineer (Back-End Leaning)",
-      "company": "Solve Intelligence",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=AsMy3dVVHmn1yjBF8qis0Q",
-      "status": "skipped",
-      "reason": "unanswered_required_question: We are a Mon\u2013Fri, on-site team. Would this work for you?"
     },
     {
       "timestamp": "2026-12-15T15:01:55",
@@ -3743,72 +5195,6 @@
       "reason": ""
     },
     {
-      "timestamp": "2026-12-15T15:01:51",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "061a46b8aec43413",
-      "title": "Senior Machine Learning Engineer, CX",
-      "company": "Coinbase",
-      "url": "https://www.coinbase.com/careers/positions/8292793?gh_jid=8292793",
-      "status": "skipped",
-      "reason": "no_submit_button"
-    },
-    {
-      "timestamp": "2026-12-15T15:01:48",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "xLQMqd7iOI7mEPZDKT3_-g",
-      "title": "Software Engineer - Perception Metrics Platform",
-      "company": "Zoox",
-      "url": "https://www.ziprecruiter.com/jobs-search/5?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=xLQMqd7iOI7mEPZDKT3_-g",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Sponsorship: Do you require sponsorship, or will you require sponsorship in the future for employment authorization in the United States?"
-    },
-    {
-      "timestamp": "2026-12-15T15:01:41",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "WQqPt6eVmPPdY6FcMeYHgQ",
-      "title": "Senior Backend Engineer",
-      "company": "Jeeves",
-      "url": "https://www.ziprecruiter.com/jobs-search/5?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=WQqPt6eVmPPdY6FcMeYHgQ",
-      "status": "skipped",
-      "reason": "unanswered_required_question: How would you rate your professional English fluency?"
-    },
-    {
-      "timestamp": "2026-12-15T15:01:37",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "a08b0bdabe0ea796",
-      "title": "AI Engineer",
-      "company": "Tarpon Health",
-      "url": "https://www.indeed.com/viewjob?jk=a08b0bdabe0ea796",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
-      "timestamp": "2026-12-15T15:01:34",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "LFiGvwqlNAEZnel-vRsjVA",
-      "title": "Software Engineer, Backend",
-      "company": "Mirage",
-      "url": "https://www.ziprecruiter.com/jobs-search/4?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=LFiGvwqlNAEZnel-vRsjVA",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Will you be able to work from our office in Union Square, NYC?"
-    },
-    {
-      "timestamp": "2026-12-15T15:01:33",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "dfc51f1f0441d6fd",
-      "title": "Principal Conversation & Agentic Experience Architect",
-      "company": "Twin Health",
-      "url": "https://www.indeed.com/viewjob?jk=dfc51f1f0441d6fd",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
       "timestamp": "2026-12-15T15:01:29",
       "day": "2026-12-15",
       "platform": "ats",
@@ -3818,149 +5204,6 @@
       "url": "https://careers.airbnb.com/positions/8316130?gh_jid=8316130",
       "status": "submitted",
       "reason": "greenhouse_submitted"
-    },
-    {
-      "timestamp": "2026-12-15T15:01:29",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "XWfG-6ogVsoKVlesQWWGCA",
-      "title": "Senior AI Engineer",
-      "company": "Metropolis",
-      "url": "https://www.ziprecruiter.com/jobs-search/4?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=XWfG-6ogVsoKVlesQWWGCA",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Are you willing and able to commute 4 days a week to our Los Angeles office?"
-    },
-    {
-      "timestamp": "2026-12-15T15:01:29",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "5242570",
-      "title": "Founding AI Engineer (AI Agents)",
-      "company": "BuildG",
-      "url": "https://wellfound.com/jobs/5242570-founding-ai-engineer-ai-agents",
-      "status": "failed",
-      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
-    },
-    {
-      "timestamp": "2026-12-15T15:01:27",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "5243239",
-      "title": "AI Engineer",
-      "company": "LandOffer",
-      "url": "https://wellfound.com/jobs/5243239-ai-engineer",
-      "status": "failed",
-      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
-    },
-    {
-      "timestamp": "2026-12-15T15:01:26",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "5243387",
-      "title": "AI Engineer",
-      "company": "TensorPass",
-      "url": "https://wellfound.com/jobs/5243387-ai-engineer",
-      "status": "failed",
-      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
-    },
-    {
-      "timestamp": "2026-12-15T15:01:25",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "3O0HplisZCpsyiqXQy4plA",
-      "title": "Software Engineer, AI Agents",
-      "company": "Aperio Talent Solutions",
-      "url": "https://www.ziprecruiter.com/jobs-search/4?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=3O0HplisZCpsyiqXQy4plA",
-      "status": "skipped",
-      "reason": "unanswered_required_question: I give Aperio Talent Solutions permission to contact me via text message regarding my interest in employment. Message frequency varies. Message and data rates may apply. Terms | Privacy"
-    },
-    {
-      "timestamp": "2026-12-15T15:01:25",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "5094966",
-      "title": "AI Creative Engineer (Social Media)",
-      "company": "Elvoro",
-      "url": "https://wellfound.com/jobs/5094966-ai-creative-engineer-social-media",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Share your best-performing social media posts that you programmatically created"
-    },
-    {
-      "timestamp": "2026-12-15T15:01:24",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "4263154",
-      "title": "Senior Machine Learning Engineer: ML Recall / Search Quality",
-      "company": "Constructor.io",
-      "url": "https://wellfound.com/jobs/4263154-senior-machine-learning-engineer-ml-recall-search-quality",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Which team are you considering?"
-    },
-    {
-      "timestamp": "2026-12-15T15:01:16",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "htmnmnIwS0ptkFz5S3sEjg",
-      "title": "AI Engineer",
-      "company": "Zyphra",
-      "url": "https://www.ziprecruiter.com/jobs-search/3?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=htmnmnIwS0ptkFz5S3sEjg",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Are you willing to work from our office in San Francisco, California full-time, 3+ days a week?"
-    },
-    {
-      "timestamp": "2026-12-15T15:01:12",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "16d92ac9c3a8d8a9",
-      "title": "AI Solutions Architect",
-      "company": "Cast AI",
-      "url": "https://www.indeed.com/viewjob?jk=16d92ac9c3a8d8a9",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
-      "timestamp": "2026-12-15T15:01:12",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "7WTLPfnjVJp73CIFRuVbtw",
-      "title": "Backend Software Engineer (Infra Engineer)",
-      "company": "IntelliPro Group Inc.",
-      "url": "https://www.ziprecruiter.com/jobs-search/3?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=7WTLPfnjVJp73CIFRuVbtw",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Do you have a valid driver's license?"
-    },
-    {
-      "timestamp": "2026-12-15T15:01:08",
-      "day": "2026-12-15",
-      "platform": "mygreenhouse",
-      "job_id": "artefactjobs:8931095002",
-      "title": "AI Applied Engineer",
-      "company": "Welcome to the Jungle",
-      "url": "https://my.greenhouse.io/jobs/artefactjobs/8931095002",
-      "status": "skipped",
-      "reason": "unanswered_required_question: School*"
-    },
-    {
-      "timestamp": "2026-12-15T15:01:07",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "dtRBqC25QOXCl5Lbc4IbUw",
-      "title": "SOFTWARE ENGINEER - BACK END",
-      "company": "Tillster",
-      "url": "https://www.ziprecruiter.com/jobs-search/3?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=dtRBqC25QOXCl5Lbc4IbUw",
-      "status": "skipped",
-      "reason": "unanswered_required_question: What is your current address?"
-    },
-    {
-      "timestamp": "2026-12-15T15:01:03",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "u-T6b07WhCiBPepr2S8zhw",
-      "title": "Applied AI Engineer (AI-Native Marketplace)",
-      "company": "Worthland",
-      "url": "https://www.ziprecruiter.com/jobs-search/3?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=u-T6b07WhCiBPepr2S8zhw",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Give one example of a pragmatic tradeoff you made when building an AI feature (e.g., prompt vs fine-tune, speed vs accuracy, off-the-shelf vs custom). Why did you choose that path?"
     },
     {
       "timestamp": "2026-12-15T15:01:01",
@@ -3974,391 +5217,6 @@
       "reason": ""
     },
     {
-      "timestamp": "2026-12-15T15:00:59",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "ljyDq4yOYTEiQeI45KiA9Q",
-      "title": "Forward Deployed Engineer, LLM Safety",
-      "company": "Handshake",
-      "url": "https://www.ziprecruiter.com/jobs-search/3?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=ljyDq4yOYTEiQeI45KiA9Q",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Are you willing to relocate for this position if required?"
-    },
-    {
-      "timestamp": "2026-12-15T15:00:52",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "JOTd9I2NIa1u94TQgFr96g",
-      "title": "Applied AI Engineer",
-      "company": "Ironflow AI",
-      "url": "https://www.ziprecruiter.com/jobs-search/3?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=JOTd9I2NIa1u94TQgFr96g",
-      "status": "skipped",
-      "reason": "unanswered_required_question: What\u2019s the most exceptional thing you\u2019ve built, led, or delivered?"
-    },
-    {
-      "timestamp": "2026-12-15T15:00:43",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "xZTEEDQMjEZ5K75dHYdHPQ",
-      "title": "Staff Backend Engineer, Ambient AI",
-      "company": "Commure",
-      "url": "https://www.ziprecruiter.com/jobs-search/2?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=xZTEEDQMjEZ5K75dHYdHPQ",
-      "status": "skipped",
-      "reason": "unanswered_required_question: What is your Python expertise on a 1-5 scale (5 being expert)?"
-    },
-    {
-      "timestamp": "2026-12-15T15:00:40",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "4lNCRHvQWVvSc7aFbA1xpg",
-      "title": "Senior Backend Engineer (Golang & AI Automation)",
-      "company": "EQL Tech",
-      "url": "https://www.ziprecruiter.com/jobs-search/2?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=4lNCRHvQWVvSc7aFbA1xpg",
-      "status": "skipped",
-      "reason": "unanswered_required_question: custom_modal_fields"
-    },
-    {
-      "timestamp": "2026-12-15T15:00:36",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "5242570",
-      "title": "Founding AI Engineer (AI Agents)",
-      "company": "BuildG",
-      "url": "https://wellfound.com/jobs/5242570-founding-ai-engineer-ai-agents",
-      "status": "failed",
-      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
-    },
-    {
-      "timestamp": "2026-12-15T15:00:33",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "5243239",
-      "title": "AI Engineer",
-      "company": "LandOffer",
-      "url": "https://wellfound.com/jobs/5243239-ai-engineer",
-      "status": "failed",
-      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
-    },
-    {
-      "timestamp": "2026-12-15T15:00:32",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "5243387",
-      "title": "AI Engineer",
-      "company": "TensorPass",
-      "url": "https://wellfound.com/jobs/5243387-ai-engineer",
-      "status": "failed",
-      "reason": "GraphQL errors during CreateJobApplication: Sorry, you've reached the maximum number of active applications."
-    },
-    {
-      "timestamp": "2026-12-15T15:00:31",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "J6PG2eikwSed3bUENjSujg",
-      "title": "Member of Technical Staff (Backend Engineering)",
-      "company": "Krew",
-      "url": "https://www.ziprecruiter.com/jobs-search/2?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=J6PG2eikwSed3bUENjSujg",
-      "status": "skipped",
-      "reason": "unanswered_required_question: What's the riskiest career move you've ever made?"
-    },
-    {
-      "timestamp": "2026-12-15T15:00:30",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "5094966",
-      "title": "AI Creative Engineer (Social Media)",
-      "company": "Elvoro",
-      "url": "https://wellfound.com/jobs/5094966-ai-creative-engineer-social-media",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Share your best-performing social media posts that you programmatically created"
-    },
-    {
-      "timestamp": "2026-12-15T15:00:29",
-      "day": "2026-12-15",
-      "platform": "wellfound",
-      "job_id": "4263154",
-      "title": "Senior Machine Learning Engineer: ML Recall / Search Quality",
-      "company": "Constructor.io",
-      "url": "https://wellfound.com/jobs/4263154-senior-machine-learning-engineer-ml-recall-search-quality",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Which team are you considering?"
-    },
-    {
-      "timestamp": "2026-12-15T15:00:28",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "yAgy_Ujx1qILBF6msXJQQg",
-      "title": "Founding Backend Engineer - AI & Data",
-      "company": "Clipbook",
-      "url": "https://www.ziprecruiter.com/jobs-search/2?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=yAgy_Ujx1qILBF6msXJQQg",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Are you available to begin full-time employment immediately?"
-    },
-    {
-      "timestamp": "2026-12-15T15:00:28",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "b55390e1033d8a09",
-      "title": "Director, AI Operations",
-      "company": "IDC Research Inc.",
-      "url": "https://www.indeed.com/viewjob?jk=b55390e1033d8a09",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
-      "timestamp": "2026-12-15T15:00:26",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "9ede15e027bbcc7e",
-      "title": "Policy Lead, AI Infrastructure",
-      "company": "Stripe",
-      "url": "https://stripe.com/jobs/search?gh_jid=8334556",
-      "status": "skipped",
-      "reason": "no_submit_button"
-    },
-    {
-      "timestamp": "2026-12-15T15:00:26",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "fe814a00182b9b9e",
-      "title": "Senior Detection and Deception Engineer, Applied AI, Intelligence",
-      "company": "Censys",
-      "url": "https://www.indeed.com/viewjob?jk=fe814a00182b9b9e",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
-      "timestamp": "2026-12-15T15:00:25",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "3dfe7a866613dae8",
-      "title": "Staff FinOps Engineer, Infrastructure & AI",
-      "company": "Censys",
-      "url": "https://www.indeed.com/viewjob?jk=3dfe7a866613dae8",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
-      "timestamp": "2026-12-15T15:00:20",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "30c5512e62723b40",
-      "title": "Professional Services Consultant - AI Security",
-      "company": "Cato Networks",
-      "url": "https://www.indeed.com/viewjob?jk=30c5512e62723b40",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
-      "timestamp": "2026-12-15T15:00:19",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "kEcP7HSCY9tTOu-d0ir2gQ",
-      "title": "Backend Software Engineer - AI Finance Agent",
-      "company": "Bjak",
-      "url": "https://www.ziprecruiter.com/jobs-search?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=kEcP7HSCY9tTOu-d0ir2gQ",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Do you need a work visa?"
-    },
-    {
-      "timestamp": "2026-12-15T15:00:13",
-      "day": "2026-12-15",
-      "platform": "mygreenhouse",
-      "job_id": "nebius:5028371101",
-      "title": "Senior AI Infrastructure Systems Engineer (R&D / GPU / AI)",
-      "company": "Nebius",
-      "url": "https://my.greenhouse.io/jobs/nebius/5028371101",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Our contracts with the United States Department of Defense require that all Zone 5 Technologies employees are US Citizens- are you currently a US Citizen?*"
-    },
-    {
-      "timestamp": "2026-12-15T15:00:11",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "-I90ItP-ezWS_b9pLMUjoQ",
-      "title": "Forward Deployed Engineer II",
-      "company": "Handshake",
-      "url": "https://www.ziprecruiter.com/jobs-search?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=-I90ItP-ezWS_b9pLMUjoQ",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Are you willing to relocate for this position if required?"
-    },
-    {
-      "timestamp": "2026-12-15T15:00:05",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "VN6tDNuL2grFoiPzbE-r7w",
-      "title": "AI Engineer",
-      "company": "Awesome Motive",
-      "url": "https://www.ziprecruiter.com/jobs-search?search=Backend+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=VN6tDNuL2grFoiPzbE-r7w",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Desired Annual Pay (in USD)"
-    },
-    {
-      "timestamp": "2026-12-15T15:00:03",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "97b9a09d686ee5a4",
-      "title": "Senior AI Engineer - Grafana AI/ML | Ireland | Remote",
-      "company": "Grafanalabs",
-      "url": "https://job-boards.greenhouse.io/grafanalabs/jobs/6278569004",
-      "status": "skipped",
-      "reason": "required_field_empty: Are you based and plan to work from Ireland?*"
-    },
-    {
-      "timestamp": "2026-12-15T14:59:54",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "q9h8GQ6bidaDKjQQawl1uQ",
-      "title": "Senior Software Engineer -- AI Platform",
-      "company": "Intezra, Inc.",
-      "url": "https://www.ziprecruiter.com/jobs-search/10?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=q9h8GQ6bidaDKjQQawl1uQ",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Are you a current or former employee of any government (including any governmental entities at the federal/national, state/provincial, and local levels and including publicly funded institut"
-    },
-    {
-      "timestamp": "2026-12-15T14:59:46",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "2jA07El4v4sKHQWZBIwUjg",
-      "title": "Cloud & Platform Engineering Manager",
-      "company": "RadNet",
-      "url": "https://www.ziprecruiter.com/jobs-search/10?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=2jA07El4v4sKHQWZBIwUjg",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Phone Country Code"
-    },
-    {
-      "timestamp": "2026-12-15T14:59:45",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "5ea49c48041bd077",
-      "title": "Electrical Design Engineer, AI Factory Deployment",
-      "company": "NVIDIA",
-      "url": "https://www.indeed.com/viewjob?jk=5ea49c48041bd077",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
-      "timestamp": "2026-12-15T14:59:44",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "9b8cd472cc8c62ea",
-      "title": "Senior AI and ML HPC Cluster Engineer",
-      "company": "NVIDIA",
-      "url": "https://www.indeed.com/viewjob?jk=9b8cd472cc8c62ea",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
-      "timestamp": "2026-12-15T14:59:42",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "f8a3b5dc81f21e34",
-      "title": "Secure AI Consultant",
-      "company": "Concentrix",
-      "url": "https://www.indeed.com/viewjob?jk=f8a3b5dc81f21e34",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
-      "timestamp": "2026-12-15T14:59:35",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "94HzHwCGT34SjQFu6TUx5g",
-      "title": "Director of Cloud Platform & Operations",
-      "company": "Experlogix",
-      "url": "https://www.ziprecruiter.com/jobs-search/10?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=94HzHwCGT34SjQFu6TUx5g",
-      "status": "skipped",
-      "reason": "unanswered_required_question: How have you led and developed technical teams while improving cloud operations and overall performance?"
-    },
-    {
-      "timestamp": "2026-12-15T14:59:29",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "29e7a120ce27261d",
-      "title": "Staff+ Software Engineer, Multi-Agent Systems",
-      "company": "Anthropic",
-      "url": "https://job-boards.greenhouse.io/anthropic/jobs/5505465008",
-      "status": "skipped",
-      "reason": "required_field_empty: Discover what makes us different - and why AI safety matters: *"
-    },
-    {
-      "timestamp": "2026-12-15T14:59:29",
-      "day": "2026-12-15",
-      "platform": "mygreenhouse",
-      "job_id": "eqtcorporation:5475011008",
-      "title": "AI Engineer I/II/III",
-      "company": "EQT Corporation",
-      "url": "https://my.greenhouse.io/jobs/eqtcorporation/5475011008",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Do you have 2+ years of professional software development experience? *"
-    },
-    {
-      "timestamp": "2026-12-15T14:59:28",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "hTJhT7eBN-YHxyZebiey2Q",
-      "title": "Cloud Engineer (Mid)",
-      "company": "Spry Methods",
-      "url": "https://www.ziprecruiter.com/jobs-search/10?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=hTJhT7eBN-YHxyZebiey2Q",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Current Address"
-    },
-    {
-      "timestamp": "2026-12-15T14:59:25",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "MggreqtoaClivPcgvPzz5A",
-      "title": "Cloud Engineer",
-      "company": "Nyla Technology Solutions",
-      "url": "https://www.ziprecruiter.com/jobs-search/10?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=MggreqtoaClivPcgvPzz5A",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Are you a current or former employee of any government (including any governmental entities at the federal/national, state/provincial, and local levels and including publicly funded institut"
-    },
-    {
-      "timestamp": "2026-12-15T14:59:13",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "9lwnhnGUwyh7xAWpLwwNFQ",
-      "title": "Staff Cloud Security Engineer",
-      "company": "Serve Robotics",
-      "url": "https://www.ziprecruiter.com/jobs-search/9?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=9lwnhnGUwyh7xAWpLwwNFQ",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Have you personally implemented cloud security controls in Google Cloud or AWS? What did you build or change?"
-    },
-    {
-      "timestamp": "2026-12-15T14:59:12",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "47486d8328dd4a3f",
-      "title": "Industry Executive, Intel Community (AI Transformation)",
-      "company": "Databricks",
-      "url": "https://databricks.com/company/careers/open-positions/job?gh_jid=8948986002",
-      "status": "failed",
-      "reason": "greenhouse_validation: Please confirm whether any of the below applies to you. Select all that apply. N"
-    },
-    {
-      "timestamp": "2026-12-15T14:59:09",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "IX3Iu8mGOrhaMlVsgm3lmg",
-      "title": "Principal Software Engineer, AI & Agentic Systems (Remote)",
-      "company": "Urrly",
-      "url": "https://www.ziprecruiter.com/jobs-search/9?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=IX3Iu8mGOrhaMlVsgm3lmg",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Are you willing and able to work full-time in this role?"
-    },
-    {
-      "timestamp": "2026-12-15T14:59:05",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "7L3DpshBwmn_dp50o6srMQ",
-      "title": "Principal Software Engineer (Cloud and AI Platforms)",
-      "company": "BlueFlag LLP",
-      "url": "https://www.ziprecruiter.com/jobs-search/9?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=7L3DpshBwmn_dp50o6srMQ",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Which programming language do you have the most experience in?"
-    },
-    {
       "timestamp": "2026-12-15T14:59:01",
       "day": "2026-12-15",
       "platform": "indeed",
@@ -4370,105 +5228,6 @@
       "reason": ""
     },
     {
-      "timestamp": "2026-12-15T14:59:01",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "rTg40KVZl30pfohEFzChRQ",
-      "title": "Cloud Software Engineer, Level 3",
-      "company": "Independent Software",
-      "url": "https://www.ziprecruiter.com/jobs-search/9?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=rTg40KVZl30pfohEFzChRQ",
-      "status": "skipped",
-      "reason": "unanswered_required_question: If yes, what agency conducted the polygraph?  Note: The Department of Defense (DoD) itself does not conduct polygraphs. Please list the specific agency within the IC that issued your polygra"
-    },
-    {
-      "timestamp": "2026-12-15T14:58:56",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "NO4VzswUtPGWiopAjUK3OA",
-      "title": "SENIOR PALO ALTO CLOUD ENGINEER",
-      "company": "Hutchison Technology LLC",
-      "url": "https://www.ziprecruiter.com/jobs-search/9?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=NO4VzswUtPGWiopAjUK3OA",
-      "status": "skipped",
-      "reason": "unanswered_required_question: custom_modal_fields"
-    },
-    {
-      "timestamp": "2026-12-15T14:58:50",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "41fcdb6c2b1ef107",
-      "title": "AI Product Analyst, Market Intelligence, Singapore",
-      "company": "Point72",
-      "url": "https://boards.greenhouse.io/point72/jobs/8630027002?gh_jid=8630027002",
-      "status": "skipped",
-      "reason": "required_field_empty: In which language(s) are you fluent (written) other than English?*"
-    },
-    {
-      "timestamp": "2026-12-15T14:58:45",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "kIEitJOE4jWCmr9PE1pdsw",
-      "title": "Cloud Engineer",
-      "company": "Analytica",
-      "url": "https://www.ziprecruiter.com/jobs-search/8?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=kIEitJOE4jWCmr9PE1pdsw",
-      "status": "skipped",
-      "reason": "unanswered_required_question: What is your current work authorization status?"
-    },
-    {
-      "timestamp": "2026-12-15T14:58:42",
-      "day": "2026-12-15",
-      "platform": "mygreenhouse",
-      "job_id": "honehealth:5496117008",
-      "title": "Machine Learning Engineer - Health AI",
-      "company": "Hone Health",
-      "url": "https://my.greenhouse.io/jobs/honehealth/5496117008",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Remote work*"
-    },
-    {
-      "timestamp": "2026-12-15T14:58:37",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "BLScarlPOeFAIAabYQLNRA",
-      "title": "Senior Site Reliability Engineer",
-      "company": "Encord",
-      "url": "https://www.ziprecruiter.com/jobs-search/8?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=BLScarlPOeFAIAabYQLNRA",
-      "status": "skipped",
-      "reason": "unanswered_required_question: This role is based out of our office in the city where it is posted, with an expectation of 4 days a week in-person at your assigned location. Does that work for you?"
-    },
-    {
-      "timestamp": "2026-12-15T14:58:29",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "FhO86U3aZuVD9CC9EUgbIQ",
-      "title": "Senior Software Engineer -AI",
-      "company": "MetTel",
-      "url": "https://www.ziprecruiter.com/jobs-search/8?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=FhO86U3aZuVD9CC9EUgbIQ",
-      "status": "skipped",
-      "reason": "unanswered_required_question: What are your strongest coding languages?  Pls clarify."
-    },
-    {
-      "timestamp": "2026-12-15T14:58:26",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "Y_EfMRL3cvbH1P8ReVDdgQ",
-      "title": "Cloud Infrastructure Engineer II (Azure)",
-      "company": "The Wonderful Company",
-      "url": "https://www.ziprecruiter.com/jobs-search/8?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=Y_EfMRL3cvbH1P8ReVDdgQ",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Will you now or in the future require sponsorship for employment Visa status (ex: H-1B , TN)?"
-    },
-    {
-      "timestamp": "2026-12-15T14:58:25",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "c69b795fc225f9ec",
-      "title": "Transmission Application Engineer - Agentic AI",
-      "company": "EPRI Europe DAC",
-      "url": "https://www.indeed.com/viewjob?jk=c69b795fc225f9ec",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
       "timestamp": "2026-12-15T14:58:24",
       "day": "2026-12-15",
       "platform": "indeed",
@@ -4478,72 +5237,6 @@
       "url": "https://www.indeed.com/viewjob?jk=a6f3777ad76db764",
       "status": "submitted",
       "reason": ""
-    },
-    {
-      "timestamp": "2026-12-15T14:58:24",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "3efb7667403e8856",
-      "title": "AI Solution Strategist",
-      "company": "Nice",
-      "url": "https://boards.eu.greenhouse.io/nice/jobs/4877883101?gh_jid=4877883101",
-      "status": "failed",
-      "reason": "greenhouse_validation: For research purposes only and unrelated to your application, please select the"
-    },
-    {
-      "timestamp": "2026-12-15T14:58:12",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "cqrRJvY-Ivo6bjHu14Oi5A",
-      "title": "AI/ML Engineer / Architect (hybrid, minimal travel)",
-      "company": "Vitaver and Associates, Inc.",
-      "url": "https://www.ziprecruiter.com/jobs-search/7?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=cqrRJvY-Ivo6bjHu14Oi5A",
-      "status": "skipped",
-      "reason": "unanswered_required_question: When will you become available?"
-    },
-    {
-      "timestamp": "2026-12-15T14:58:07",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "dZfIToSvuUMtWEZg3vekbA",
-      "title": "Senior Cloud Platform Engineer",
-      "company": "DOUGLAS ELLIMAN OF LI LLC",
-      "url": "https://www.ziprecruiter.com/jobs-search/7?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=dZfIToSvuUMtWEZg3vekbA",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Do you have an active Real Estate License?"
-    },
-    {
-      "timestamp": "2026-12-15T14:58:07",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "1a1b756c04d2a7b2",
-      "title": "Staff AI Operations Lead",
-      "company": "Honeycomb",
-      "url": "https://job-boards.greenhouse.io/honeycomb/jobs/5449331008",
-      "status": "skipped",
-      "reason": "required_field_empty: Please select the state in which you currently reside*"
-    },
-    {
-      "timestamp": "2026-12-15T14:58:04",
-      "day": "2026-12-15",
-      "platform": "mygreenhouse",
-      "job_id": "541:8972664002",
-      "title": "Senior Platform Engineer - AI Resilience & Security Enhancements (Contract)",
-      "company": "Form3 (via Otta)",
-      "url": "https://my.greenhouse.io/jobs/541/8972664002",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Where are you currently located? *"
-    },
-    {
-      "timestamp": "2026-12-15T14:58:02",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "j8b31n94wWZbvT8KstDFug",
-      "title": "Application Security Engineer (AI Governance & Cloud Security)",
-      "company": "Reveal",
-      "url": "https://www.ziprecruiter.com/jobs-search/7?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=j8b31n94wWZbvT8KstDFug",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Which cloud platform have you secured most extensively (AWS, Azure, or GCP)?"
     },
     {
       "timestamp": "2026-12-15T14:57:57",
@@ -4557,28 +5250,6 @@
       "reason": ""
     },
     {
-      "timestamp": "2026-12-15T14:57:51",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "e448a818b8020f65",
-      "title": "Senior Software Engineer (Medhub / AI Insurance SaaS)",
-      "company": "Evolutioniq",
-      "url": "https://job-boards.greenhouse.io/evolutioniq/jobs/6261794004",
-      "status": "skipped",
-      "reason": "required_field_empty: Do you have at least 3 years of Python coding experience shipping code into production in a team development environment?*"
-    },
-    {
-      "timestamp": "2026-12-15T14:57:51",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "lVm-rG8FEfIEpDDQmGsbFQ",
-      "title": "Data & AI Forward Deployed Engineer",
-      "company": "RevStar",
-      "url": "https://www.ziprecruiter.com/jobs-search/7?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=lVm-rG8FEfIEpDDQmGsbFQ",
-      "status": "skipped",
-      "reason": "unanswered_required_question: custom_modal_fields"
-    },
-    {
       "timestamp": "2026-12-15T14:57:49",
       "day": "2026-12-15",
       "platform": "indeed",
@@ -4588,39 +5259,6 @@
       "url": "https://www.indeed.com/viewjob?jk=bfb329b868d79ed6",
       "status": "submitted",
       "reason": ""
-    },
-    {
-      "timestamp": "2026-12-15T14:57:39",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "5336fd3e4db9a4e9",
-      "title": "Global Head of Applied AI Engineering, SMB / Mid-Market",
-      "company": "Openai",
-      "url": "https://jobs.ashbyhq.com/openai/07fddd60-30a7-45fb-8564-f0ad1cd75716",
-      "status": "skipped",
-      "reason": "expired_posting"
-    },
-    {
-      "timestamp": "2026-12-15T14:57:31",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "302df51aaacd163b",
-      "title": "Senior Staff Machine Learning Engineer - Content Platform",
-      "company": "Spotify",
-      "url": "https://jobs.lever.co/spotify/499543e3-78e7-473a-8a1d-a82ce9ce9030/apply",
-      "status": "skipped",
-      "reason": "expired_posting"
-    },
-    {
-      "timestamp": "2026-12-15T14:57:31",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "JagquHr-WDo-gCKN0qE2rA",
-      "title": "Cloud Software Engineer 3 - (ReactJS, Python, AWS)",
-      "company": "Akina, Inc.",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=JagquHr-WDo-gCKN0qE2rA",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Current Security Clearance"
     },
     {
       "timestamp": "2026-12-15T14:57:24",
@@ -4634,50 +5272,6 @@
       "reason": "greenhouse_submitted"
     },
     {
-      "timestamp": "2026-12-15T14:57:24",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "_zmWCfK6Y8nk7GZWdznXiQ",
-      "title": "AI Software Engineer",
-      "company": "Credence",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=_zmWCfK6Y8nk7GZWdznXiQ",
-      "status": "skipped",
-      "reason": "unanswered_required_question: I understand employment with Company is also contingent on my providing sufficient documentation necessary to establish my identity and eligibility to work in the United States. \u2028\u2028If employe"
-    },
-    {
-      "timestamp": "2026-12-15T14:57:21",
-      "day": "2026-12-15",
-      "platform": "mygreenhouse",
-      "job_id": "opensesame:8435728",
-      "title": "Applied AI Engineer, Internal Automation",
-      "company": "OpenSesame",
-      "url": "https://my.greenhouse.io/jobs/opensesame/8435728",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Are you legally authorized to work in the United States?*"
-    },
-    {
-      "timestamp": "2026-12-15T14:57:16",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "a08b0bdabe0ea796",
-      "title": "AI Engineer",
-      "company": "Tarpon Health",
-      "url": "https://www.indeed.com/viewjob?jk=a08b0bdabe0ea796",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
-      "timestamp": "2026-12-15T14:57:16",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "ancbirvOqusdHvRJBYGHjw",
-      "title": "Cloud Engineer- Data/AI Focused",
-      "company": "Innovative Solutions",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=ancbirvOqusdHvRJBYGHjw",
-      "status": "skipped",
-      "reason": "unanswered_required_question: What state do you reside in?"
-    },
-    {
       "timestamp": "2026-12-15T14:57:15",
       "day": "2026-12-15",
       "platform": "indeed",
@@ -4687,270 +5281,6 @@
       "url": "https://www.indeed.com/viewjob?jk=3da7e621ff91aa82",
       "status": "submitted",
       "reason": ""
-    },
-    {
-      "timestamp": "2026-12-15T14:57:15",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "c298e90fe4e99f4e",
-      "title": "AI Security Software Engineer (Starshield)",
-      "company": "Spacex",
-      "url": "https://boards.greenhouse.io/spacex/jobs/8880570002?gh_jid=8880570002",
-      "status": "skipped",
-      "reason": "required_field_empty: GPA (Undergraduate)*"
-    },
-    {
-      "timestamp": "2026-12-15T14:57:08",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "Hv3r9piPOYYkui5m1Uqgww",
-      "title": "Cloud Infrastructure Engineer",
-      "company": "PlanetArt",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=Hv3r9piPOYYkui5m1Uqgww",
-      "status": "skipped",
-      "reason": "unanswered_required_question: This role involves occasional collaboration with our China-based team. Do you have any proficiency in Mandarin (spoken or written) that could support communication? This is not a requirement"
-    },
-    {
-      "timestamp": "2026-12-15T14:57:04",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "Xd4D98322cAjrbMYbDgYCg",
-      "title": "Security Engineer - Senior Associate",
-      "company": "PwC Fintech Engineering (US)",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=Xd4D98322cAjrbMYbDgYCg",
-      "status": "skipped",
-      "reason": "unanswered_required_question: custom_modal_fields"
-    },
-    {
-      "timestamp": "2026-12-15T14:56:52",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "Jxjxtf3qT1ub-htFF1C_8Q",
-      "title": "Senior Agentic AI Engineer - Cloud Solutions",
-      "company": "Computer Task Group, Inc",
-      "url": "https://www.ziprecruiter.com/jobs-search/5?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=Jxjxtf3qT1ub-htFF1C_8Q",
-      "status": "skipped",
-      "reason": "unanswered_required_question: custom_modal_fields"
-    },
-    {
-      "timestamp": "2026-12-15T14:56:44",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "WGDekzMhNf9Q5QBDt_409g",
-      "title": "Cloud Engineer",
-      "company": "US AI",
-      "url": "https://www.ziprecruiter.com/jobs-search/5?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=WGDekzMhNf9Q5QBDt_409g",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Are you comfortable with working at our location - North Bethesda, MD?"
-    },
-    {
-      "timestamp": "2026-12-15T14:56:42",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "89a645d1b0ba2b27",
-      "title": "Software Engineer, AI-Native",
-      "company": "Libra Solutions",
-      "url": "https://www.indeed.com/viewjob?jk=89a645d1b0ba2b27",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Employers can find you\nYour profile can appear in employer searches on Indeed, and they can contact you."
-    },
-    {
-      "timestamp": "2026-12-15T14:56:36",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "7ZeMrFAZuTtqz4wx-7_iTA",
-      "title": "Azure DevOps AI Infrastructure Engineer",
-      "company": "Axogen",
-      "url": "https://www.ziprecruiter.com/jobs-search/5?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=7ZeMrFAZuTtqz4wx-7_iTA",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Do you have any relatives or household members working at Axogen or an Axogen partner currently? If yes, who?"
-    },
-    {
-      "timestamp": "2026-12-15T14:56:35",
-      "day": "2026-12-15",
-      "platform": "mygreenhouse",
-      "job_id": "opensesame:8435659",
-      "title": "AI Automation Engineer",
-      "company": "OpenSesame",
-      "url": "https://my.greenhouse.io/jobs/opensesame/8435659",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Are you legally authorized to work in the United States?*"
-    },
-    {
-      "timestamp": "2026-12-15T14:56:32",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "bKHNumoDtC7GZiy03XVv8g",
-      "title": "Staff AI Engineer",
-      "company": "EchoStar",
-      "url": "https://www.ziprecruiter.com/jobs-search/5?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=bKHNumoDtC7GZiy03XVv8g",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Phone Country Code"
-    },
-    {
-      "timestamp": "2026-12-15T14:56:30",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "6ab77f51ee4a7d46",
-      "title": "Nearby AI Business Growth Lead",
-      "company": "Newsbreak",
-      "url": "https://job-boards.greenhouse.io/newsbreak/jobs/4716182006",
-      "status": "skipped",
-      "reason": "expired_posting"
-    },
-    {
-      "timestamp": "2026-12-15T14:56:22",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "e3904a903079bf2a",
-      "title": "Machine Learning Intern (PhD) - Summer 2027",
-      "company": "Doordashusa",
-      "url": "https://job-boards.greenhouse.io/doordashusa/jobs/8233953",
-      "status": "skipped",
-      "reason": "required_field_empty: Would you like to receive communications via SMS and/or WhatsApp to the number provided [above or during the application process] about your application process? Message & data r"
-    },
-    {
-      "timestamp": "2026-12-15T14:56:21",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "a5F2pxi8Q14OZwLOidZbOg",
-      "title": "Senior Software Engineer - Back End",
-      "company": "Paradigm",
-      "url": "https://www.ziprecruiter.com/jobs-search/4?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=a5F2pxi8Q14OZwLOidZbOg",
-      "status": "skipped",
-      "reason": "unanswered_required_question: To be eligible for this role, you must reside within 120 miles of one of the following hub locations. Which location would you prefer to report to?"
-    },
-    {
-      "timestamp": "2026-12-15T14:56:14",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "6INShvxTTz3eL_HJhM19wg",
-      "title": "Cybersecurity Cloud Engineer - Recent Graduate",
-      "company": "Visionary Technology Consultants",
-      "url": "https://www.ziprecruiter.com/jobs-search/4?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=6INShvxTTz3eL_HJhM19wg",
-      "status": "skipped",
-      "reason": "unanswered_required_question: custom_modal_fields"
-    },
-    {
-      "timestamp": "2026-12-15T14:56:02",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "2iXaXYN8qNacgqS9_38Ezg",
-      "title": "AI Product Architect",
-      "company": "Arbitration Forums Inc.",
-      "url": "https://www.ziprecruiter.com/jobs-search/3?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=2iXaXYN8qNacgqS9_38Ezg",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Are you legally authorized to work in the United States without employer sponsorship (now or in the future)?"
-    },
-    {
-      "timestamp": "2026-12-15T14:55:55",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "IrigQfLhX09VLFvDdn-sWw",
-      "title": "AI Software Engineer",
-      "company": "CapCenter",
-      "url": "https://www.ziprecruiter.com/jobs-search/3?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=IrigQfLhX09VLFvDdn-sWw",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Do you currently possess a Bachelor's Degree?"
-    },
-    {
-      "timestamp": "2026-12-15T14:55:54",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "c396801987f10b7a",
-      "title": "Territory Account Executive (AI & Digital Natives)",
-      "company": "Cloudflare",
-      "url": "https://boards.greenhouse.io/cloudflare/jobs/7804941?gh_jid=7804941",
-      "status": "skipped",
-      "reason": "required_field_empty: Do you have at least 1 years of sales experience within cybersecurity?*"
-    },
-    {
-      "timestamp": "2026-12-15T14:55:51",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "HvsO8ohZytrimEHZQvQODQ",
-      "title": "Cloud Engineer",
-      "company": "DALAVE LLC",
-      "url": "https://www.ziprecruiter.com/jobs-search/3?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=HvsO8ohZytrimEHZQvQODQ",
-      "status": "skipped",
-      "reason": "unanswered_required_question: How soon can you join?"
-    },
-    {
-      "timestamp": "2026-12-15T14:55:50",
-      "day": "2026-12-15",
-      "platform": "mygreenhouse",
-      "job_id": "whitetech:5058438101",
-      "title": "(FDE)/ AI Solutions Engineer",
-      "company": "WhiteTech",
-      "url": "https://my.greenhouse.io/jobs/whitetech/5058438101",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Please specify the country where you reside*"
-    },
-    {
-      "timestamp": "2026-12-15T14:55:46",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "cBZhnyzjXUvqYRa0KICmYA",
-      "title": "Software Engineer - Cloud",
-      "company": "Carnegie Robotics",
-      "url": "https://www.ziprecruiter.com/jobs-search/3?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=cBZhnyzjXUvqYRa0KICmYA",
-      "status": "skipped",
-      "reason": "unanswered_required_question: What 2 or 3 program languages are you most comfortable with?"
-    },
-    {
-      "timestamp": "2026-12-15T14:55:42",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "5NoumK-9QhSB9-zViqrVrg",
-      "title": "AI Engineer",
-      "company": "Interon IT Solutions",
-      "url": "https://www.ziprecruiter.com/jobs-search/3?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=5NoumK-9QhSB9-zViqrVrg",
-      "status": "skipped",
-      "reason": "unanswered_required_question: 3. If you require sponsorship, please indicate your current U.S. work authorization (optional):"
-    },
-    {
-      "timestamp": "2026-12-15T14:55:36",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "vzJcRRF6Bl0LNJPsf0RHlw",
-      "title": "Cloud Systems Engineer- Azure/ AWS/ GCP",
-      "company": "LH Global Consulting",
-      "url": "https://www.ziprecruiter.com/jobs-search/3?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=vzJcRRF6Bl0LNJPsf0RHlw",
-      "status": "skipped",
-      "reason": "unanswered_required_question: custom_modal_fields"
-    },
-    {
-      "timestamp": "2026-12-15T14:55:32",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "a6f3777ad76db764",
-      "title": "Staff ML/AI Platform Engineer",
-      "company": "BetterHelp",
-      "url": "https://www.indeed.com/viewjob?jk=a6f3777ad76db764",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
-      "timestamp": "2026-12-15T14:55:31",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "a08b0bdabe0ea796",
-      "title": "AI Engineer",
-      "company": "Tarpon Health",
-      "url": "https://www.indeed.com/viewjob?jk=a08b0bdabe0ea796",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
-      "timestamp": "2026-12-15T14:55:29",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "3da7e621ff91aa82",
-      "title": "Junior Data Engineer w/ AI/ML/Kafka Streaming",
-      "company": "Ayushi Software Services Group, Inc",
-      "url": "https://www.indeed.com/viewjob?jk=3da7e621ff91aa82",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
     },
     {
       "timestamp": "2026-12-15T14:55:28",
@@ -4964,28 +5294,6 @@
       "reason": ""
     },
     {
-      "timestamp": "2026-12-15T14:55:28",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "89a645d1b0ba2b27",
-      "title": "Software Engineer, AI-Native",
-      "company": "Libra Solutions",
-      "url": "https://www.indeed.com/viewjob?jk=89a645d1b0ba2b27",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
-      "timestamp": "2026-12-15T14:55:28",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "8c42c1ed861907b5",
-      "title": "Member of Technical Staff, Agent Code",
-      "company": "Cohere",
-      "url": "https://jobs.ashbyhq.com/cohere/70a8dc77-ac84-4790-aff6-13b4dcd4554a",
-      "status": "skipped",
-      "reason": "ashby_unknown_result_after_submit"
-    },
-    {
       "timestamp": "2026-12-15T14:55:17",
       "day": "2026-12-15",
       "platform": "ziprecruiter",
@@ -4997,83 +5305,6 @@
       "reason": ""
     },
     {
-      "timestamp": "2026-12-15T14:55:15",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "7e92974a9f09b4e7",
-      "title": "Software Engineer, Agent - Retail",
-      "company": "Sierra",
-      "url": "https://jobs.ashbyhq.com/Sierra/c729c633-0376-436e-8f2b-1501088b85b0",
-      "status": "failed",
-      "reason": "ashby_validation: Your form needs corrections"
-    },
-    {
-      "timestamp": "2026-12-15T14:55:11",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "4rRJIgL4pn4Hcn7KVhvoUg",
-      "title": "Junior Full Stack Software Engineer AI and Cloud Applications",
-      "company": "Agility Technologies Inc",
-      "url": "https://www.ziprecruiter.com/jobs-search/2?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=4rRJIgL4pn4Hcn7KVhvoUg",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Do you have 1\u00e2\u0080\u00932 years of software development experience"
-    },
-    {
-      "timestamp": "2026-12-15T14:55:04",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "2WgJLaqKeVjiaps59xNiig",
-      "title": "AI Engineer",
-      "company": "WealthPlus",
-      "url": "https://www.ziprecruiter.com/jobs-search/2?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=2WgJLaqKeVjiaps59xNiig",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Are you commutable to NYC?"
-    },
-    {
-      "timestamp": "2026-12-15T14:54:59",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "5ea49c48041bd077",
-      "title": "Electrical Design Engineer, AI Factory Deployment",
-      "company": "NVIDIA",
-      "url": "https://www.indeed.com/viewjob?jk=5ea49c48041bd077",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
-      "timestamp": "2026-12-15T14:54:58",
-      "day": "2026-12-15",
-      "platform": "mygreenhouse",
-      "job_id": "world4822stri986des:5460395008",
-      "title": "Senior AI Engineer",
-      "company": "WorldStrides",
-      "url": "https://my.greenhouse.io/jobs/world4822stri986des/5460395008",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Are you at least 18 years of age?*"
-    },
-    {
-      "timestamp": "2026-12-15T14:54:58",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "Jo3k7Ga4y89QF0Pvog3eYA",
-      "title": "AI Engineer",
-      "company": "Provectus",
-      "url": "https://www.ziprecruiter.com/jobs-search/2?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=Jo3k7Ga4y89QF0Pvog3eYA",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Do you have hands-on experience with Claude, Claude Code, and Cowork (skills, workflows, MCP, integrations, connectors, and custom harnesses)?"
-    },
-    {
-      "timestamp": "2026-12-15T14:54:58",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "f8a3b5dc81f21e34",
-      "title": "Secure AI Consultant",
-      "company": "Concentrix",
-      "url": "https://www.indeed.com/viewjob?jk=f8a3b5dc81f21e34",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
       "timestamp": "2026-12-15T14:54:57",
       "day": "2026-12-15",
       "platform": "ats",
@@ -5083,171 +5314,6 @@
       "url": "https://job-boards.greenhouse.io/gitlab/jobs/8909618002",
       "status": "submitted",
       "reason": "greenhouse_submitted"
-    },
-    {
-      "timestamp": "2026-12-15T14:54:54",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "dcsd45wyPoRl73dMpF9gQQ",
-      "title": "Sr. Cloud Engineering",
-      "company": "TEKsystems",
-      "url": "https://www.ziprecruiter.com/jobs-search/2?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=dcsd45wyPoRl73dMpF9gQQ",
-      "status": "skipped",
-      "reason": "unanswered_required_question: What is the desired pay range you'll consider for this position and others like it?"
-    },
-    {
-      "timestamp": "2026-12-15T14:54:53",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "b55390e1033d8a09",
-      "title": "Director, AI Operations",
-      "company": "IDC Research Inc.",
-      "url": "https://www.indeed.com/viewjob?jk=b55390e1033d8a09",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
-      "timestamp": "2026-12-15T14:54:46",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "ib0TxNV_NrziscwFuDPExg",
-      "title": "Staff DevOps Engineer",
-      "company": "Shield",
-      "url": "https://www.ziprecruiter.com/jobs-search?search=AI+Cloud+Engineer&location=United+States&refine_by_location_type=remote&lk=ib0TxNV_NrziscwFuDPExg",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Shield AI provides technology, services, and support to the United States military and allied forces with their various missions. If selected for employment with Shield AI, your contribution"
-    },
-    {
-      "timestamp": "2026-12-15T14:54:45",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "cef7fafce19f1c78",
-      "title": "Senior Machine Learning Engineer",
-      "company": "AAA Life Insurance Company",
-      "url": "https://www.indeed.com/viewjob?jk=cef7fafce19f1c78",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
-      "timestamp": "2026-12-15T14:54:45",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "eb9e563b63f88ae0",
-      "title": "Machine Learning Research Intern (Summer 2027)",
-      "company": "Scaleai",
-      "url": "https://job-boards.greenhouse.io/scaleai/jobs/4735665005",
-      "status": "skipped",
-      "reason": "required_field_empty: Discipline*"
-    },
-    {
-      "timestamp": "2026-12-15T14:54:37",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "da4107ac37eb4b9e",
-      "title": "Senior Product Manager, AI CICD",
-      "company": "Chainguard",
-      "url": "https://www.indeed.com/viewjob?jk=da4107ac37eb4b9e",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Are you legally authorized to work in the United States WITHOUT the need for sponsorship either now or in the future?\u00a0*"
-    },
-    {
-      "timestamp": "2026-12-15T14:54:25",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "9ieEzRJLSfZM84S0aiL-og",
-      "title": "Senior Developer Experience (DevX) & AI Workflow Orchestration Engineer",
-      "company": "Sourcepass",
-      "url": "https://www.ziprecruiter.com/jobs-search?search=AI+Workflow+Developer&location=United+States&refine_by_location_type=remote&lk=9ieEzRJLSfZM84S0aiL-og",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Are you from the Philippines?"
-    },
-    {
-      "timestamp": "2026-12-15T14:54:21",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "rm_Ma_wyNEi2QP_vhvAX-w",
-      "title": "AI Developer",
-      "company": "INFOSYS NOVA HOLDINGS LLC",
-      "url": "https://www.ziprecruiter.com/jobs-search?search=AI+Workflow+Developer&location=United+States&refine_by_location_type=remote&lk=rm_Ma_wyNEi2QP_vhvAX-w",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Ethnicity"
-    },
-    {
-      "timestamp": "2026-12-15T14:54:19",
-      "day": "2026-12-15",
-      "platform": "ats",
-      "job_id": "3f4160ee710661e9",
-      "title": "Staff Product Manager, AI Inference",
-      "company": "Coreweave",
-      "url": "https://coreweave.com/careers/job?4720733006&board=coreweave&gh_jid=4720733006",
-      "status": "failed",
-      "reason": "greenhouse_validation: For which location are you applying? *"
-    },
-    {
-      "timestamp": "2026-12-15T14:54:13",
-      "day": "2026-12-15",
-      "platform": "mygreenhouse",
-      "job_id": "censys:8982830002",
-      "title": "Senior Detection and Deception Engineer, Applied AI, Intelligence",
-      "company": "Censys",
-      "url": "https://my.greenhouse.io/jobs/censys/8982830002",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Do you now, or will you in the future, require sponsorship to work in the US? *"
-    },
-    {
-      "timestamp": "2026-12-15T14:54:06",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "RB1vOPxJfcwR2uDYyaO7dw",
-      "title": "Senior Applications Developer",
-      "company": "Akima",
-      "url": "https://www.ziprecruiter.com/jobs-search/10?search=AI+Integration+Developer&location=United+States&refine_by_location_type=remote&lk=RB1vOPxJfcwR2uDYyaO7dw",
-      "status": "skipped",
-      "reason": "unanswered_required_question: custom_modal_fields"
-    },
-    {
-      "timestamp": "2026-12-15T14:53:59",
-      "day": "2026-12-15",
-      "platform": "ziprecruiter",
-      "job_id": "-6L3fSLrSzMjLInqiL2c5A",
-      "title": "Senior Integration Developer",
-      "company": "JPC Partners",
-      "url": "https://www.ziprecruiter.com/jobs-search/10?search=AI+Integration+Developer&location=United+States&refine_by_location_type=remote&lk=-6L3fSLrSzMjLInqiL2c5A",
-      "status": "skipped",
-      "reason": "unanswered_required_question: custom_modal_fields"
-    },
-    {
-      "timestamp": "2026-12-15T14:53:57",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "3dfe7a866613dae8",
-      "title": "Staff FinOps Engineer, Infrastructure & AI",
-      "company": "Censys",
-      "url": "https://www.indeed.com/viewjob?jk=3dfe7a866613dae8",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
-      "timestamp": "2026-12-15T14:53:56",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "c69b795fc225f9ec",
-      "title": "Transmission Application Engineer - Agentic AI",
-      "company": "EPRI Europe DAC",
-      "url": "https://www.indeed.com/viewjob?jk=c69b795fc225f9ec",
-      "status": "skipped",
-      "reason": "unavailable_offsite_ats"
-    },
-    {
-      "timestamp": "2026-12-15T14:53:54",
-      "day": "2026-12-15",
-      "platform": "indeed",
-      "job_id": "bfb329b868d79ed6",
-      "title": "Sr Ethernet AI Network Engineer",
-      "company": "Vailexa",
-      "url": "https://www.indeed.com/viewjob?jk=bfb329b868d79ed6",
-      "status": "skipped",
-      "reason": "unanswered_required_question: Are you legally authorized to work in the United States WITHOUT the need for sponsorship either now or in the future?\u00a0*"
     },
     {
       "timestamp": "2026-12-15T14:53:36",
@@ -6964,78 +7030,13 @@
       "url": "https://www.glassdoor.co.uk/job-listing/ai-engineer-mvf-JV_IC2671300_KO0,11_KE12,15.htm?jl=1010297796955",
       "status": "submitted",
       "reason": ""
-    },
-    {
-      "timestamp": "2026-12-12T00:47:16",
-      "day": "2026-12-12",
-      "platform": "glassdoor",
-      "job_id": "glassdoor:gb:eer-linuxrecruit-JV-IC2671300-KO0-29-KE30-42-htm",
-      "title": "Founding AI Platform Engineer",
-      "company": "",
-      "url": "https://www.glassdoor.co.uk/job-listing/founding-ai-platform-engineer-linuxrecruit-JV_IC2671300_KO0,29_KE30,42.htm?jl=1010340002600",
-      "status": "submitted",
-      "reason": ""
-    },
-    {
-      "timestamp": "2026-12-12T00:46:42",
-      "day": "2026-12-12",
-      "platform": "glassdoor",
-      "job_id": "glassdoor:gb:lliam-grant-sons-JV-IC3299134-KO0-22-KE23-41-htm",
-      "title": "AI & Automation Engineer",
-      "company": "",
-      "url": "https://www.glassdoor.co.uk/job-listing/ai-automation-engineer-william-grant-sons-JV_IC3299134_KO0,22_KE23,41.htm?jl=1010341639694",
-      "status": "submitted",
-      "reason": ""
-    },
-    {
-      "timestamp": "2026-12-12T00:46:07",
-      "day": "2026-12-12",
-      "platform": "glassdoor",
-      "job_id": "glassdoor:gb:ineer-ftc-masabi-JV-IC2671300-KO0-15-KE16-22-htm",
-      "title": "AI Engineer (FTC)",
-      "company": "",
-      "url": "https://www.glassdoor.co.uk/job-listing/ai-engineer-ftc-masabi-JV_IC2671300_KO0,15_KE16,22.htm?jl=1010336994865",
-      "status": "submitted",
-      "reason": ""
-    },
-    {
-      "timestamp": "2026-12-12T00:45:32",
-      "day": "2026-12-12",
-      "platform": "glassdoor",
-      "job_id": "glassdoor:gb:-engineer-leidos-JV-IC2662682-KO0-16-KE17-23-htm",
-      "title": "AI Data Engineer",
-      "company": "",
-      "url": "https://www.glassdoor.co.uk/job-listing/ai-data-engineer-leidos-JV_IC2662682_KO0,16_KE17,23.htm?jl=1010328125090",
-      "status": "submitted",
-      "reason": ""
-    },
-    {
-      "timestamp": "2026-12-12T00:44:57",
-      "day": "2026-12-12",
-      "platform": "glassdoor",
-      "job_id": "glassdoor:gb:eer-kuehne-nagel-JV-IC3376957-KO0-19-KE20-32-htm",
-      "title": "Agentic AI Engineer",
-      "company": "",
-      "url": "https://www.glassdoor.co.uk/job-listing/agentic-ai-engineer-kuehne-nagel-JV_IC3376957_KO0,19_KE20,32.htm?jl=1010340007247",
-      "status": "submitted",
-      "reason": ""
-    },
-    {
-      "timestamp": "2026-12-12T00:44:22",
-      "day": "2026-12-12",
-      "platform": "glassdoor",
-      "job_id": "glassdoor:gb:eer-linuxrecruit-JV-IC2671300-KO0-28-KE29-41-htm",
-      "title": "Forward Deployed AI Engineer",
-      "company": "",
-      "url": "https://www.glassdoor.co.uk/job-listing/forward-deployed-ai-engineer-linuxrecruit-JV_IC2671300_KO0,28_KE29,41.htm?jl=1010343935072",
-      "status": "submitted",
-      "reason": ""
     }
   ],
   "repoInventory": {
     "coreCommon": [
       "answers.py",
       "browser.py",
+      "company_guard.py",
       "cover_letters.py",
       "eligibility.py",
       "evidence.py",
@@ -7103,41 +7104,41 @@
   },
   "sessionReport": {
     "day": "2026-12-15",
-    "submittedToday": 114,
+    "submittedToday": 120,
     "answerBankSize": 496,
     "platforms": [
       {
         "platform": "ats",
-        "submitted": 73,
-        "skipped": 211,
-        "failed": 391,
+        "submitted": 78,
+        "skipped": 224,
+        "failed": 392,
         "blocked": 0
       },
       {
         "platform": "ziprecruiter",
-        "submitted": 29,
-        "skipped": 679,
+        "submitted": 30,
+        "skipped": 736,
         "failed": 3,
         "blocked": 0
       },
       {
         "platform": "indeed",
         "submitted": 7,
-        "skipped": 231,
+        "skipped": 246,
         "failed": 32,
         "blocked": 0
       },
       {
         "platform": "wellfound",
         "submitted": 3,
-        "skipped": 93,
-        "failed": 138,
+        "skipped": 115,
+        "failed": 170,
         "blocked": 0
       },
       {
         "platform": "mygreenhouse",
         "submitted": 2,
-        "skipped": 92,
+        "skipped": 101,
         "failed": 1,
         "blocked": 0
       },
