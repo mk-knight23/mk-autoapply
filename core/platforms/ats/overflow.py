@@ -32,6 +32,8 @@ def classify_ats(url: str) -> str:
         return "ashby"
     if "workable.com" in low:
         return "workable"
+    if "teamtailor.com" in low:
+        return "teamtailor"
     return "other"
 
 
@@ -41,6 +43,7 @@ def record_overflow_url(
     company: str,
     url: str,
     queue_path: str = "queue/ats_overflow.jsonl",
+    posted_at: str = "",
 ) -> bool:
     """Append a unique external ATS URL to queue/ats_overflow.jsonl."""
     clean_url = (url or "").strip()
@@ -70,6 +73,10 @@ def record_overflow_url(
             "company": company,
             "url": clean_url,
         }
+        if posted_at:
+            # Recency is the strongest response lever (apply within 72h), so the queue has to
+            # remember when a job was posted instead of discarding it at enqueue time.
+            row["posted_at"] = str(posted_at)
         with target.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
     return True

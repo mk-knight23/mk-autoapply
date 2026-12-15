@@ -8,6 +8,7 @@ Start with the runbook, then read the playbook for whichever platform you are to
 | [`PLATFORM_STATUS.md`](PLATFORM_STATUS.md) | **Measured scoreboard** — what each platform actually submits, and why it stalls |
 | [`GLOBAL_PORTALS.md`](GLOBAL_PORTALS.md) | Thirteen portal entries across ten markets; why they are one engine, not three |
 | [`ATS_AND_BOARDS_PLAYBOOK.md`](ATS_AND_BOARDS_PLAYBOOK.md) | Working on Greenhouse / Lever / Ashby / Workable drivers |
+| [`ATS_PLATFORMS.md`](ATS_PLATFORMS.md) | **The five employer ATS systems side by side** — Greenhouse, Lever, Ashby, Teamtailor, Hirex: feeds, URLs, recency, status |
 | [`MYGREENHOUSE_PLAYBOOK.md`](MYGREENHOUSE_PLAYBOOK.md) | Working on `my.greenhouse.io` (the strongest board driver) |
 | [`ZIPRECRUITER_PLAYBOOK.md`](ZIPRECRUITER_PLAYBOOK.md) | Working on ZipRecruiter modals and screening questions |
 | [`WELLFOUND_PLAYBOOK.md`](WELLFOUND_PLAYBOOK.md) | Working on Wellfound; includes the active-application cap |

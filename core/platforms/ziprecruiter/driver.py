@@ -296,6 +296,20 @@ def _fill_container_questions(
             return "Retrieval-Augmented Generation and Agentic Tool-Calling Workflows"
         if "authorized to work in the country" in low_q or "legally permitted to work" in low_q:
             return "No"
+        # Country-named work authorization. The profile states the candidate's country of
+        # record, so the truthful answer is derivable: yes where they live, no elsewhere.
+        if any(k in low_q for k in ("authorized to work", "authorised to work", "legally authorized",
+                                    "legally authorised", "eligible to work", "right to work",
+                                    "work authorization", "work authorisation")) and "sponsor" not in low_q:
+            home = str(profile.get("country") or "").strip().lower()
+            if home == "india" and ("united states" in low_q or " in the us" in low_q or "u.s." in low_q):
+                return "No"
+            if home == "india" and "in india" in low_q:
+                return "Yes"
+        if "require sponsorship" in low_q or "need sponsorship" in low_q or "require visa sponsorship" in low_q:
+            return "Yes"
+        if "current or former employee of any government" in low_q or "government employee" in low_q:
+            return "No"
         if "how did you hear" in low_q:
             return "ZipRecruiter"
         if "ethnic" in low_q or low_q == "race" or "race or ethnicity" in low_q:
@@ -317,7 +331,19 @@ def _fill_container_questions(
         if idx >= inputs.count():
             break
         field = inputs.nth(idx)
-        if not field.is_visible() or (field.input_value() or "").strip():
+        seed = (field.input_value() or "").strip() if field.is_visible() else ""
+        if not field.is_visible():
+            continue
+        if seed:
+            # A pre-filled field is not a correct field. The modal's email input carried a
+            # location string ("Pune, Maharashtra, India") and was skipped because it was
+            # non-empty, so Continue rejected the form on every one of these jobs.
+            ftype = (field.get_attribute("type") or "").lower()
+            if ftype == "email" and "@" not in seed:
+                try:
+                    field.fill(str(profile.get("email") or ""))
+                except Exception:
+                    pass
             continue
         fid = field.get_attribute("id") or ""
         label_text = field.get_attribute("aria-label") or field.get_attribute("placeholder") or ""
@@ -768,7 +794,37 @@ def _submit_opened_modal_or_verify(
         ).first
         if continue_btn.count() > 0 and continue_btn.is_visible():
             if modal_txt == prev_txt:
-                # Required custom fields prevented modal progression
+                # Required custom fields prevented modal progression. Before giving up,
+                # capture what the modal actually contains: a code-identifier reason names
+                # no question, which is how this stayed unfixed for hundreds of skips.
+                try:
+                    fields = modal.evaluate(
+                        """(m) => {
+                          const vis = el => { const r = el.getBoundingClientRect();
+                            return r.width > 0 && r.height > 0; };
+                          const out = [];
+                          for (const el of m.querySelectorAll('input, select, textarea, [role="combobox"], button[aria-haspopup]')) {
+                            if (!vis(el)) continue;
+                            const lbl = el.closest('label')?.innerText
+                              || (el.id && m.querySelector(`label[for="${el.id}"]`)?.innerText)
+                              || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '';
+                            out.push({
+                              tag: el.tagName, type: el.type || el.getAttribute('role') || '',
+                              name: el.name || '', id: el.id || '',
+                              label: (lbl || '').trim().slice(0, 90),
+                              required: el.required === true || el.getAttribute('aria-required') === 'true',
+                              value: (el.value || el.innerText || '').trim().slice(0, 40),
+                            });
+                          }
+                          return out;
+                        }"""
+                    )
+                    import json as _json, time as _time
+                    with open(Path(answers_path).parent / "zr_modal_dump.json", "a", encoding="utf-8") as fh:
+                        fh.write(_json.dumps({"at": _time.strftime("%H:%M:%S"), "company": company,
+                                              "title": job_title, "fields": fields}) + "\n")
+                except Exception:
+                    pass
                 _close_any_modal(page)
                 return {
                     "status": "skipped",
@@ -935,34 +991,56 @@ def apply_from_search_pages(
                 page_load_failed = True
             if page_load_failed:
                 continue
-            page.wait_for_timeout(1800)
+            _ctx = page.context
+            try:
+                page.wait_for_timeout(1800)
+                if is_cloudflare_challenge(page):
+                    blocked_reason = "cloudflare_challenge"
+                    logger.warning("Cloudflare challenge detected on %s — halting immediately.", search_url)
+                    return {**counts, "blocked": blocked_reason}
 
-            if is_cloudflare_challenge(page):
-                blocked_reason = "cloudflare_challenge"
-                logger.warning("Cloudflare challenge detected on %s — halting immediately.", search_url)
-                return {**counts, "blocked": blocked_reason}
-
-            cards = page.locator("article")
-            total_cards = cards.count()
+                cards = page.locator("article")
+                total_cards = cards.count()
+            except Exception as exc:
+                # The tab can die while the search settles — a closed page is not a dead
+                # browser, and the previous run crashed here after exactly one submission.
+                if "closed" not in str(exc).lower():
+                    raise
+                logger.warning("ZipRecruiter tab closed mid-search — reopening and continuing.")
+                try:
+                    page = _ctx.new_page()
+                except Exception:
+                    return {**counts, "blocked": "browser_context_closed"}
+                continue
             if total_cards == 0:
                 logger.info("No cards on %s page %d; moving to next query.", kw, page_num)
                 break
 
-            page_cards: list[dict[str, Any]] = page.evaluate(
-                """
-                () => Array.from(document.querySelectorAll('article')).map((c, idx) => {
-                  const titleBtn = c.querySelector('[data-testid="job-card-activation"]');
-                  const compEl = c.querySelector('[data-testid="job-card-company"], a[href*="/co/"], span[class*="company"]');
-                  const text = (c.innerText || '').toLowerCase();
-                  return {
-                    idx,
-                    title: (titleBtn?.innerText || '').trim(),
-                    company: (compEl?.innerText || '').trim(),
-                    hasOneClick: text.includes('1-click apply') || text.includes('quick apply'),
-                  };
-                })
-                """
-            )
+            try:
+                page_cards: list[dict[str, Any]] = page.evaluate(
+                    """
+                    () => Array.from(document.querySelectorAll('article')).map((c, idx) => {
+                      const titleBtn = c.querySelector('[data-testid="job-card-activation"]');
+                      const compEl = c.querySelector('[data-testid="job-card-company"], a[href*="/co/"], span[class*="company"]');
+                      const text = (c.innerText || '').toLowerCase();
+                      return {
+                        idx,
+                        title: (titleBtn?.innerText || '').trim(),
+                        company: (compEl?.innerText || '').trim(),
+                        hasOneClick: text.includes('1-click apply') || text.includes('quick apply'),
+                      };
+                    })
+                    """
+                )
+            except Exception as exc:
+                if "closed" not in str(exc).lower():
+                    raise
+                logger.warning("ZipRecruiter tab closed while reading cards — reopening.")
+                try:
+                    page = _ctx.new_page()
+                except Exception:
+                    return {**counts, "blocked": "browser_context_closed"}
+                continue
 
             eligible_cards = [
                 c for c in page_cards

@@ -1,3 +1,31 @@
+## [2.1.3] — 2026-12-15
+
+ATS platform study and Teamtailor discovery.
+
+### Added
+
+- **`docs/ATS_PLATFORMS.md`** — Greenhouse, Lever, Ashby, Teamtailor and Hirex side by side:
+  discovery endpoints, apply URL shapes, recency fields, what is common (public read-only JSON
+  feed + private HTML form, no public submit API), and current status in the engine.
+- **Teamtailor discovery** (`core/platforms/teamtailor/client.py`): each career site's public
+  `/jobs.json` JSON Feed 1.1, numeric `_jobposting.identifier.value` as id, `next_url`
+  pagination, `date_published` recency. `scripts/scrape/scrape_teamtailor.py` queues
+  role-matched jobs into the ATS queue with `posted_at`.
+- `classify_ats` recognises `teamtailor.com`.
+- 3 parser tests (54 total).
+
+### Fixed
+
+- **ZipRecruiter modal answers**: country-named work-authorization questions ("authorized to
+  work in the United States?"), sponsorship, and government-employee questions are now answered
+  from the profile's own country of record (truthful: no for US while based in India, yes for
+  India).
+
+### Researched, not built
+
+- **Hirex** (gethirex.com): career boards at `app.gethirex.com/o/{org}/` are client-rendered;
+  no public feed, no API route in the JS bundle, zero backlog — deferred.
+
 ## [2.1.2] — 2026-12-15
 
 Nine-platform audit and the HiringCafe integration.
