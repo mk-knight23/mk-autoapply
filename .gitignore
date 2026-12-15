@@ -13,6 +13,7 @@ STOP
 .env
 .env.*
 profile.json
+config.yaml
 answers.json
 resume.pdf
 resumes/
@@ -20,13 +21,12 @@ cover_letter.pdf
 backups/
 
 # Runtime logs & output
-logs/*.log
-logs/account_health.csv
+logs/*
+!logs/.gitkeep
 applications.csv
 docs/captured_apply.json
 queue/*.jsonl
 !queue/.gitkeep
-!logs/.gitkeep
 
 # OS
 .DS_Store
