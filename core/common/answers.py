@@ -203,7 +203,10 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ("Level of education",),
     ),
     (
-        re.compile(r"\bdo you reside in\b|\bdo you currently reside in\b|\bare you a resident of\b|\bdo you live in\b", re.I),
+        # Country/region-specific residence questions must name that place: a generic
+        # "do you currently reside in <somewhere>" was answering every U.S.-state
+        # question with the Poland key's "No".
+        re.compile(r"\bdo you reside in poland\b|\bdo you currently reside in the washington dc metro area\b", re.I),
         ("Do you reside in Poland?", "Do you currently reside in the Washington DC Metro Area?"),
     ),
     (

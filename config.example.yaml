@@ -103,3 +103,10 @@ indeed_regions:
   AE: {subdomain: ae, location: "Remote"}
   SG: {subdomain: sg, location: "Remote"}
   CA: {subdomain: ca, location: "Remote"}
+
+# Optional runtime flags (environment variables, not YAML):
+#   MK_ELIGIBILITY_SKIP=1  skip ATS postings whose text explicitly refuses visa sponsorship
+#                          or requires citizenship / security clearance (default: report-only
+#                          into logs/eligibility_scan.jsonl)
+#   MK_EVIDENCE=0          disable per-submission evidence screenshots under logs/evidence/
+#   MK_NEVER_SKIP=1        fill required free-text with a declined-answer N/A (never yes/no)

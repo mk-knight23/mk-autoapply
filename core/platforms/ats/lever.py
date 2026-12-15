@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import Page
 
 from core.common.browser import goto_with_retry
+from core.common import eligibility, evidence
 from core.common.form_filler import fill_form_fields, find_visible_submit_button, is_expired_posting, is_visible_captcha
 from core.common.resumes import select_resume_for_job
 
@@ -60,6 +61,10 @@ def apply_to_job(
 
     if is_visible_captcha(page):
         return {"status": "blocked", "reason": "captcha_challenge", "url": job_url}
+
+    _elig = eligibility.scan_page(page, job_url=job_url, company=company or "", title=job_title or "")
+    if eligibility.should_skip(_elig):
+        return {"status": "skipped", "reason": f"ineligible_eligibility: {_elig.get('verdict')}", "url": job_url, "filled": 0}
 
     apply_link = page.locator('a.postings-btn:has-text("Apply for this job"), a[href$="/apply"]').first
     if find_visible_submit_button(page, _LEVER_SUBMIT_SELECTORS) is None and apply_link.count() and apply_link.is_visible():
@@ -141,6 +146,7 @@ def apply_to_job(
         pass
 
     if "/thanks" in page.url.lower() or _CONFIRM_RE.search(body_text):
+        evidence.save_submission_evidence(page, job_url, "lever", "lever_submitted")
         return {"status": "submitted", "reason": "lever_submitted", "url": job_url, "filled": filled}
 
     return {"status": "failed", "reason": "lever_no_confirmation", "url": job_url, "filled": filled}

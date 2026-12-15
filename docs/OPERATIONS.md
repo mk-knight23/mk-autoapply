@@ -53,9 +53,21 @@ rest with it.
 
 ```bash
 .venv/bin/python scripts/ops/summary.py            # today, per platform
+.venv/bin/python scripts/ops/answer_gaps.py        # ranked unanswered questions -> logs/answer_gaps.md
 tail -f logs/runs/<newest>.log                     # live progress
 grep -o 'unanswered_required_question: [^)]*' <log> | sort | uniq -c | sort -rn | head
 ```
+
+`answer_gaps.py` merges the ledger's `required_field_empty:` /
+`unanswered_required_question:` reasons with `logs/unknown_questions.json` and tells you
+which questions to add to `answers.json` once (the "OPEN — add to answers.json" rows) and
+which are already answerable but were skipped by a driver path that bypassed the shared
+resolver ("ANSWERED (bank)" rows).
+
+Screenshots of confirmed submissions land in `logs/evidence/` with an `index.jsonl`
+companion; `logs/eligibility_scan.jsonl` records the sponsorship/clearance verdict for
+every ATS posting scanned. Set `MK_ELIGIBILITY_SKIP=1` to make ATS drivers skip postings
+that explicitly refuse sponsorship or require citizenship/clearance.
 
 The second-to-last command is the most useful tool in the project: the skip histogram tells you
 which question phrasing to add next. Address the top entry before touching any selector.

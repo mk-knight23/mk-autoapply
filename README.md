@@ -10,7 +10,7 @@ records proof — across job boards and employer ATS platforms.
 [![Playwright](https://img.shields.io/badge/Playwright-CDP-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![Tests](https://img.shields.io/badge/tests-unittest-informational)](tests/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Version](https://img.shields.io/badge/version-2.1.6-success)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.1.7-success)](CHANGELOG.md)
 
 > Reference deployment: **2,802 confirmed submissions**, 496-rule answer bank, 67-test
 > suite, zero duplicate applications since the atomic run lock landed. Every number comes
@@ -63,6 +63,11 @@ built the other way round:
 | Crash recovery | `scripts/ops/supervise.py` — restarts until the target is met |
 | Discovery | Indeed GraphQL, SimplyHired `__NEXT_DATA__`, Greenhouse/Lever/Ashby board APIs |
 | Observability | CSV ledger + gold/sky-blue React showcase with a live API |
+| Answer-gap inbox | `scripts/ops/answer_gaps.py` — ranks every blank/unanswered screening question from the ledger + unknown bank, flags the ones the answer bank already covers |
+| Eligibility scan | `core/common/eligibility.py` — reads sponsorship / citizenship / clearance language from the posting; logs to `logs/eligibility_scan.jsonl` (opt-in skip via `MK_ELIGIBILITY_SKIP=1`) |
+| Protected-question guards | `core/common/guards.py` — self-ID, work auth, salary, consent, legal and export-control questions are answered only from the curated bank or a deterministic rule, never fuzzy-matched or written as prose |
+| Submission evidence | `core/common/evidence.py` — screenshot + index row per confirmed submission (`logs/evidence/`) |
+| ATS plugin specs | `docs/ATS_SPECS.md` — one capability sheet per driver (discovery, URL shapes, form quirks, confirmation) |
 
 ---
 
@@ -114,7 +119,7 @@ python scripts/ops/supervise.py --platform ziprecruiter --target 25        # liv
 ```
 
 Everything is dry-run unless `--send` is passed.
-Full guide: **[docs/SETUP_AND_CONFIG.md](docs/SETUP_AND_CONFIG.md)** · Runbook: **[docs/OPERATIONS.md](docs/OPERATIONS.md)**
+Full guide: **[docs/SETUP_AND_CONFIG.md](docs/SETUP_AND_CONFIG.md)** · Runbook: **[docs/OPERATIONS.md](docs/OPERATIONS.md)** · ATS specs: **[docs/ATS_SPECS.md](docs/ATS_SPECS.md)**
 
 ---
 

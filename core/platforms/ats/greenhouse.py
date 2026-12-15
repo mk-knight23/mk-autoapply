@@ -11,6 +11,7 @@ from typing import Any
 from playwright.sync_api import FrameLocator, Page
 
 from core.common.browser import goto_with_retry
+from core.common import eligibility, evidence
 from core.common.form_filler import (
     dismiss_cookie_banner,
     fill_form_fields,
@@ -101,6 +102,10 @@ def apply_to_job(
 
     if is_visible_captcha(page):
         return {"status": "blocked", "reason": "captcha_challenge", "url": job_url}
+
+    _elig = eligibility.scan_page(page, job_url=job_url, company=company or "", title=job_title or "")
+    if eligibility.should_skip(_elig):
+        return {"status": "skipped", "reason": f"ineligible_eligibility: {_elig.get('verdict')}", "url": job_url, "filled": 0}
 
     apply_trigger = page.locator('#apply_button, a[href="#app"], button:has-text("Apply for this job"), button:has-text("Apply")').first
     if find_visible_submit_button(page, _GH_SUBMIT_SELECTORS) is None and apply_trigger.count() and apply_trigger.is_visible():
@@ -195,6 +200,7 @@ def apply_to_job(
             except Exception:
                 body_text = ""
         if "confirmation" in page.url.lower() or _CONFIRM_RE.search(body_text):
+            evidence.save_submission_evidence(page, job_url, "greenhouse", "greenhouse_submitted")
             return {"status": "submitted", "reason": "greenhouse_submitted", "url": job_url, "filled": filled}
         if "verification code" in body_text.lower() or "security code" in body_text.lower():
             return {"status": "skipped", "reason": "greenhouse_email_verification_required", "url": job_url, "filled": filled}

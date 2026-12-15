@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import Page
 
 from core.common.browser import goto_with_retry
+from core.common import eligibility, evidence
 from core.common.form_filler import fill_form_fields, find_visible_submit_button, first_empty_required, is_expired_posting, is_visible_captcha
 
 logger = logging.getLogger(__name__)
@@ -78,6 +79,10 @@ def apply_to_job(
     if is_visible_captcha(page):
         return {"status": "blocked", "reason": "captcha_challenge", "url": job_url}
 
+    _elig = eligibility.scan_page(page, job_url=job_url, company=company or "", title=job_title or "")
+    if eligibility.should_skip(_elig):
+        return {"status": "skipped", "reason": f"ineligible_eligibility: {_elig.get('verdict')}", "url": job_url, "filled": 0}
+
     if find_visible_submit_button(page, _ASHBY_SUBMIT_SELECTORS) is None:
         apply_tab = page.locator('a[href*="/application"], button:has-text("Apply for this job")').first
         if apply_tab.count() and apply_tab.is_visible():
@@ -135,6 +140,7 @@ def apply_to_job(
         except Exception:
             body_text = ""
         if "/submitted" in page.url.lower() or _CONFIRM_RE.search(body_text):
+            evidence.save_submission_evidence(page, job_url, "ashby", "ashby_submitted")
             return {"status": "submitted", "reason": "ashby_submitted", "url": job_url, "filled": filled}
         if "problem with the network connection" in body_text.lower():
             return {"status": "blocked", "reason": "ashby_antibot_or_network_block", "url": job_url, "filled": filled}
@@ -144,6 +150,7 @@ def apply_to_job(
             if find_visible_submit_button(page, _ASHBY_SUBMIT_SELECTORS) is None and any(
                 k in body_text.lower() for k in ("applied", "thank", "received", "in touch", "submitted")
             ):
+                evidence.save_submission_evidence(page, job_url, "ashby", "ashby_submitted_button_gone")
                 return {"status": "submitted", "reason": "ashby_submitted_button_gone", "url": job_url, "filled": filled}
         except Exception:
             pass

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-15T12:12:20",
+  "generatedAt": "2026-12-15T12:23:25",
   "projectName": "MK AutoApply V2",
   "totals": {
     "loggedEvents": 21595,
@@ -13,7 +13,7 @@
     "answersCount": 496,
     "unknownQuestionsLogged": 535,
     "totalQueued": 8097,
-    "unitTestsCount": 67
+    "unitTestsCount": 75
   },
   "daily": [
     {
@@ -6963,7 +6963,10 @@
       "answers.py",
       "browser.py",
       "cover_letters.py",
+      "eligibility.py",
+      "evidence.py",
       "form_filler.py",
+      "guards.py",
       "logger.py",
       "overlays.py",
       "queue_state.py",
@@ -6993,6 +6996,7 @@
       "ATS_AND_BOARDS_PLAYBOOK.md",
       "ATS_APPLICANT_GUIDE.md",
       "ATS_PLATFORMS.md",
+      "ATS_SPECS.md",
       "GLOBAL_PORTALS.md",
       "HISTORY.md",
       "INDEED_APPLY.md",

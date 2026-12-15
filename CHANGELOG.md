@@ -1,3 +1,44 @@
+## [2.1.7] — 2026-12-15
+
+Research-driven upgrades after surveying open-source auto-apply projects (AIHawk,
+OfferOS, Morrow, Little AI Helper, JobSpy). No scope expansion: still the same nine
+platforms, no scoring, no CAPTCHA bypass, no proxies.
+
+### Added
+
+- **`core/common/guards.py` — protected-question guard layer** (from OfferOS
+  `packages/autofill/src/guards.ts`). Self-identification, work authorization /
+  sponsorship, salary, consent, legal declarations and export-control questions are
+  classified deterministically and may only be answered from an explicit answer-bank key
+  or a deliberate policy rule — never a fuzzy bank match and never generated prose.
+  `form_filler.resolve_field_answer` routes protected questions through the guard.
+- **`core/common/eligibility.py` — posting-level eligibility scan** (from Little AI
+  Helper's eligibility badge). Reads the posting text the driver already fetched and
+  classifies it as `no_sponsorship`, `citizenship_or_clearance_required`,
+  `sponsorship_offered` or `unknown`, with the matching snippet as evidence. Logged to
+  `logs/eligibility_scan.jsonl`; ATS drivers skip only when `MK_ELIGIBILITY_SKIP=1`.
+- **`core/common/evidence.py` — submission evidence** (from AIHawk's "what each page
+  said, with a screenshot"). Every confirmed Greenhouse / Lever / Ashby / Workable
+  submission saves a screenshot to `logs/evidence/` plus an `index.jsonl` row. Disable
+  with `MK_EVIDENCE=0`.
+- **`scripts/ops/answer_gaps.py` — answer-gap inbox** (from OfferOS answer-gaps and
+  Morrow's Action inbox). Aggregates `required_field_empty:` /
+  `unanswered_required_question:` labels from the ledger and blank entries from
+  `logs/unknown_questions.json`, ranks them by frequency and flags whether the answer
+  bank can already answer each. Writes `logs/answer_gaps.md`; `--json` for machine use.
+  First run: 2,137 distinct blocking questions, 1,253 still open, 884 answerable from
+  the bank — the answerable ones point at driver paths that bypass the shared resolver.
+- **`docs/ATS_SPECS.md`** (from AIHawk `src/aihawk/plugins/*.md`): one capability sheet
+  per ATS driver — discovery feed, URL shapes, form quirks, confirmation, evidence.
+- Fixed a misleading intent mapping in `answers.py`: the generic "do you currently
+  reside in …" pattern no longer maps every residence question to the Poland key's "No".
+
+### Tests
+
+- New `tests/test_guards_eligibility.py` covering guard classification, no-fuzzy guard
+  lookup, no-prose-for-protected, eligibility verdicts + env gate, evidence screenshot +
+  index, and the answer-gap ranking. 67 → 75 tests.
+
 ## [2.1.6] — 2026-12-15
 
 Form-fill reliability pass driven by the 10:00–11:30 ATS failure log.

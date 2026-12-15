@@ -10,6 +10,7 @@ from typing import Any
 
 from playwright.sync_api import FrameLocator, Locator, Page
 
+from core.common import guards
 from core.common.answers import lookup, record_unknown
 from core.common.cover_letters import generate as generate_cover_letter
 from core.common.resumes import select_resume_for_job
@@ -272,6 +273,11 @@ def resolve_field_answer(
     # Custom ATS forms append UI hints to labels ("Location * (required)"); strip
     # them so every keyword rule below sees the same question text.
     low = re.sub(r"\s*\((?:required|optional)\)", "", low).strip()
+    # Protected question families (self-ID, work authorization, salary, consent,
+    # legal declarations, export control) may only be answered by an explicit
+    # curated entry or a deterministic policy rule — never a fuzzy bank match or
+    # generated prose. See core/common/guards.py.
+    _guard_category = guards.classify_question(label_text)
     if "opt out of ai" in low:
         return "No"
     if any(k in low for k in ("prefer to receive updates", "preferred method of contact", "receive updates about your application")):
@@ -354,7 +360,11 @@ def resolve_field_answer(
     # Answer bank takes precedence over broad heuristics so that explicit,
     # curated answers (e.g. "Do you reside in Poland?" -> "No") are honored
     # instead of being hijacked by generic location/proficiency rules.
-    bank_hit = lookup(label_text, answer_bank)
+    bank_hit = (
+        guards.exact_bank_lookup(label_text, answer_bank)
+        if _guard_category
+        else lookup(label_text, answer_bank)
+    )
     if bank_hit is not None:
         return bank_hit
     if (("authorized to work" in low or "legal right to live and work" in low or "legally authorized" in low
@@ -431,6 +441,8 @@ def resolve_field_answer(
         return "Asian"
     if "sex/gender" in low or low.strip(" *:") == "gender":
         return "Male"
+    if _guard_category:
+        return match_profile_value(label_text, profile)
     return (
         match_profile_value(label_text, profile)
         or essay_fallback(label_text, company=company, job_title=job_title, profile=profile)
