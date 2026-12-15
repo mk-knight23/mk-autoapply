@@ -92,6 +92,11 @@ class _FakeAdapter:
         self.populate_calls += 1
         if isinstance(self.populate_result, Exception):
             raise self.populate_result
+        # Simulate persistence: a saved populate is visible to the re-verify call.
+        if self.populate_result is not None and self.populate_result.saved:
+            self.verify_status = ProfileStatus(
+                self.platform, self.populate_result.status, missing=list(self.populate_result.missing)
+            )
         return self.populate_result
 
 
@@ -177,6 +182,63 @@ class TestProfileGate(unittest.TestCase):
             )
             self.assertEqual(st.status, "error")
             self.assertFalse(st.ready())
+
+    def test_fingerprint_detects_changed_profile_facts(self) -> None:
+        from core.profile.payload import fingerprint
+
+        a = build_payload({"fullName": "Kazi", "github": "https://github.com/a"}, {})
+        b = build_payload({"fullName": "Kazi", "github": "https://github.com/b"}, {})
+        self.assertNotEqual(fingerprint(a), fingerprint(b))
+        self.assertEqual(fingerprint(a), fingerprint(dict(a)))
+
+    def test_upgrade_runs_when_profile_facts_change(self) -> None:
+        """Continuous upgrade: a changed profile/answers payload re-populates even a ready profile."""
+        with tempfile.TemporaryDirectory() as tmp:
+            status_path = Path(tmp) / "profile_status.json"
+            adapter = _FakeAdapter(ProfileStatus("wellfound", "ready"))
+            # First pass: ready profile recorded with its fingerprint.
+            st = self._run(adapter, status_path=status_path)
+            self.assertTrue(st.ready())
+            self.assertTrue(st.fingerprint)
+            self.assertEqual(adapter.populate_calls, 0)
+            # Same facts again: no populate.
+            self._run(adapter, status_path=status_path)
+            self.assertEqual(adapter.populate_calls, 0)
+
+            # Facts change + --send: populate is invoked as an upgrade, saved, still ready.
+            adapter.populate_result = ProfileStatus("wellfound", "ready", filled=["twitter"], saved=True)
+            st3 = gate.ensure_platform_profile(
+                "wellfound",
+                profile={"fullName": "Kazi Musharraf", "twitter": "https://x.com/kazi"},
+                answers={},
+                send=True,
+                adapters={"wellfound": adapter},
+                context_factory=_fake_context,
+                status_path=str(status_path),
+            )
+            self.assertEqual(adapter.populate_calls, 1)
+            self.assertTrue(st3.ready())
+            self.assertEqual(st3.filled, ["twitter"])
+            rec = json.loads(status_path.read_text(encoding="utf-8"))["wellfound"]
+            self.assertEqual(rec["fingerprint"], st3.fingerprint)
+
+    def test_changed_facts_dry_run_notes_pending_upgrade(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            status_path = Path(tmp) / "profile_status.json"
+            adapter = _FakeAdapter(ProfileStatus("wellfound", "ready"))
+            self._run(adapter, status_path=status_path)
+            st = gate.ensure_platform_profile(
+                "wellfound",
+                profile={"fullName": "Kazi Musharraf", "twitter": "https://x.com/kazi"},
+                answers={},
+                send=False,
+                adapters={"wellfound": adapter},
+                context_factory=_fake_context,
+                status_path=str(status_path),
+            )
+            self.assertEqual(adapter.populate_calls, 0)
+            self.assertTrue(st.ready())
+            self.assertTrue(any("facts changed" in n for n in st.notes))
 
     def test_platform_without_profile_is_not_applicable(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

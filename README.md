@@ -10,7 +10,7 @@ records proof — across job boards and employer ATS platforms.
 [![Playwright](https://img.shields.io/badge/Playwright-CDP-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![Tests](https://img.shields.io/badge/tests-unittest-informational)](tests/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Version](https://img.shields.io/badge/version-2.2.0-success)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.2.1-success)](CHANGELOG.md)
 
 > Reference deployment: **2,802 confirmed submissions**, 496-rule answer bank, 67-test
 > suite, zero duplicate applications since the atomic run lock landed. Every number comes
@@ -121,7 +121,7 @@ python scripts/run.py --platform ziprecruiter --limit 3                    # dry
 python scripts/ops/supervise.py --platform ziprecruiter --target 25        # live, supervised
 ```
 
-Everything is dry-run unless `--send` is passed. **Profile first:** `run.py` verifies (and with `--send` populates) the platform profile before any application runs — a platform whose profile is not ready is skipped unless you pass `--skip-profile-check`. Details: **[docs/PROFILE_FIRST.md](docs/PROFILE_FIRST.md)**.
+Everything is dry-run unless `--send` is passed. **Profile first — continuously:** every run verifies the platform profile and, whenever `profile.json` / `answers.json` changed since the last sync, upgrades the profile on each platform before any application runs. A platform whose profile is not ready is skipped unless you pass `--skip-profile-check`. Details: **[docs/PROFILE_FIRST.md](docs/PROFILE_FIRST.md)**.
 Full guide: **[docs/SETUP_AND_CONFIG.md](docs/SETUP_AND_CONFIG.md)** · Runbook: **[docs/OPERATIONS.md](docs/OPERATIONS.md)** · ATS specs: **[docs/ATS_SPECS.md](docs/ATS_SPECS.md)**
 
 ---

@@ -1,3 +1,23 @@
+## [2.2.1] — 2026-12-15
+
+**Continuous profile upgrade.** The profile-first gate is now a standing loop rather
+than a one-time check: every run re-verifies the platform profile and, when the
+canonical profile facts changed, pushes an upgrade before applying.
+
+### Added
+
+- `core/profile/payload.py::fingerprint()` — stable sha1 over the canonical facts
+  (name, headline, bio, links, location, skills, degree, resume facts).
+- `ProfileStatus.fingerprint` is stored in `logs/profile_status.json` on every pass.
+- `core/profile/gate.py::ensure_platform_profile` — when the stored fingerprint differs
+  from the current payload: with `--send` it runs `populate()` as an upgrade, saves and
+  re-verifies; without `--send` it keeps `ready` and notes the pending upgrade. An
+  upgrade is never allowed to downgrade a previously verified profile when no Save
+  button is found.
+- `docs/PROFILE_FIRST.md` — "Continuous upgrade" section documenting the loop.
+- New tests: fingerprint change detection, upgrade population on changed facts, dry-run
+  pending-upgrade note. 88 → 91 tests.
+
 ## [2.2.0] — 2026-12-15
 
 **Profile first.** Applications on a platform now require that platform's candidate

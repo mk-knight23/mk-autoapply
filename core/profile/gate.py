@@ -15,7 +15,7 @@ from typing import Any
 
 from core.profile import adapters as adapters_mod
 from core.profile.base import ProfileStatus
-from core.profile.payload import build_payload
+from core.profile.payload import build_payload, fingerprint as payload_fingerprint
 
 STATUS_PATH = "logs/profile_status.json"
 _LOCK = threading.Lock()
@@ -78,6 +78,9 @@ def ensure_platform_profile(
         return ProfileStatus(platform, "not_applicable", notes=["no platform profile concept"])
 
     payload = build_payload(profile or {}, answers or {})
+    fp = payload_fingerprint(payload)
+    prev = _read_status(status_path).get(platform) or {}
+    facts_changed = bool(prev.get("fingerprint")) and prev.get("fingerprint") != fp
     ctx_factory = context_factory
     if ctx_factory is None:
         from core.common.browser import get_context
@@ -87,16 +90,38 @@ def ensure_platform_profile(
     try:
         with ctx_factory(profile_dir=profile_dir, headless=False, keep_open=True, new_tab=True) as (_ctx, page):
             st = adapter.verify(page, payload)
-            if st.status == "incomplete" and allow_populate:
-                pop = adapter.populate(page, payload, answers=answers or {}, send=send)
-                if pop.filled and not pop.saved:
-                    pop.status = "incomplete"
-                    pop.notes.append("dry-run: fields filled in the form but not saved (use --send / --profile-send)")
-                st = pop
+            needs_populate = st.status == "incomplete" or (st.status == "ready" and facts_changed)
+            if needs_populate and allow_populate:
+                if st.status == "ready" and facts_changed and not send:
+                    # New facts exist (profile.json/answers.json changed) but this is a dry run.
+                    st.notes.append("profile facts changed since last sync — run with --send to push the upgrade")
+                else:
+                    prior_status = st.status
+                    pop = adapter.populate(page, payload, answers=answers or {}, send=send)
+                    if pop.filled and not pop.saved:
+                        if prior_status == "ready":
+                            # Upgrade filled in the form but could not be saved: the previously
+                            # verified profile is still intact, so keep "ready" with a note.
+                            pop.status = "ready"
+                            pop.notes.append("upgrade filled but not saved (no Save button found); prior verified profile still in place")
+                        else:
+                            pop.status = "incomplete"
+                            pop.notes.append("dry-run: fields filled in the form but not saved (use --send / --profile-send)")
+                    elif pop.status == "ready" and pop.saved:
+                        # Re-verify what was actually persisted.
+                        try:
+                            st2 = adapter.verify(page, payload)
+                            pop.missing = list(st2.missing)
+                            pop.status = st2.status
+                            pop.notes.extend(st2.notes)
+                        except Exception:
+                            pass
+                    st = pop
             elif st.status == "incomplete" and not allow_populate:
                 st.notes.append("populate disabled (verify-only)")
     except Exception as exc:  # never crash a run because of the profile gate
         st = ProfileStatus(platform, "error", notes=[f"profile check failed: {str(exc)[:160]}"])
+    st.fingerprint = fp
     record_status(st, path=status_path)
     return st
 

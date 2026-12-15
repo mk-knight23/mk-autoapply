@@ -48,6 +48,26 @@ Live verification on 2026-12-15: **wellfound, ziprecruiter, indeed, mygreenhouse
 dice/linkedin = needs_login (signed out in the browser profile); builtin = unsupported
 (profile path needs confirming).
 
+## Continuous upgrade — every run, not once
+
+Profile-first is a standing loop, not a one-time setup:
+
+1. `build_payload()` derives a **fingerprint** (sha1 of the canonical facts: name,
+   headline, bio, links, location, skills, degree, resume facts).
+2. Every gate pass stores the fingerprint in `logs/profile_status.json`.
+3. On the next run, if the fingerprint differs (you updated `profile.json` or
+   `answers.json`), the gate treats the platform as needing an **upgrade** even when it
+   was already `ready`:
+   - with `--send`: `populate()` runs again and pushes the new facts into any field that
+     is still empty on the platform, saves, and re-verifies;
+   - without `--send`: the status stays `ready` with a note that an upgrade is pending.
+4. A previously verified profile is never overwritten — the upgrade only fills empty
+   fields.
+
+So the loop is: keep `profile.json` / `answers.json` current → the next `run.py --send`
+(or `profile_setup.py --send`) upgrades the profile on every platform → only then does
+the engine apply.
+
 ## CLI
 
 ```bash

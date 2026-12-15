@@ -10,7 +10,7 @@ from core.profile.adapters import (
     list_platforms,
 )
 from core.profile.base import ProfileAdapter, ProfileStatus
-from core.profile.payload import build_payload, resolve_resume
+from core.profile.payload import build_payload, fingerprint, resolve_resume
 
 __all__ = [
     "ALIASES",
@@ -19,6 +19,7 @@ __all__ = [
     "ProfileAdapter",
     "ProfileStatus",
     "build_payload",
+    "fingerprint",
     "get_adapter",
     "list_platforms",
     "resolve_resume",

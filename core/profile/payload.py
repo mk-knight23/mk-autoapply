@@ -8,6 +8,8 @@ profile adapter only has to map field names, not re-derive candidate facts.
 
 from __future__ import annotations
 
+import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -121,3 +123,20 @@ def resolve_resume(payload: dict[str, Any], profile: dict[str, Any] | None = Non
         if cand and Path(str(cand)).exists():
             return str(Path(str(cand)).resolve())
     return str(payload.get("resume_path") or "./resume.pdf")
+
+
+_FINGERPRINT_KEYS = (
+    "full_name", "email", "phone", "headline", "bio", "what_ive_built", "location",
+    "preferred_location", "remote_ok", "relocate_ok", "website", "linkedin", "github",
+    "twitter", "years_experience", "skills", "degree", "college", "graduation_year",
+)
+
+
+def fingerprint(payload: dict[str, Any]) -> str:
+    """Stable hash of the canonical facts pushed to platform profiles.
+
+    If this changes, the next profile pass upgrades every platform profile so newly
+    added facts (a new link, skill, bio, phone…) are pushed everywhere.
+    """
+    blob = json.dumps({k: (payload or {}).get(k) for k in _FINGERPRINT_KEYS}, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha1(blob.encode("utf-8")).hexdigest()[:16]

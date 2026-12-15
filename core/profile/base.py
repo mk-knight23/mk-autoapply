@@ -18,6 +18,7 @@ class ProfileStatus:
     filled: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     saved: bool = False
+    fingerprint: str = ""
     checked_at: str = field(default_factory=lambda: time.strftime("%Y-%m-%dT%H:%M:%S"))
 
     def ready(self) -> bool:
@@ -32,6 +33,7 @@ class ProfileStatus:
             "filled": self.filled,
             "notes": self.notes,
             "saved": self.saved,
+            "fingerprint": self.fingerprint,
             "checked_at": self.checked_at,
         }
 
