@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-15T12:23:25",
+  "generatedAt": "2026-12-15T12:35:24",
   "projectName": "MK AutoApply V2",
   "totals": {
     "loggedEvents": 21595,
@@ -13,7 +13,7 @@
     "answersCount": 496,
     "unknownQuestionsLogged": 535,
     "totalQueued": 8097,
-    "unitTestsCount": 75
+    "unitTestsCount": 88
   },
   "daily": [
     {
@@ -7005,6 +7005,7 @@
       "OPERATIONS.md",
       "PLATFORM_BLUEPRINT_AND_UPGRADES.md",
       "PLATFORM_STATUS.md",
+      "PROFILE_FIRST.md",
       "QA_REPORT.md",
       "README.md",
       "SETUP_AND_CONFIG.md",

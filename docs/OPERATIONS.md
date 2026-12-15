@@ -10,7 +10,16 @@ seen this project can run a batch without creating a duplicate application.
 ```bash
 .venv/bin/python scripts/start_chrome.py                  # one persistent Chrome on :9222
 .venv/bin/python scripts/ops/verify_session.py --platform all
+.venv/bin/python scripts/ops/profile_setup.py --verify-only   # profile-first gate: every platform must be "ready"
+.venv/bin/python scripts/ops/profile_setup.py --send          # populate any missing profile facts first
 ```
+
+**Profile first.** `run.py` now gates every platform on its candidate profile before
+applying (see `docs/PROFILE_FIRST.md`). A platform that reports `incomplete`,
+`needs_login` or `unsupported` is skipped with a `[profile-gate]` line; fix it with
+`profile_setup.py --send` or `scripts/setup/setup_login.py --platform <name>`, or bypass
+deliberately with `--skip-profile-check`. `--profile-only` verifies/populates and exits
+without applying.
 
 `verify_session` prints one line per platform with `ALIVE=` and `BLOCKED=`. A platform with
 `ALIVE=False` is signed out: run `scripts/setup/setup_login.py --platform <name>`, sign in by

@@ -10,7 +10,7 @@ records proof — across job boards and employer ATS platforms.
 [![Playwright](https://img.shields.io/badge/Playwright-CDP-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![Tests](https://img.shields.io/badge/tests-unittest-informational)](tests/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Version](https://img.shields.io/badge/version-2.1.7-success)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.2.0-success)](CHANGELOG.md)
 
 > Reference deployment: **2,802 confirmed submissions**, 496-rule answer bank, 67-test
 > suite, zero duplicate applications since the atomic run lock landed. Every number comes
@@ -68,6 +68,7 @@ built the other way round:
 | Protected-question guards | `core/common/guards.py` — self-ID, work auth, salary, consent, legal and export-control questions are answered only from the curated bank or a deterministic rule, never fuzzy-matched or written as prose |
 | Submission evidence | `core/common/evidence.py` — screenshot + index row per confirmed submission (`logs/evidence/`) |
 | ATS plugin specs | `docs/ATS_SPECS.md` — one capability sheet per driver (discovery, URL shapes, form quirks, confirmation) |
+| Profile-first gate | `core/profile/` — canonical profile payload, per-platform profile adapters (Wellfound, ZipRecruiter, Indeed, MyGreenhouse), `scripts/ops/profile_setup.py`, `logs/profile_status.json`; `run.py` refuses to apply on a platform whose profile is not verified |
 
 ---
 
@@ -114,11 +115,13 @@ cp answers.example.json  answers.json
 
 python scripts/start_chrome.py      # log into the boards once, in that window
 
+python scripts/ops/profile_setup.py --verify-only                          # check every platform profile
+python scripts/ops/profile_setup.py --send                                 # populate missing profile facts (profile-first)
 python scripts/run.py --platform ziprecruiter --limit 3                    # dry run
 python scripts/ops/supervise.py --platform ziprecruiter --target 25        # live, supervised
 ```
 
-Everything is dry-run unless `--send` is passed.
+Everything is dry-run unless `--send` is passed. **Profile first:** `run.py` verifies (and with `--send` populates) the platform profile before any application runs — a platform whose profile is not ready is skipped unless you pass `--skip-profile-check`. Details: **[docs/PROFILE_FIRST.md](docs/PROFILE_FIRST.md)**.
 Full guide: **[docs/SETUP_AND_CONFIG.md](docs/SETUP_AND_CONFIG.md)** · Runbook: **[docs/OPERATIONS.md](docs/OPERATIONS.md)** · ATS specs: **[docs/ATS_SPECS.md](docs/ATS_SPECS.md)**
 
 ---

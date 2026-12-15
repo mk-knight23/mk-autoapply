@@ -1315,6 +1315,16 @@ def parse_args() -> argparse.Namespace:
         default="extension",
         help="LinkedIn mode: extension queue handoff (default) or python Easy Apply driver.",
     )
+    parser.add_argument(
+        "--skip-profile-check",
+        action="store_true",
+        help="Bypass the profile-first gate (not recommended: applies without verifying the platform profile).",
+    )
+    parser.add_argument(
+        "--profile-only",
+        action="store_true",
+        help="Verify (and with --send, populate) the selected platforms' profiles, then exit without applying.",
+    )
     args = parser.parse_args()
     valid = {"wellfound", "ziprecruiter", "mygreenhouse", "indeed", "dice", "builtin", "linkedin", "ats", "glassdoor", "simplyhired", "hiringcafe", "all"}
     chosen = [p.strip().lower() for p in str(args.platform).split(",") if p.strip()]
@@ -1362,6 +1372,46 @@ def main() -> int:
         print(f"[region] {cc}: {config['indeed']['base_url']} location={config['indeed'].get('location')}", flush=True)
     profile = load_json("profile.json")
     answers = load_answers("answers.json")
+
+    selected = list(getattr(args, "platforms", [args.platform]))
+    if "all" in selected:
+        selected = ["wellfound", "ziprecruiter", "mygreenhouse", "ats", "indeed", "dice", "builtin"]
+
+    # ---- Profile-first gate -------------------------------------------------
+    # Every platform with a candidate profile must have that profile verified
+    # complete (and populated when --send is on) before applications run.
+    from core.profile.gate import ensure_platform_profile as _ensure_profile
+
+    if getattr(args, "profile_only", False):
+        _rc = 0
+        for _p in selected:
+            _st = _ensure_profile(_p, profile=profile, answers=answers, send=args.send, allow_populate=True)
+            print(f"[profile-only] {_st.summary()}", flush=True)
+            if not _st.ready():
+                _rc = 1
+        return _rc
+
+    if not getattr(args, "skip_profile_check", False):
+        _blocked: list[str] = []
+        for _p in selected:
+            _st = _ensure_profile(_p, profile=profile, answers=answers, send=args.send, allow_populate=True)
+            if _st.status == "not_applicable":
+                continue
+            if not _st.ready():
+                print(f"[profile-gate] {_p}: {_st.status} — platform skipped ({_st.summary()})", flush=True)
+                _blocked.append(_p)
+            else:
+                print(f"[profile-gate] {_p}: ready", flush=True)
+        if _blocked:
+            selected = [p for p in selected if p not in _blocked]
+            if not selected:
+                print(
+                    "Profile gate blocked every selected platform. Run scripts/ops/profile_setup.py --send first "
+                    "(or pass --skip-profile-check to bypass).",
+                    flush=True,
+                )
+                return 1
+            args.platforms = selected
 
     wf_t_cfg = config.get("throttle") or {}
     wf_throttle = Throttle(
@@ -1575,10 +1625,6 @@ def main() -> int:
         "linkedin": _run_li,
         "ats": _run_ats,
     }
-    selected = list(getattr(args, "platforms", [args.platform]))
-    if "all" in selected:
-        selected = ["wellfound", "ziprecruiter", "mygreenhouse", "ats", "indeed", "dice", "builtin"]
-
     if len(selected) == 1:
         dispatch[selected[0]]()
     else:
@@ -1600,6 +1646,8 @@ def main() -> int:
                 cmd.extend(["--target-sent", str(args.target_sent)])
             if args.linkedin_driver != "extension":
                 cmd.extend(["--linkedin-driver", args.linkedin_driver])
+            if getattr(args, "skip_profile_check", False):
+                cmd.append("--skip-profile-check")
             proc = subprocess.Popen(cmd, stdout=None, stderr=None, text=True)
             procs.append((name, proc))
         for _name, proc in procs:

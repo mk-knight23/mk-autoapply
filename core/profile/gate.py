@@ -1,0 +1,114 @@
+"""Profile-first gate: verify (and optionally populate) a platform profile before applying.
+
+``ensure_platform_profile`` is the single entry point used by
+``scripts/ops/profile_setup.py`` and by ``scripts/run.py`` before any platform
+application run: a platform is only allowed to apply after its profile has been
+verified complete (or populated in the same call with ``send=True``).
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+from pathlib import Path
+from typing import Any
+
+from core.profile import adapters as adapters_mod
+from core.profile.base import ProfileStatus
+from core.profile.payload import build_payload
+
+STATUS_PATH = "logs/profile_status.json"
+_LOCK = threading.Lock()
+
+
+def _read_status(path: Path | str = STATUS_PATH) -> dict[str, Any]:
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def record_status(status: ProfileStatus, path: Path | str = STATUS_PATH) -> None:
+    """Persist one platform's profile status (atomic-ish read-modify-write under a lock)."""
+    with _LOCK:
+        data = _read_status(path)
+        data[status.platform] = status.to_dict()
+        p = Path(path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(p.suffix + ".tmp")
+        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        tmp.replace(p)
+
+
+def last_status(platform: str, path: Path | str = STATUS_PATH) -> dict[str, Any] | None:
+    return _read_status(path).get((platform or "").strip().lower())
+
+
+def resolve_adapter(platform: str, adapters: dict[str, Any] | None = None) -> Any:
+    """Resolve a platform name to its profile adapter (aliases + not-applicable aware)."""
+    platform = (platform or "").strip().lower()
+    if platform in adapters_mod.NOT_APPLICABLE:
+        return None
+    if adapters is not None:
+        key = adapters_mod.ALIASES.get(platform, platform)
+        return adapters.get(key) or adapters.get(platform)
+    return adapters_mod.get_adapter(platform)
+
+
+def ensure_platform_profile(
+    platform: str,
+    profile: dict[str, Any] | None = None,
+    answers: dict[str, str] | None = None,
+    profile_dir: str = "./user_data",
+    send: bool = False,
+    allow_populate: bool = True,
+    adapters: dict[str, Any] | None = None,
+    context_factory: Any = None,
+    status_path: str = STATUS_PATH,
+) -> ProfileStatus:
+    """Verify a platform profile; populate missing facts when allowed; record the outcome.
+
+    Returns a ProfileStatus. ``status.ready()`` is True only for ``ready`` (or
+    ``not_applicable`` for platforms with no profile concept).
+    """
+    platform = (platform or "").strip().lower()
+    adapter = resolve_adapter(platform, adapters=adapters)
+    if adapter is None:
+        return ProfileStatus(platform, "not_applicable", notes=["no platform profile concept"])
+
+    payload = build_payload(profile or {}, answers or {})
+    ctx_factory = context_factory
+    if ctx_factory is None:
+        from core.common.browser import get_context
+
+        ctx_factory = get_context
+
+    try:
+        with ctx_factory(profile_dir=profile_dir, headless=False, keep_open=True, new_tab=True) as (_ctx, page):
+            st = adapter.verify(page, payload)
+            if st.status == "incomplete" and allow_populate:
+                pop = adapter.populate(page, payload, answers=answers or {}, send=send)
+                if pop.filled and not pop.saved:
+                    pop.status = "incomplete"
+                    pop.notes.append("dry-run: fields filled in the form but not saved (use --send / --profile-send)")
+                st = pop
+            elif st.status == "incomplete" and not allow_populate:
+                st.notes.append("populate disabled (verify-only)")
+    except Exception as exc:  # never crash a run because of the profile gate
+        st = ProfileStatus(platform, "error", notes=[f"profile check failed: {str(exc)[:160]}"])
+    record_status(st, path=status_path)
+    return st
+
+
+def ensure_platforms_for_run(
+    platforms: list[str],
+    profile: dict[str, Any] | None = None,
+    answers: dict[str, str] | None = None,
+    **kwargs: Any,
+) -> dict[str, ProfileStatus]:
+    """Run the gate for each platform in a run; returns platform -> ProfileStatus."""
+    out: dict[str, ProfileStatus] = {}
+    for p in platforms:
+        out[p] = ensure_platform_profile(p, profile=profile, answers=answers, **kwargs)
+    return out

@@ -1,0 +1,123 @@
+"""Canonical candidate-profile payload shared by every platform profile adapter.
+
+Every platform (ZipRecruiter, Wellfound, Indeed, MyGreenhouse, ...) asks for the same
+facts in slightly different shapes. ``build_payload`` turns ``profile.json`` + the
+curated answer bank into one dictionary the adapters read from, so a new platform
+profile adapter only has to map field names, not re-derive candidate facts.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+
+def _s(value: Any) -> str:
+    return str(value or "").strip()
+
+
+def default_skills(profile: dict[str, Any], answers: dict[str, str] | None = None) -> list[str]:
+    """Return a deduplicated skill list from profile.skills or the bank's language answers."""
+    raw = profile.get("skills")
+    skills: list[str] = []
+    if isinstance(raw, list):
+        skills = [str(x).strip() for x in raw if str(x).strip()]
+    elif isinstance(raw, str):
+        skills = [p.strip() for p in raw.replace(";", ",").split(",") if p.strip()]
+
+    if not skills:
+        # Derive from the answer bank's programming-languages answer (already curated).
+        for q, a in (answers or {}).items():
+            ql = q.lower()
+            if "programming language" in ql or ql.strip() in {"skills", "technical skills"}:
+                for part in str(a or "").replace(";", ",").split(","):
+                    name = part.split("(")[0].strip()
+                    if name and len(name) <= 40:
+                        skills.append(name)
+
+    if not skills:
+        skills = ["Python", "TypeScript", "JavaScript", "SQL", "FastAPI", "LangGraph", "RAG", "Docker"]
+
+    seen: set[str] = set()
+    out: list[str] = []
+    for s in skills:
+        key = s.lower()
+        if key and key not in seen:
+            seen.add(key)
+            out.append(s)
+    return out
+
+
+def build_payload(profile: dict[str, Any] | None, answers: dict[str, str] | None = None) -> dict[str, Any]:
+    """Build the canonical profile payload used by every platform adapter."""
+    profile = profile or {}
+    first = _s(profile.get("firstName"))
+    last = _s(profile.get("lastName"))
+    full = _s(profile.get("fullName")) or " ".join(p for p in (first, last) if p)
+    headline = _s(profile.get("headline"))
+    city = _s(profile.get("city"))
+    country = _s(profile.get("country")) or "India"
+    years = _s(profile.get("yearsOfExperience"))
+
+    # Location facts: prefer explicit fields, otherwise compose from city/country.
+    location = _s(profile.get("location"))
+    if not location:
+        location = _s(profile.get("address")) or (f"{city}, {country}" if city and city.lower() != "remote" else country)
+
+    bio = _s(profile.get("bio")) or _s(profile.get("summary"))
+    if not bio:
+        parts = [headline] if headline else []
+        parts.append(
+            f"Applied AI & Full-Stack Engineer with {years + ' years' if years else 'hands-on'} "
+            f"experience building LLM applications, agentic workflows and production web systems."
+        )
+        bio = " ".join(p for p in parts if p)
+
+    what_ive_built = _s(profile.get("whatIveBuilt")) or (
+        f"Built Applied AI & agentic workflow systems with {', '.join(default_skills(profile, answers)[:6])}; "
+        f"portfolio {_s(profile.get('portfolio') or profile.get('website'))}."
+    )
+
+    return {
+        "first_name": first,
+        "last_name": last,
+        "full_name": full,
+        "email": _s(profile.get("email")),
+        "phone": _s(profile.get("phone")),
+        "headline": headline,
+        "bio": bio,
+        "what_ive_built": what_ive_built,
+        "city": city,
+        "country": country,
+        "location": location,
+        "preferred_location": _s(profile.get("preferredLocation")) or city or location,
+        "remote_ok": True,
+        "relocate_ok": True,
+        "website": _s(profile.get("website") or profile.get("portfolio")),
+        "linkedin": _s(profile.get("linkedin")),
+        "github": _s(profile.get("github")),
+        "twitter": _s(profile.get("twitter")),
+        "years_experience": years,
+        "roles": [str(r) for r in (profile.get("targetRoles") or profile.get("roles") or []) if str(r).strip()],
+        "skills": default_skills(profile, answers),
+        "degree": _s(profile.get("degree")),
+        "college": _s(profile.get("college")),
+        "graduation_year": _s(profile.get("graduationYear")),
+        "resume_path": _s(profile.get("resumePath")) or "./resume.pdf",
+        "raw_profile": dict(profile),
+    }
+
+
+def resolve_resume(payload: dict[str, Any], profile: dict[str, Any] | None = None) -> str:
+    """Return an existing resume file path (per-role variant preferred, then default)."""
+    from core.common.resumes import select_resume_for_job
+
+    profile = profile or {}
+    try:
+        variant = select_resume_for_job("AI Engineer", profile)
+    except Exception:
+        variant = ""
+    for cand in (payload.get("resume_path"), variant, "./resume.pdf"):
+        if cand and Path(str(cand)).exists():
+            return str(Path(str(cand)).resolve())
+    return str(payload.get("resume_path") or "./resume.pdf")

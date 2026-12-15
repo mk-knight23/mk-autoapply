@@ -1,3 +1,51 @@
+## [2.2.0] — 2026-12-15
+
+**Profile first.** Applications on a platform now require that platform's candidate
+profile to be complete. The engine verifies it, populates missing facts from
+`profile.json` + `answers.json`, and refuses to apply on a platform whose profile is not
+ready.
+
+### Added
+
+- **`core/profile/` subsystem**
+  - `payload.py` — canonical profile payload (name, headline, bio, location, links,
+    skills, degree, resume, remote/relocate facts) built from `profile.json` +
+    `answers.json`.
+  - `adapters.py` — profile adapters per platform with `verify()` and `populate()`:
+    - **Wellfound** (`/profile/edit`): reads name, bio, website, LinkedIn, GitHub,
+      what-I've-built and the react-select values (location, primary role, years);
+      fills empty text fields; flags react-selects for manual pick; clicks Save.
+    - **ZipRecruiter** (`/profile` + `/profile/edit/about-me`): about-me fields
+      (first/last name, phone, headline, residence location), profile sections
+      (about me, executive summary, work experience, education, skills), remote/relocate
+      radios; fills empty fields, answers unchecked radios, clicks Save.
+    - **Indeed** (`profile.indeed.com`): session, resume presence, name visibility;
+      uploads the resume when missing.
+    - **MyGreenhouse**: session/captcha check, delegates to the 9-section
+      `setup_profile`.
+    - **Glassdoor / SimplyHired** alias to Indeed; **Dice / LinkedIn / BuiltIn**
+      session-checked generics; **ATS / HiringCafe** `not_applicable`.
+  - `gate.py` — `ensure_platform_profile(...)` verifies, populates only when `--send`,
+    treats an unsaved fill as `incomplete`, records `logs/profile_status.json`, never
+    crashes a run (`error` status instead).
+- **`scripts/ops/profile_setup.py`** — verify/populate CLI (`--platform all|<list>`,
+  `--send`, `--verify-only`, `--json`).
+- **`run.py` profile-first gate** — every selected platform is gated before dispatch;
+  platforms that are incomplete/needs_login/unsupported are skipped with a clear
+  `[profile-gate]` line. New flags `--profile-only` and `--skip-profile-check`
+  (propagated to multi-platform child processes).
+- **`docs/PROFILE_FIRST.md`** — design, adapter matrix, CLI, gate behaviour, how to add
+  an adapter. `docs/OPERATIONS.md` quickstart updated.
+- New `tests/test_profile_gate.py` (13 tests): payload building, adapter registry and
+  aliases, ready/incomplete/dry-run/needs-login/error gate paths, status persistence,
+  CLI flag parsing. 75 → 88 tests.
+
+### Verified live (2026-12-15)
+
+`profile_setup.py --verify-only` against the logged-in Chrome profile:
+**wellfound, ziprecruiter, indeed, mygreenhouse → ready**; dice, linkedin →
+`needs_login`; builtin → `unsupported` (profile URL not yet confirmed).
+
 ## [2.1.7] — 2026-12-15
 
 Research-driven upgrades after surveying open-source auto-apply projects (AIHawk,
