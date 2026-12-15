@@ -11,7 +11,7 @@ import random
 
 TEMPLATES = [
     (
-        "Hi {company} team — I'm {name}, an Applied AI & Full-Stack Engineer "
+        "Hi {company} — I'm {name}, an Applied AI & Full-Stack Engineer "
         "({stack}) with {years} years of enterprise engineering experience at {employer}. "
         "I'd love to bring that mix of enterprise reliability and rapid AI product execution "
         "to your {role} role. Portfolio: {portfolio}"
@@ -49,20 +49,49 @@ DEFAULTS = {
 }
 
 
+def profile_fields(profile: dict[str, str] | None = None) -> dict[str, str]:
+    """Derive cover-letter candidate fields from profile.json (or a supplied dict)."""
+    prof = profile
+    if prof is None:
+        try:
+            from pathlib import Path as _Path
+            import json as _json
+
+            prof = _json.loads(_Path("profile.json").read_text(encoding="utf-8"))
+        except Exception:
+            prof = {}
+    prof = prof or {}
+    name = str(
+        prof.get("fullName")
+        or " ".join(p for p in (str(prof.get("firstName") or ""), str(prof.get("lastName") or "")) if p)
+    ).strip()
+    candidate = {
+        "name": name,
+        "years": str(prof.get("yearsOfExperience") or ""),
+        "employer": str(prof.get("currentCompany") or prof.get("previousCompany") or ""),
+        "stack": str(prof.get("stack") or ""),
+        "portfolio": str(prof.get("portfolio") or prof.get("website") or ""),
+        "github": str(prof.get("github") or ""),
+    }
+    return {k: v for k, v in candidate.items() if v}
+
+
 def generate(
     company: str = "your team",
     role: str = "AI / Software Engineer",
     industry: str = "technology",
     skill: str = "Applied AI and Full-Stack engineering",
     reason: str = "your engineering focus",
+    profile: dict[str, str] | None = None,
     **candidate: str,
 ) -> str:
     """Pick a template and format it with company, role and candidate details.
 
-    Any candidate field you pass overrides the neutral default, so this stays usable
-    without editing source (the open-source rule: no hard-coded personal information).
+    Any candidate field you pass overrides profile.json values, which override the
+    neutral defaults, so the prose never contains placeholder tokens like
+    "your name"/"your portfolio URL" when a profile is available.
     """
-    fields = {**DEFAULTS, **{k: v for k, v in candidate.items() if v}}
+    fields = {**DEFAULTS, **profile_fields(profile), **{k: v for k, v in candidate.items() if v}}
     template = random.choice(TEMPLATES)
     return template.format(
         company=company or "your team",

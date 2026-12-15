@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from pathlib import Path
 from typing import Any
 
 from playwright.sync_api import FrameLocator, Page
 
 from core.common.browser import goto_with_retry
-from core.common.form_filler import dismiss_cookie_banner, fill_form_fields, find_visible_submit_button, is_visible_captcha
+from core.common.form_filler import dismiss_cookie_banner, fill_form_fields, find_visible_submit_button, is_visible_captcha, safe_fill_text
 from core.common.resumes import select_resume_for_job
 
 logger = logging.getLogger(__name__)
@@ -39,6 +40,79 @@ def _resolve_greenhouse_root(page: Page) -> Page | FrameLocator:
     except Exception:
         pass
     return page
+
+
+def _wait_for_form_ready(root: Page | FrameLocator, page: Page, timeout_s: float = 12.0) -> bool:
+    """Poll until the Greenhouse form controls exist inside `root` (embedded iframes render late).
+
+    The old flow checked a selector on the outer page, got a hit on the iframe element
+    itself, and filled nothing when the iframe document had not finished rendering —
+    producing "First Name*" validation errors on custom careers sites.
+    """
+    deadline = time.time() + timeout_s
+    while time.time() < deadline:
+        try:
+            if (
+                root.locator('#first_name, input[name="first_name"], input[type="file"]').count() > 0
+                or root.locator('input[role="combobox"]').count() > 0
+            ):
+                return True
+        except Exception:
+            pass
+        try:
+            page.wait_for_timeout(400)
+        except Exception:
+            time.sleep(0.4)
+    return False
+
+
+_EMPTY_REQUIRED_JS = """() => {
+  const vis = (el) => !!(el && el.getClientRects().length > 0);
+  const labelFor = (el) => {
+    let t = '';
+    if (el.id) { const l = document.querySelector(`label[for="${el.id}"]`); if (l) t = l.innerText || ''; }
+    if (!t) {
+      const ids = el.getAttribute('aria-labelledby') || '';
+      t = ids.split(/\\s+/).map(i => (document.getElementById(i) || {}).innerText || '').join(' ').trim();
+    }
+    if (!t) t = el.getAttribute('aria-label') || '';
+    if (!t) {
+      const c = el.closest('.select__container, .select, [class*="fieldEntry"], .application-question, .field');
+      const l = c ? c.querySelector('label, legend') : null;
+      if (l) t = l.innerText || '';
+    }
+    return t.replace(/\\s+/g, ' ').trim();
+  };
+  const els = document.querySelectorAll(
+    'input[aria-required="true"], input[required], textarea[aria-required="true"], textarea[required], select[aria-required="true"], select[required]'
+  );
+  for (const el of els) {
+    const type = (el.getAttribute('type') || '').toLowerCase();
+    if (type === 'file' || type === 'hidden' || type === 'checkbox' || type === 'radio') continue;
+    if (!vis(el)) continue;
+    let empty = false;
+    if ((el.getAttribute('role') || '') === 'combobox') {
+      if ((el.id || '').includes('iti-')) continue;
+      const ctl = el.closest('.select__control');
+      const chosen = ctl ? ctl.querySelector('.select__single-value, .select__multi-value__label') : null;
+      empty = !(chosen && chosen.innerText.trim()) && !(el.value || '').trim();
+    } else if (el.tagName === 'SELECT') {
+      empty = !el.value;
+    } else {
+      empty = !(el.value || '').trim();
+    }
+    if (empty) return labelFor(el) || el.id || el.name || el.tagName;
+  }
+  return '';
+}"""
+
+
+def _first_empty_required(root: Page | FrameLocator) -> str:
+    """Return the label of the first visible, required, still-empty control, or ''."""
+    try:
+        return str(root.locator("body").first.evaluate(_EMPTY_REQUIRED_JS) or "").strip()
+    except Exception:
+        return ""
 
 
 def apply_to_job(
@@ -71,6 +145,7 @@ def apply_to_job(
             pass
 
     root = _resolve_greenhouse_root(page)
+    _wait_for_form_ready(root, page)
 
     title = job_title
     if not title:
@@ -93,8 +168,10 @@ def apply_to_job(
             continue
         loc = root.locator(selector).first
         try:
-            if loc.count() and loc.is_visible() and not (loc.input_value() or "").strip():
-                loc.fill(value)
+            if loc.count() and loc.is_visible():
+                cur = (loc.input_value() or "").strip()
+                if cur.lower() != value.strip().lower():
+                    safe_fill_text(loc, value, page)
         except Exception:
             pass
 
@@ -122,6 +199,13 @@ def apply_to_job(
 
     if is_visible_captcha(page):
         return {"status": "blocked", "reason": "captcha_challenge", "url": job_url, "filled": filled}
+
+    empty_required = _first_empty_required(root)
+    if empty_required:
+        # A required control is still blank (e.g. "Country of Residence" whose picker
+        # only offers US/Canada). Submitting would only produce a server-side
+        # validation error, so skip cleanly and name the exact blocker.
+        return {"status": "skipped", "reason": f"required_field_empty: {empty_required}"[:200], "url": job_url, "filled": filled}
 
     submit_btn = find_visible_submit_button(root, _GH_SUBMIT_SELECTORS)
     if submit_btn is None:

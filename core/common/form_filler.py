@@ -227,6 +227,9 @@ def resolve_field_answer(
 ) -> str | None:
     """Resolve standardized policy/EEO/profile/answer_bank/essay responses for a field label."""
     low = (label_text or "").lower()
+    # Custom ATS forms append UI hints to labels ("Location * (required)"); strip
+    # them so every keyword rule below sees the same question text.
+    low = re.sub(r"\s*\((?:required|optional)\)", "", low).strip()
     if "opt out of ai" in low:
         return "No"
     if any(k in low for k in ("prefer to receive updates", "preferred method of contact", "receive updates about your application")):
@@ -285,6 +288,14 @@ def resolve_field_answer(
         )
     ):
         return "No"
+    if "not located in the united states" in low or "based outside of the united states" in low:
+        return "I am not located in the United States"
+    # U.S. state pickers list only US states. The candidate resides in India, so the
+    # only truthful entry is an explicit out-of-country option; without this guard the
+    # fuzzy bank matched "Do you reside in Poland?" -> "No" and the picker then took
+    # an arbitrary state (Illinois).
+    if "u.s state" in low or "us state" in low or "u.s. state" in low or "state or canadian province" in low:
+        return "Outside US (India)"
     # Answer bank takes precedence over broad heuristics so that explicit,
     # curated answers (e.g. "Do you reside in Poland?" -> "No") are honored
     # instead of being hijacked by generic location/proficiency rules.
@@ -294,6 +305,8 @@ def resolve_field_answer(
     if (("authorized to work" in low or "legal right to live and work" in low or "legally authorized" in low
          or "legally entitled" in low or "eligible to work" in low) and "india" not in low):
         return "No"
+    if "preferred name" in low:
+        return str(profile.get("firstName") or profile.get("fullName") or "")
     if "sexual orientation" in low:
         return "Heterosexual"
     if "attestation" in low:
@@ -306,6 +319,14 @@ def resolve_field_answer(
         return "Python"
     if "last ship production code" in low or "ship production code" in low:
         return "Currently shipping production AI and full-stack code daily (2025-2026)"
+    if low.rstrip(" *:") in {"degree", "degree level", "highest degree", "education level", "level of education", "highest level of education completed"} or (
+        "degree" in low and "discipline" not in low and "field of study" not in low and "doctoral" not in low and "phd" not in low
+    ):
+        return "Bachelors Degree"
+    if any(k in low for k in ("discipline", "field of study", "major")) and "minor" not in low:
+        return "Computer Science and Engineering"
+    if any(k in low for k in ("graduation year", "year graduated", "end date year", "end year", "year of graduation")):
+        return str(profile.get("graduationYear") or "")
     if "state/province" in low or "state of residence" in low or "which state" in low:
         return "Maharashtra, India"
     if low.rstrip(" *:") in {"location", "city", "location city", "current location"}:
@@ -438,7 +459,8 @@ def _option_matches(opt_txt: str, ans_low: str) -> bool:
         or (ans_low == "job board" and any(p in opt_txt for p in ("job board", "greenhouse", "career", "online", "other")))
         or ("relocate" in ans_low and ("willing to relocat" in opt_txt or "open to relocat" in opt_txt or opt_txt.startswith("yes")))
         or ("sponsor" in ans_low and ("sponsor" in opt_txt or "visa" in opt_txt or opt_txt == "other"))
-        or ("bachelor" in ans_low and "bachelor" in opt_txt)
+        or ("bachelor" in ans_low and (("bachelor" in opt_txt) or ("college degree" in opt_txt) or ("undergraduate" in opt_txt)))
+        or ("college degree" in ans_low and "bachelor" in opt_txt)
         or (first_word == "no" and any(p in opt_txt for p in ("do not", "don't", "decline", "prefer not", "i am not", "not a", "not authorized", "require", "sponsorship", "none of the above")))
         or (first_word == "yes" and any(p in opt_txt for p in ("i agree", "agree", "acknowledge", "accept", "consent", "open to relocat", "willing to relocat")))
         or (ans_low == "asian" and any(p in opt_txt for p in ("asian", "decline", "prefer not", "do not wish", "not to disclose")))
@@ -465,7 +487,132 @@ def _menu_options(scope):
             return menu.last.locator('[role="option"]')
     except Exception:
         pass
-    return scope.locator('[role="option"]:visible')
+    # Fall back only to options inside a visible ARIA listbox. A bare
+    # `[role="option"]:visible` query also matches detached/other lists (the phone
+    # country picker), and reading those stalled the loop for 30s per option.
+    try:
+        listbox = scope.locator('[role="listbox"]:visible')
+        if listbox.count() > 0:
+            return listbox.last.locator('[role="option"]')
+    except Exception:
+        pass
+    return scope.locator('.select__menu:visible [role="option"]')
+
+
+def _option_texts(opts) -> list[str]:
+    """Read all option labels in one JS round-trip (never waits on a stale locator)."""
+    try:
+        texts = opts.evaluate_all("els => els.map(e => (e.innerText || '').trim())")
+        return [str(t or "") for t in (texts or [])]
+    except Exception:
+        return []
+
+
+def _combo_value_text(cb) -> str:
+    """Return the currently selected text of a react-select combobox, or ''."""
+    try:
+        return str(
+            cb.evaluate(
+                "el => (el.closest('.select__control')?.querySelector('.select__single-value, .select__multi-value__label')?.innerText || '').trim()"
+            )
+            or ""
+        ).strip()
+    except Exception:
+        return ""
+
+
+def _click_option(opt, root) -> bool:
+    """Click a dropdown option, falling back to synthetic DOM mouse events.
+
+    On tall embedded Greenhouse iframes Playwright's actionability check ("waiting
+    for element to be stable") times out even though the option is rendered; the
+    DOM mouse-event sequence react-select listens for still selects it.
+    """
+    try:
+        opt.click(force=True, timeout=2000)
+        return True
+    except Exception:
+        pass
+    try:
+        opt.evaluate(
+            "el => { const o = {bubbles: true, cancelable: true, view: window};"
+            " for (const t of ['mousedown', 'mouseup', 'click']) el.dispatchEvent(new MouseEvent(t, o)); }"
+        )
+        return True
+    except Exception:
+        return False
+
+
+def _keyboard_pick(cb, page, root, text: str, ans_low: str) -> bool:
+    """Pick an option in a react-select combobox using only the keyboard.
+
+    Pointer clicks inside tall embedded Greenhouse iframes time out on Playwright's
+    stability check, and synthetic mouse events on options do not register with
+    react-select. The keyboard path does: focus -> ArrowDown opens the list ->
+    ArrowDown to the matching option -> Enter, or type to filter then Enter.
+    """
+    try:
+        cb.evaluate("el => el.focus()")
+        # An earlier failed attempt leaves its search text in the input ("India"),
+        # and typing then filters on "IndiaYes" which matches nothing. Clear first.
+        page.keyboard.press("Meta+a" if sys.platform == "darwin" else "Control+a")
+        page.keyboard.press("Backspace")
+        page.wait_for_timeout(80)
+    except Exception:
+        return False
+
+    try:
+        page.keyboard.press("ArrowDown")
+        page.wait_for_timeout(300)
+        opts = _menu_options(root)
+        if opts.count() > 0:
+            texts = _option_texts(opts)[:30]
+            match_idx = -1
+            for j, t in enumerate(texts):
+                if _option_matches(t.lower(), ans_low):
+                    match_idx = j
+                    break
+            if os.environ.get("MK_DEBUG_FILL"):
+                print(f"[DEBUG kbpick] ans_low={ans_low!r} opts={opts.count()} match_idx={match_idx}", flush=True)
+            if match_idx >= 0:
+                for _ in range(match_idx):
+                    page.keyboard.press("ArrowDown")
+                    page.wait_for_timeout(60)
+                page.keyboard.press("Enter")
+                page.wait_for_timeout(200)
+                if _combo_value_text(cb):
+                    return True
+
+        # Fallback: clear, type the answer text to filter, confirm top match with Enter.
+        try:
+            cb.evaluate("el => el.focus()")
+            page.keyboard.press("Meta+a" if sys.platform == "darwin" else "Control+a")
+            page.keyboard.press("Backspace")
+        except Exception:
+            pass
+        page.keyboard.press("ArrowDown")
+        page.wait_for_timeout(120)
+        page.keyboard.type(text, delay=20)
+        page.wait_for_timeout(400)
+        opts = _menu_options(root)
+        texts = _option_texts(opts)[:10]
+        if os.environ.get("MK_DEBUG_FILL"):
+            print(f"[DEBUG kbpick-type] text={text!r} opts={texts!r}", flush=True)
+        if texts and _option_matches(texts[0].lower(), ans_low):
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(200)
+            return bool(_combo_value_text(cb))
+        try:
+            page.keyboard.press("Escape")
+        except Exception:
+            pass
+        return False
+    except Exception:
+        try:
+            page.keyboard.press("Escape")
+        except Exception:
+            pass
+        return False
 
 
 def _commit_dropdown_choice(page: Page, root: Page | FrameLocator | Locator, answer: str) -> bool:
@@ -489,18 +636,17 @@ def _commit_dropdown_choice(page: Page, root: Page | FrameLocator | Locator, ans
                 opts = _menu_options(root)
             if opts.count() == 0:
                 continue
-            for j in range(min(opts.count(), 30)):
-                opt_txt = (opts.nth(j).inner_text() or "").strip()
+            for j, opt_txt in enumerate(_option_texts(opts)[:30]):
                 if _option_matches(opt_txt.lower(), ans_low):
-                    opts.nth(j).click(force=True, timeout=1500)
+                    _click_option(opts.nth(j), root)
                     page.wait_for_timeout(120)
                     return True
             # An open list with no textual match: take the first option only when
-            # the answer is a bare yes/no, otherwise leave it for a human.
-            if ans_low in {"yes", "no"} and opts.count() > 0:
-                first = opts.nth(0)
-                if _option_matches((first.inner_text() or "").strip().lower(), ans_low):
-                    first.click(force=True, timeout=1500)
+            # the answer is a bare yes/no and the first option really is that value.
+            if ans_low in {"yes", "no"}:
+                _texts = _option_texts(opts)
+                if _texts and _option_matches(_texts[0].lower(), ans_low):
+                    _click_option(opts.nth(0), root)
                     page.wait_for_timeout(120)
                     return True
         except Exception:
@@ -724,20 +870,49 @@ def fill_form_fields(
                 opts = _menu_options(root)
             ans_low = ans.strip().lower()
             picked = False
-            for j in range(opts.count()):
-                opt_txt = (opts.nth(j).inner_text() or "").strip()
-                if _option_matches(opt_txt.lower(), ans_low):
-                    opts.nth(j).click(force=True, timeout=2000)
+            if os.environ.get("MK_DEBUG_FILL"):
+                print(f"[DEBUG combo-open] {label_text[:50]!r} opts={opts.count()} texts={_option_texts(opts)[:5]!r}", flush=True)
+            if opts.count() == 0:
+                # Long embedded Greenhouse iframes are never "stable" for Playwright's
+                # scroll-into-view check, so pointer clicks time out silently and the
+                # react-select question stayed blank. Focus + ArrowDown + type + Enter
+                # is the keyboard path react-select always supports.
+                _fw = re.split(r"[\s,—-]+", ans.strip())[0]
+                _type_str = _fw if _fw.lower() in {"yes", "no", "india", "male", "asian"} else (
+                    "Mumbai" if "location" in label_text.lower() and "working" not in label_text.lower() else ans[:24]
+                )
+                if _keyboard_pick(cb, page, root, _type_str, ans.strip().lower()):
                     filled += 1
                     picked = True
-                    page.wait_for_timeout(150)
-                    break
+                else:
+                    try:
+                        cb.evaluate("el => el.focus()")
+                        page.keyboard.press("ArrowDown")
+                        page.wait_for_timeout(350)
+                    except Exception:
+                        pass
+                    opts = _menu_options(root)
+            for j, opt_txt in enumerate(_option_texts(opts)[:40]):
+                if _option_matches(opt_txt.lower(), ans_low):
+                    _click_option(opts.nth(j), root)
+                    page.wait_for_timeout(180)
+                    if _combo_value_text(cb):
+                        filled += 1
+                        picked = True
+                        break
             if not picked and str(cb.evaluate("e => e.tagName") or "INPUT").upper() == "INPUT":
                 fw = re.split(r"[\s,—-]+", ans.strip())[0]
                 type_str = fw if fw.lower() in {"yes", "no", "india", "male", "asian"} else (
                     "Mumbai" if "location" in label_text.lower() and "working" not in label_text.lower() else ans[:24]
                 )
-                cb.fill(type_str)
+                try:
+                    cb.fill(type_str)
+                except Exception:
+                    try:
+                        cb.evaluate("el => el.focus()")
+                        page.keyboard.type(type_str, delay=15)
+                    except Exception:
+                        pass
                 opts2 = _menu_options(root)
                 for _poll in range(8):
                     page.wait_for_timeout(250)
@@ -745,22 +920,44 @@ def fill_form_fields(
                     if opts2.count() > 0:
                         break
                 if opts2.count() == 0 and any(k in label_text.lower() for k in ("currently live", "currently located", "country")):
-                    cb.fill("India")
+                    try:
+                        cb.fill("India")
+                    except Exception:
+                        try:
+                            page.keyboard.type("India", delay=15)
+                        except Exception:
+                            pass
                     for _poll in range(6):
                         page.wait_for_timeout(250)
                         opts2 = root.locator('[role="listbox"] [role="option"]:visible, [role="option"]:visible')
                         if opts2.count() > 0:
                             break
-                for j in range(opts2.count()):
-                    opt_txt = (opts2.nth(j).inner_text() or "").strip()
-                    if _option_matches(opt_txt.lower(), ans_low) or any(
-                        k in label_text.lower() for k in ("currently located", "currently live", "location", "city", "country")
+                for j, opt_txt in enumerate(_option_texts(opts2)[:40]):
+                    if _option_matches(opt_txt.lower(), ans_low) or (
+                        # Typed city autocomplete ("Mumbai, Maharashtra, India"): the
+                        # filter already narrowed the list to the right places, so the
+                        # first option is the matching city. Never generalize this to
+                        # state/country pickers — that fabricated a residence.
+                        any(k in label_text.lower() for k in ("currently located", "currently live", "location", "city"))
+                        and "state" not in label_text.lower()
                     ):
-                        opts2.nth(j).click(force=True, timeout=2000)
-                        filled += 1
-                        picked = True
-                        page.wait_for_timeout(150)
-                        break
+                        _click_option(opts2.nth(j), root)
+                        page.wait_for_timeout(180)
+                        if _combo_value_text(cb):
+                            filled += 1
+                            picked = True
+                            break
+            if not picked:
+                # Every pointer click on the option failed to commit (react-select in
+                # tall iframes ignores synthetic mouse events). Give the keyboard path
+                # one clean attempt: focus, ArrowDown, type the answer, Enter.
+                _fw2 = re.split(r"[\s,—-]+", ans.strip())[0]
+                _ts2 = _fw2 if _fw2.lower() in {"yes", "no", "india", "male", "asian"} else (
+                    "Mumbai" if "location" in label_text.lower() and "working" not in label_text.lower() else ans[:24]
+                )
+                if _keyboard_pick(cb, page, root, _ts2, ans_low):
+                    filled += 1
+                    picked = True
             if not picked:
                 # List-constrained questions whose true value is absent from the site's
                 # fixed option list (Greenhouse's school picker omits most Indian
@@ -775,10 +972,10 @@ def fill_form_fields(
                         cb.fill("Other")
                         page.wait_for_timeout(700)
                         opts3 = _menu_options(root)
-                        for j in range(min(opts3.count(), 12)):
-                            ot = (opts3.nth(j).inner_text() or "").strip().lower()
+                        for j, _ot_raw in enumerate(_option_texts(opts3)[:12]):
+                            ot = _ot_raw.lower()
                             if ot == "other" or ot.startswith("other ") or ot.startswith("other,") or ot.startswith("other ("):
-                                opts3.nth(j).click(force=True, timeout=2000)
+                                _click_option(opts3.nth(j), root)
                                 filled += 1
                                 picked = True
                                 page.wait_for_timeout(150)
@@ -794,7 +991,14 @@ def fill_form_fields(
                 )
                 if require_all_required and is_req:
                     return False, filled, f"unanswered_required_question: {label_text}"
-        except Exception:
+            if os.environ.get("MK_DEBUG_FILL"):
+                print(
+                    f"[DEBUG combo] {label_text[:55]!r} ans={ans!r} opts={opts.count()} picked={picked} value={_combo_value_text(cb)!r}",
+                    flush=True,
+                )
+        except Exception as _combo_exc:
+            if os.environ.get("MK_DEBUG_FILL"):
+                print(f"[DEBUG combo-exc] {label_text[:60]!r}: {str(_combo_exc).splitlines()[0][:140]}", flush=True)
             try:
                 page.keyboard.press("Escape")
             except Exception:

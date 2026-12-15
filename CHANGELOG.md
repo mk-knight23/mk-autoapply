@@ -1,3 +1,51 @@
+## [2.1.6] — 2026-12-15
+
+Form-fill reliability pass driven by the 10:00–11:30 ATS failure log.
+
+### Fixed
+
+- **Embedded Greenhouse react-select questions left blank** — pointer clicks inside tall
+  `#grnhse_iframe` forms time out on Playwright's stability check and synthetic mouse
+  events never reach react-select. The combobox filler now falls back to the keyboard
+  path (focus → `ArrowDown` → option → `Enter`, or type-to-filter then `Enter`) and
+  verifies the selection actually landed before counting the field filled.
+- **30s stalls on stale option lists** — `_menu_options` no longer falls back to a
+  page-wide `[role="option"]:visible` query (which matched the phone country picker);
+  options are read in one JS round-trip instead of per-option `inner_text()`.
+- **Chrome autofill concatenation** — focusing `#first_name`/`#last_name` on Greenhouse
+  boards prefilled `KAZI`, so `fill("Kazi")` produced `KAZIKazi` and the submit failed
+  validation. `safe_fill_text` clears after focus, fills, reads the value back and
+  retries with keystrokes.
+- **Slow iframes filled nothing** — Greenhouse driver waits for form controls to exist
+  inside the resolved root (page or embed) before filling; `"First Name*"` validation
+  failures on custom careers sites (Pinterest) came from this race.
+- **Wasted submits on forms with a known-blank required control** — a pre-submit check
+  returns `skipped: required_field_empty: <label>` instead of clicking submit and
+  logging a server validation failure.
+- **False residence answers** — "What U.S State do you currently reside in?" fuzzy-matched
+  the bank's `"Do you reside in Poland?" -> No` and the picker then clicked the first
+  state (`Illinois`). U.S.-state / Canadian-province pickers now resolve to
+  `Outside US (India)` and the arbitrary first-option pick for state/country lists is
+  gone; the explicit `"I am not located in the United States"` option resolves correctly.
+- **Screening rules** — `Degree*` → `Bachelors Degree` (was unresolved: 17 Meridial
+  failures), `Discipline*`, `End date year*`, `What is your preferred name?*`, and
+  labels carrying `(required)` / `(optional)` suffixes (`Location * (required)`).
+- **Cover-letter placeholders** — `generate()` now reads `profile.json`; essays no
+  longer contain `"Hi your team team — I'm your name ... Portfolio: your portfolio URL"`.
+- **Browser-closed failure storm** — when the shared Chrome disappears mid-run the ATS
+  runner stops instead of logging one failure per remaining vacancy (76 bogus failures
+  on 2026-12-15 when Chrome was restarted), leaving them pending for the next run.
+- **Retry of definite non-submissions** — `validation` / `no_submit_button` outcomes are
+  retried up to twice after a filler fix (ambiguous outcomes — captcha, unknown result,
+  no confirmation — are still never retried).
+
+### Tests
+
+- ATS runner stops on a closed browser without logging failures.
+- Degree/residence screening rules, profile-grounded cover letters, `_menu_options`
+  listbox scoping. 60 → 64 tests.
+- `test_run_ats_dry_run_and_skip` no longer depends on the live `.ats_run.lock`.
+
 ## [2.1.5] — 2026-12-15
 
 Sync of production fixes into the public tree.

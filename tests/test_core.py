@@ -522,7 +522,7 @@ class TestAtsOverflow(unittest.TestCase):
             with patch("scripts.run.get_context", side_effect=_fake_ctx), patch(
                 "scripts.run.overflow.apply_overflow_item",
                 return_value={"status": "dry_run", "reason": "", "url": "https://boards.greenhouse.io/acme/jobs/1"},
-            ) as mock_apply:
+            ) as mock_apply, patch("scripts.run._acquire_ats_lock", return_value=True):
                 counts = run_ats(
                     config={},
                     profile={},
@@ -886,6 +886,133 @@ class TestFormFillerAndNewPlatforms(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(payload[0]["jobListingQuestionOptionId"], "222707")
         self.assertEqual(payload[0]["answer"], "Willing to Relocate")
+
+
+    def test_ats_run_stops_when_shared_browser_closes(self) -> None:
+        """A closed shared Chrome must stop the ATS run without logging failures."""
+        from contextlib import contextmanager
+        from unittest.mock import patch
+
+        from core.common.throttle import Throttle
+        from core.platforms.ats import overflow
+        from scripts.run import run_ats
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            q_path = tmp_dir / "ats_overflow.jsonl"
+            csv_path = tmp_dir / "applications.csv"
+            state_path = tmp_dir / "queue_state.json"
+            overflow.record_overflow_url("wellfound", "AI Engineer", "Acme", "https://boards.greenhouse.io/acme/jobs/1", queue_path=str(q_path))
+            overflow.record_overflow_url("wellfound", "AI Engineer", "Beta", "https://boards.greenhouse.io/beta/jobs/2", queue_path=str(q_path))
+
+            @contextmanager
+            def _fake_ctx(**_kwargs):
+                yield object(), object()
+
+            throttle = Throttle(min_delay_sec=0.0, jitter_pct=0.0, max_per_day=50, csv_path=str(csv_path), platform="ats")
+            boom = RuntimeError("Page.goto: Target page, context or browser has been closed")
+            with patch("scripts.run.get_context", side_effect=_fake_ctx), patch(
+                "scripts.run.overflow.apply_overflow_item", side_effect=boom
+            ) as mock_apply, patch("scripts.run._acquire_ats_lock", return_value=True):
+                counts = run_ats(
+                    config={},
+                    profile={},
+                    answers={},
+                    throttle=throttle,
+                    send=True,
+                    limit=None,
+                    queue_path=str(q_path),
+                    csv_path=str(csv_path),
+                    answers_path=str(tmp_dir / "answers.json"),
+                    queue_state_path=str(state_path),
+                )
+            self.assertEqual(mock_apply.call_count, 1)
+            self.assertEqual(counts["failed"], 0)
+            self.assertFalse(csv_path.exists())
+
+    def test_screening_rules_for_degree_and_residence(self) -> None:
+        from core.common import form_filler as ff
+
+        profile = {
+            "country": "India",
+            "graduationYear": "2022",
+            "degree": "B.Tech in Computer Science and Engineering",
+        }
+        self.assertEqual(ff.resolve_field_answer("Degree*", {}, profile), "Bachelors Degree")
+        self.assertEqual(ff.resolve_field_answer("Degree", {}, profile), "Bachelors Degree")
+        self.assertEqual(ff.resolve_field_answer("Discipline*", {}, profile), "Computer Science and Engineering")
+        self.assertEqual(ff.resolve_field_answer("End date year*", {}, profile), "2022")
+        self.assertEqual(
+            ff.resolve_field_answer("What U.S State do you currently reside in? *", {}, profile),
+            "Outside US (India)",
+        )
+        self.assertEqual(
+            ff.resolve_field_answer("State or Canadian Province/ Territory of Residence*", {}, profile),
+            "Outside US (India)",
+        )
+        self.assertEqual(
+            ff.resolve_field_answer(
+                'If you are currently based in United States, please confirm your current state of residence. '
+                'If you are based outside of the United States, select "I am not located in the United States".*',
+                {},
+                profile,
+            ),
+            "I am not located in the United States",
+        )
+        # UI hints appended by custom ATS forms must not hide the question.
+        self.assertIn("Pune", ff.resolve_field_answer("Location * (required)", {}, profile) or "")
+
+    def test_cover_letter_uses_profile_not_placeholders(self) -> None:
+        from core.common import cover_letters
+
+        profile = {
+            "fullName": "Kazi Musharraf",
+            "yearsOfExperience": "3",
+            "currentCompany": "Independent AI & Digital Solutions",
+            "portfolio": "https://mkazi.live/",
+            "github": "https://github.com/mk-knight23",
+        }
+        for _ in range(20):
+            text = cover_letters.generate(company="Acme", role="AI Engineer", profile=profile)
+            self.assertNotIn("your name", text)
+            self.assertNotIn("your portfolio URL", text)
+            self.assertNotIn("your GitHub URL", text)
+            self.assertNotIn("team team", text)
+            self.assertIn("Acme", text)
+            self.assertTrue(
+                "Independent AI & Digital Solutions" in text or "3 years" in text or "mkazi.live" in text or "mk-knight23" in text,
+                text,
+            )
+
+    def test_combo_helpers_do_not_read_stale_options(self) -> None:
+        """_menu_options must only return options from a visible react-select menu/listbox."""
+        from core.common import form_filler as ff
+
+        class _FakeLocator:
+            def __init__(self, count: int) -> None:
+                self._count = count
+
+            def count(self) -> int:
+                return self._count
+
+            def __getattr__(self, name):
+                raise AssertionError(f"unexpected locator call: {name}")
+
+        class _FakeScope:
+            def __init__(self, counts: dict[str, int]) -> None:
+                self._counts = counts
+
+            def locator(self, selector: str):
+                loc = _FakeLocator(self._counts.get(selector, 0))
+                return loc
+
+        # No open menu and no visible listbox -> zero options, never a page-wide sweep.
+        scope = _FakeScope({})
+        opts = ff._menu_options(scope)
+        self.assertEqual(opts.count(), 0)
+        # A visible listbox is the only fallback source.
+        scope2 = _FakeScope({'[role="listbox"]:visible': 1})
+        self.assertEqual(ff._menu_options(scope2).count(), 0)
 
 
 if __name__ == "__main__":

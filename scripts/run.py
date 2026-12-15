@@ -644,14 +644,24 @@ def run_ats(
 
     state = QueueState(queue_state_path)
     already = state.completed("ats") | get_submitted_job_ids("ats", csv_path=csv_path)
+    retry_counts: dict[str, int] = {}
     if Path(csv_path).exists():
         import csv as _csv
         with Path(csv_path).open("r", encoding="utf-8", newline="") as _fh:
             for _row in _csv.DictReader(_fh):
                 if (_row.get("platform") or "").strip().lower() == "ats":
                     rsn = (_row.get("reason") or "")
-                    if any(k in rsn for k in ("no_submit_button", "validation", "captcha", "email_verification", "antibot", "no_confirmation", "unknown_result")):
-                        already.add(str(_row.get("job_id") or "").strip())
+                    _jid = str(_row.get("job_id") or "").strip()
+                    if any(k in rsn for k in ("captcha", "email_verification", "antibot", "no_confirmation", "unknown_result")):
+                        # Ambiguous or blocked: never retry (a retry could duplicate).
+                        already.add(_jid)
+                    elif any(k in rsn for k in ("validation", "no_submit_button")):
+                        # Definite non-submissions caused by form-fill bugs. Retry after a
+                        # fix, but at most twice so a permanently broken board cannot
+                        # dominate every run.
+                        retry_counts[_jid] = retry_counts.get(_jid, 0) + 1
+                        if retry_counts[_jid] >= 2:
+                            already.add(_jid)
 
     pending: list[dict[str, Any]] = []
     for item in items:
@@ -712,14 +722,29 @@ def run_ats(
             url = str(item["url"])
 
             throttle.wait()
-            res = overflow.apply_overflow_item(
-                page=ats_page,
-                item=item,
-                answer_bank=answers,
-                profile=profile,
-                send=send,
-                answers_path=answers_path,
-            )
+            try:
+                res = overflow.apply_overflow_item(
+                    page=ats_page,
+                    item=item,
+                    answer_bank=answers,
+                    profile=profile,
+                    send=send,
+                    answers_path=answers_path,
+                )
+            except Exception as _exc:
+                _msg = str(_exc)
+                if "has been closed" in _msg or "TargetClosedError" in _msg or "Target page" in _msg:
+                    # The shared Chrome disappeared (manual close, crash). Nothing was
+                    # submitted for this vacancy, so leave it pending and stop the run
+                    # instead of marking every remaining vacancy failed (76 bogus
+                    # failures were logged this way when the browser was closed once).
+                    print(
+                        f"[ATS] shared browser closed mid-run at {title} @ {company}; "
+                        f"stopping — remaining {len(pending) - processed} vacancy(ies) stay pending (no submission was made)",
+                        flush=True,
+                    )
+                    break
+                res = {"status": "failed", "reason": f"exception:{_msg.splitlines()[0][:120]}", "url": url}
             processed += 1
             status = str(res.get("status") or "failed")
             reason = str(res.get("reason") or "")
