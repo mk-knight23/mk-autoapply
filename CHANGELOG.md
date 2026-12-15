@@ -1,3 +1,26 @@
+## [1.0.5] — 2026-12-15
+
+### Answer-gap loop + deterministic rule upgrades
+
+- `scripts/ops/answer_loop.py` (+ `logs/answer_upgrade.md`): ranks every blocking screening
+  question from the ledger against `resolve_field_answer`, splitting OPEN / MISMATCH
+  (resolver value cannot satisfy the question's options) / COVERED. `tests/test_answer_loop.py`.
+- `core/common/form_filler.py`:
+  - `resolve_field_answer` now wraps `_resolve_field_answer` with a Yes/No compatibility
+    repair (`_yes_no_repair`): a Yes/No question that resolved to a number or a degree
+    label ("Do you have 2+ years …?" → `3`, "Do you possess a Bachelor's Degree?" →
+    `Bachelors Degree`) now answers Yes/No truthfully from the profile.
+  - Deterministic rules: threshold-experience, local-to (No), OPT/CPT (No), security
+    clearance (No; Yes when the question is about obtaining one), visa status, tax/permanent
+    residence, GitHub link for project questions, criminal-record (No), export-control
+    acknowledgement (Yes), salary short phrasings, drug-test willingness, English+other
+    language fluency (No), hearing-source questions, essay keywords (coding tools,
+    experience, projects).
+  - `_ability` tokens extended (`comfortable`, `would this work`, `does that work`,
+    `work for you`) so on-site/shift feasibility questions answer No.
+- `core/common/answers.py`: the years-of-experience intent key no longer matches
+  "Do you have N+ years…" threshold questions.
+
 ## [1.0.4] — 2026-12-15
 
 ### Indeed SmartApply answers

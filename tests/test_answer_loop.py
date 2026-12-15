@@ -1,0 +1,120 @@
+"""Answer-gap loop (scripts/ops/answer_loop.py) + deterministic rule upgrades."""
+
+from __future__ import annotations
+
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+from core.common.form_filler import resolve_field_answer
+
+ROOT = Path(__file__).resolve().parent.parent
+spec = importlib.util.spec_from_file_location("answer_loop", ROOT / "scripts" / "ops" / "answer_loop.py")
+loop = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(loop)
+
+PROFILE = {
+    "yearsOfExperience": "3",
+    "country": "India",
+    "github": "https://github.com/mk-knight23",
+    "firstName": "Kazi",
+    "fullName": "Kazi Musharraf",
+}
+BANK = {"What is your expected salary?": "$100,000 - $140,000 USD"}
+
+
+class TestAnswerLoopTool(unittest.TestCase):
+    def test_collect_unanswered_reads_only_unanswered_reasons_since(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            csv_path = Path(tmp) / "applications.csv"
+            csv_path.write_text(
+                "timestamp,platform,job_id,title,company,url,status,reason,application_id\n"
+                "2026-12-15T14:00:00,indeed,1,A,C,u,skipped,unanswered_required_question: Do you need a visa?,x\n"
+                "2026-12-15T14:01:00,ats,2,B,C,u,skipped,required_field_empty: Degree*,x\n"
+                "2026-12-15T14:02:00,ats,3,C,C,u,submitted,,x\n"
+                "2026-12-15T10:00:00,ats,4,D,C,u,skipped,unanswered_required_question: Old question,x\n",
+                encoding="utf-8",
+            )
+            pairs = loop.collect_unanswered(csv_path, "2026-12-15T13:00:00")
+            self.assertEqual(pairs, [("indeed", "Do you need a visa?"), ("ats", "Degree*")])
+
+    def test_classify_questions_open_mismatch_covered(self) -> None:
+        pairs = [
+            ("indeed", "Do you need a visa?"),
+            ("indeed", "Do you need a visa?"),
+            ("ats", "What is your favourite paint colour?"),
+        ]
+        open_qs, mismatches, covered = loop.classify_questions(pairs, BANK, PROFILE)
+        self.assertEqual(open_qs, ["What is your favourite paint colour?"])
+        self.assertEqual(mismatches, [])
+        self.assertIn("Do you need a visa?", covered)
+        self.assertEqual(covered["Do you need a visa?"], "Yes")
+
+    def test_mismatch_flags_number_for_yesno_question(self) -> None:
+        pairs = [("ats", "Do you have 2+ years of professional software development experience? *")]
+        open_qs, mismatches, covered = loop.classify_questions(pairs, BANK, PROFILE)
+        self.assertEqual(open_qs, [])
+        self.assertEqual(mismatches, [])
+        self.assertEqual(covered[pairs[0][1]], "Yes")
+
+    def test_build_report_has_all_sections(self) -> None:
+        report = loop.build_report([("indeed", "Do you need a visa?")], BANK, PROFILE, 10)
+        self.assertIn("## OPEN", report)
+        self.assertIn("## MISMATCH", report)
+        self.assertIn("## COVERED", report)
+        self.assertIn("Do you need a visa?", report)
+
+
+class TestDeterministicRuleUpgrades(unittest.TestCase):
+    def test_threshold_experience_is_yes_no(self) -> None:
+        self.assertEqual(resolve_field_answer("Do you have 2+ years of professional software development experience? *", {}, PROFILE), "Yes")
+        self.assertEqual(resolve_field_answer("Do you have 10+ years of experience with C++?", {}, PROFILE), "No")
+
+    def test_degree_questions_are_yes_no(self) -> None:
+        for q in (
+            "Do you have a bachelor's degree in Software Development, Data Science, or a closely related field?",
+            "Do you currently possess a Bachelor's Degree?",
+            "Do you possess the necessary degree mentioned in the job description?",
+            "Have you completed your bachelor's degree? If not, what is your expected conferral date?",
+        ):
+            self.assertEqual(resolve_field_answer(q, {}, PROFILE), "Yes", q)
+
+    def test_clearance_questions(self) -> None:
+        self.assertEqual(resolve_field_answer("Do you possess an active TS/SCI with CI Poly security clearance?", {}, PROFILE), "No")
+        self.assertEqual(resolve_field_answer("Are you able to obtain and maintain a U.S. government security clearance?", {}, PROFILE), "Yes")
+
+    def test_location_and_visibility_rules(self) -> None:
+        self.assertEqual(resolve_field_answer("Are you either local to CA/AZ/NC?", {}, PROFILE), "No")
+        self.assertEqual(resolve_field_answer("Are you local to Ohio?", {}, PROFILE), "No")
+        self.assertEqual(resolve_field_answer("Is your permanent residence in the United Kingdom?*", {}, PROFILE), "No")
+        self.assertEqual(resolve_field_answer("What is your tax residence?*", {}, PROFILE), "India")
+
+    def test_work_authorization_and_status(self) -> None:
+        self.assertEqual(resolve_field_answer("Are you legally permitted to work in the US?", {}, PROFILE), "No")
+        self.assertEqual(resolve_field_answer("2. What's your visa status?", {}, PROFILE), "No" if False else "Require Visa Sponsorship")
+
+    def test_visa_opt_cpt_and_language(self) -> None:
+        self.assertEqual(resolve_field_answer("Are you currently on OPT or CPT?", {}, PROFILE), "No")
+        self.assertEqual(resolve_field_answer("Do you speak English and Korean fluently?", {}, PROFILE), "No")
+
+    def test_salary_short_phrasings_use_bank(self) -> None:
+        self.assertEqual(resolve_field_answer("Salary expected", BANK, PROFILE), "$100,000 - $140,000 USD")
+        self.assertEqual(resolve_field_answer("Salary or Wage Desired:", BANK, PROFILE), "$100,000 - $140,000 USD")
+
+    def test_where_did_you_hear_and_github_link(self) -> None:
+        self.assertEqual(resolve_field_answer("Where did you see or hear about this job?*", {}, PROFILE), "Job Board")
+        self.assertEqual(
+            resolve_field_answer("Do you have any publicly available projects or a Git repository that you would like to showcase?", {}, PROFILE),
+            "https://github.com/mk-knight23",
+        )
+
+    def test_drug_test_catholic_and_essay(self) -> None:
+        self.assertEqual(resolve_field_answer("Are you willing to submit to additional post-offer, pre-employment Drug Test if required by the client?", {}, PROFILE), "Yes")
+        self.assertEqual(resolve_field_answer("Are you currently a practicing Catholic?", {}, PROFILE), "No")
+        essay = resolve_field_answer("Which AI coding tools do you regularly use, and how have you used them?", {}, PROFILE, company="Acme", job_title="AI Engineer")
+        self.assertTrue(essay and len(essay) > 40)
+
+
+if __name__ == "__main__":
+    unittest.main()

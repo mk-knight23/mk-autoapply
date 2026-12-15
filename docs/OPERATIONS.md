@@ -92,6 +92,31 @@ between 07:00 and 23:00 IST and posts the report to the inbox. Its history is ap
 
 ---
 
+## 2b. The answer-gap loop
+
+```bash
+.venv/bin/python scripts/ops/answer_loop.py --hours 3   # rank blocking questions against the resolver
+```
+
+`answer_loop.py` reads the ledger's unanswered/required-empty reasons for the last N hours
+and sends every distinct question through `resolve_field_answer` with the live
+`answers.json` / `profile.json`, splitting them into:
+
+- **OPEN** — the resolver returns nothing: needs a truthful deterministic rule or a curated
+  `answers.json` entry.
+- **MISMATCH** — the resolver's value cannot satisfy the question's options (a number for a
+  Yes/No radio): a resolver bug, like the old "Do you have 2+ years…?" → `3`.
+- **COVERED** — already answerable; the skip came from a driver path that bypassed the
+  shared resolver.
+
+It writes `logs/answer_upgrade.md`. The loop: fix the top OPEN/MISMATCH entries in
+`core/common/form_filler.py` (deterministic rules block / `_yes_no_repair`) or `answers.json`,
+add a test, restart the affected platform runner, re-run the script — "recover, improve,
+repeat". The Hermes cron job **MK AutoApply answer loop** runs the same cycle every 3 hours
+while applying is live.
+
+---
+
 ## 3. Watching
 
 ```bash

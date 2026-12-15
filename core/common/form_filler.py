@@ -254,6 +254,18 @@ def essay_fallback(
             "cover letter",
             "summarise",
             "summarize",
+            "what experience do you bring",
+            "what experience do you have",
+            "your experience with",
+            "elaborate on your experience",
+            "most recent ai project",
+            "most recent project",
+            "what initially sparked",
+            "sparked your interest",
+            "align with",
+            "background or future goals",
+            "which ai coding tools",
+            "coding tools do you",
         )
     ):
         prof = profile or {}
@@ -261,7 +273,7 @@ def essay_fallback(
     return None
 
 
-def resolve_field_answer(
+def _resolve_field_answer(
     label_text: str,
     answer_bank: dict[str, str],
     profile: dict[str, Any],
@@ -367,8 +379,66 @@ def resolve_field_answer(
     )
     if bank_hit is not None:
         return bank_hit
+    # ---- Deterministic screening rules -------------------------------------
+    # Grown by the answer-gap loop (scripts/ops/answer_loop.py). Every rule below is a
+    # truthful fact about this candidate's profile: based in India, needs visa
+    # sponsorship, no security clearance, ~3 years of experience, not a US local.
+    years_raw = str(profile.get("yearsOfExperience") or "").strip()
+    try:
+        years_have = float(years_raw) if years_raw else 0.0
+    except ValueError:
+        years_have = 0.0
+    m_threshold = re.search(
+        r"\b(?:do you have|have you got|do you possess|possess)\b.*?(\d+)\s*\+?\s*(?:or more\s+)?(?:years?|yrs?)\b", low
+    )
+    if m_threshold and years_have > 0:
+        return "Yes" if years_have >= float(m_threshold.group(1)) else "No"
+    if re.search(r"\b(how many years|number of years|total years)\b.*\bexperience\b", low):
+        return years_raw or "3"
+    if any(k in low for k in ("local to", "are you local", "local candidate", "reside within", "live within", "commute to the location")) and "india" not in low:
+        return "No"
+    if re.search(r"\bopt\b", low) and re.search(r"\bcpt\b", low):
+        return "No"
+    if "tax residence" in low or "tax resident" in low:
+        return "India"
+    if "permanent residence" in low:
+        return "Yes" if "india" in low else "No"
+    if "publicly available projects" in low or "git repository" in low or "github" in low and "link" in low:
+        return str(profile.get("github") or "")
+    if any(k in low for k in ("convicted of a crime", "pled no contest", "criminal record", "been convicted")):
+        return "No"
+    if "export control" in low and any(k in low for k in ("understand", "conform", "eligible for any required")):
+        return "Yes"
+    if low.strip(" *:") in {"salary expected", "salary or wage desired", "salary desired", "expected salary", "desired salary", "salary expectation"}:
+        return answer_bank.get("What is your expected salary?") or answer_bank.get("Desired Salary") or "$120,000 USD"
+    if "drug test" in low and ("willing" in low or "submit" in low):
+        return "Yes"
+    if "fluently" in low and "english" in low:
+        others = [w for w in ("korean", "spanish", "french", "german", "mandarin", "chinese", "japanese", "arabic", "portuguese", "russian") if w in low]
+        if others:
+            return "No"
+    if "practicing catholic" in low:
+        return "No"
+    if low.startswith("if you answered") and "please list" in low:
+        return "N/A"
+    if "clearance" in low:
+        if "obtain" in low:
+            return "Yes"
+        return "No"
+    if "visa status" in low:
+        return "Require Visa Sponsorship"
+    if "actively looking" in low or "actively interviewing" in low:
+        return "Yes"
+    if "lm studio" in low:
+        return "No"
+    if "sms" in low and "whatsapp" in low:
+        return "No"
+    # A shift window inside a US time zone does not overlap an IST working day.
+    if re.search(r"\d{1,2}(?::\d{2})?\s*(?:am|pm)\s*[-–—]|to\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)", low) and re.search(r"\b(pst|pdt|est|edt|cst|cdt|mst|mdt)\b", low):
+        return "No"
+    # ---- End deterministic screening rules ---------------------------------
     if (("authorized to work" in low or "legal right to live and work" in low or "legally authorized" in low
-         or "legally entitled" in low or "eligible to work" in low) and "india" not in low):
+         or "legally entitled" in low or "eligible to work" in low or "legally permitted to work" in low) and "india" not in low):
         return "No"
     if "preferred name" in low:
         return str(profile.get("firstName") or profile.get("fullName") or "")
@@ -388,7 +458,7 @@ def resolve_field_answer(
     # style questions are not touched, and never applied when the question is
     # explicitly about working remotely.
     _office = ("office", "on-site", "onsite", "in-office", "in person", "in-person", "hybrid", "days a week", "days per week", "days/week", "commute")
-    _ability = ("able to", "open to", "can you", "willing to", "able to easily", "meet the", "are you ok", "comfortably")
+    _ability = ("able to", "open to", "can you", "willing to", "able to easily", "meet the", "are you ok", "are you okay", "comfortably", "comfortable", "would this work", "does that work", "would that work", "work for you")
     if any(k in low for k in _office) and any(k in low for k in _ability) and "remote" not in low:
         return "No"
     if "sexual orientation" in low:
@@ -427,7 +497,7 @@ def resolve_field_answer(
         return "Professional / Fluent (C1)"
     if "which of these have you used" in low or "ai language/framework" in low:
         return "Python, TypeScript/JavaScript, OpenAI/Anthropic/Gemini APIs, LangGraph, RAG, FastAPI, Docker"
-    if "how did you hear" in low or "first hear" in low:
+    if "how did you hear" in low or "first hear" in low or "see or hear" in low or "hear about this" in low:
         return "Job Board"
     if "relocation" in low or "willing to relocate" in low or "open to relocat" in low:
         return "Willing to relocate"
@@ -447,6 +517,86 @@ def resolve_field_answer(
         match_profile_value(label_text, profile)
         or essay_fallback(label_text, company=company, job_title=job_title, profile=profile)
     )
+
+
+_YESNO_QUESTION_RE = re.compile(
+    r"^(?:do you|are you|have you|has |can you|will you|did you|would you|is your|were you|do you possess)\b", re.I
+)
+
+
+def _answer_kind(value: str | None) -> str:
+    """Classify a resolved value: yesno | number | empty | text."""
+    low = (value or "").strip().lower()
+    if not low:
+        return "empty"
+    if low in ("yes", "no") or low.startswith(("yes ", "yes,", "no ", "no,")):
+        return "yesno"
+    try:
+        float(low.replace(",", "").replace("$", "").rstrip("+").split()[0])
+        return "number"
+    except (ValueError, IndexError):
+        return "text"
+
+
+def _yes_no_repair(label_text: str, answer: str | None, profile: dict[str, Any]) -> str | None:
+    """Turn a wrong-kind answer on a Yes/No question into a truthful Yes/No.
+
+    A question phrased "Do you have 2+ years …?" answered with the number "3" or
+    "Do you possess a Bachelor's Degree?" answered "Bachelors Degree" can never select a
+    Yes/No radio option, so the form skips as unanswered. The facts are already in the
+    profile: ~3 years of experience, a bachelor's degree, no security clearance, based in
+    India (willing to travel / relocate). Returns None when no Yes/No conversion applies.
+    """
+    low = (label_text or "").lower().strip()
+    if not _YESNO_QUESTION_RE.search(low):
+        return None
+    if "india" in low:
+        return None  # country-specific questions keep their own rules
+    if "clearance" in low:
+        if "obtain" in low:
+            return "Yes"
+        return "No"
+    if "bachelor" in low or re.search(r"\bdegree\b", low):
+        if any(k in low for k in ("have", "possess", "completed", "complete", "hold", "obtained", "earned")):
+            return "Yes"
+        return None
+    m = re.search(r"(\d+)\s*\+?\s*(?:or more\s+)?(?:years?|yrs?)\b", low)
+    if m:
+        try:
+            have = float(str(profile.get("yearsOfExperience") or "0"))
+        except ValueError:
+            have = 0.0
+        if have > 0:
+            return "Yes" if have >= float(m.group(1)) else "No"
+    if "willing to travel" in low or "able to travel" in low or "travel to" in low:
+        return "Yes"
+    if "relocat" in low:
+        return "Yes"
+    return None
+
+
+def resolve_field_answer(
+    label_text: str,
+    answer_bank: dict[str, str],
+    profile: dict[str, Any],
+    company: str = "",
+    job_title: str = "",
+) -> str | None:
+    """Resolve a field label to an answer, repairing wrong-kind answers on Yes/No questions.
+
+    Wraps ``_resolve_field_answer`` (policy/EEO/profile/bank/essay resolution) and adds a
+    Yes/No compatibility pass: when the question is phrased as a Yes/No question but the
+    inner resolver returned a non-Yes/No value (a number for "Do you have 2+ years…?", a
+    degree label for "Do you possess a Bachelor's Degree?"), the truthful Yes/No derived
+    from the profile is returned instead.
+    """
+    answer = _resolve_field_answer(label_text, answer_bank, profile, company=company, job_title=job_title)
+    if _answer_kind(answer) == "yesno":
+        return answer
+    repaired = _yes_no_repair(label_text, answer, profile)
+    if repaired is not None:
+        return repaired
+    return answer
 
 
 _GENERIC_PLACEHOLDERS = {

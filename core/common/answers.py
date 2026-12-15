@@ -306,7 +306,7 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ("How many years of experience do you have with Docker?",),
     ),
     (
-        re.compile(r"\b(years of .*experience|how many years.*(experience|work|software|ai|ml|python|relevant))\b", re.I),
+        re.compile(r"\b(how many years.*(?:experience|work|software|ai|ml|python|relevant)|number of years of experience|total years of (?:work )?experience|years of experience do you (?:have|possess))\b", re.I),
         ("How many years of work experience do you have?",),
     ),
     (
