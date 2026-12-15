@@ -59,6 +59,17 @@ class TestRoutineHelpers(unittest.TestCase):
         plan = routine.plan_actions({"ats": 130}, set(), ["ats"], 100)
         self.assertEqual(plan, [("ats", "done", 0)])
 
+    def test_profile_checkable_splits_ats_out(self) -> None:
+        checkable, others = routine.profile_checkable(["ats", "wellfound", "dice", "builtin"])
+        self.assertEqual(checkable, ["wellfound", "dice", "builtin"])
+        self.assertEqual(others, ["ats"])
+
+    def test_verify_profiles_reports_error_when_profile_setup_fails(self) -> None:
+        # An unknown-platform rejection must surface an error note, never a silent 'unknown'.
+        results = routine.verify_profiles(["notarealplatform"], send=False)
+        self.assertEqual(results["notarealplatform"]["status"], "error")
+        self.assertIn("profile_setup failed", results["notarealplatform"]["notes"][0])
+
 
 if __name__ == "__main__":
     unittest.main()

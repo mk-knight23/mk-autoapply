@@ -1,3 +1,16 @@
+## [1.0.2] — 2026-12-15
+
+### Fix
+
+- `scripts/ops/routine.py`: `ats` is not a profile platform — passing it to
+  `profile_setup.py` made the whole profile check fail and every platform report
+  `not ready: unknown`, so a routine tick launched nothing. Platforms without a profile
+  concept (`core.profile.adapters.PROFILE_PLATFORMS` misses them) are now marked
+  `not_applicable` and launched directly; only real profile platforms are verified. A
+  failed `profile_setup` run now reports `error` with the stderr tail instead of silently
+  yielding `unknown`.
+- Tests: `tests/test_routine.py` adds coverage for the split and the error surfacing.
+
 ## [1.0.1] — 2026-12-15
 
 ### Daily apply routine

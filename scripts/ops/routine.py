@@ -32,6 +32,10 @@ from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from core.profile.adapters import PROFILE_PLATFORMS  # noqa: E402
 
 PLATFORMS = ("ats", "ziprecruiter", "mygreenhouse", "indeed", "wellfound", "linkedin", "dice", "builtin")
 CDP_VERSION_URL = "http://127.0.0.1:9222/json/version"
@@ -145,6 +149,13 @@ def exclude_ambiguous() -> str:
     return tail[-1] if tail else "exclude_ambiguous: no output"
 
 
+def profile_checkable(platforms: list[str]) -> tuple[list[str], list[str]]:
+    """Split platforms into (profile-checkable, no-profile-concept e.g. ats)."""
+    checkable = [p for p in platforms if p in PROFILE_PLATFORMS]
+    others = [p for p in platforms if p not in PROFILE_PLATFORMS]
+    return checkable, others
+
+
 def verify_profiles(platforms: list[str], send: bool = True) -> dict[str, dict]:
     """Verify (and populate with send=True) the candidate profiles; returns platform -> status dict."""
     if not platforms:
@@ -164,6 +175,9 @@ def verify_profiles(platforms: list[str], send: bool = True) -> dict[str, dict]:
                 results[str(item.get("platform", "")).lower()] = item
         except Exception:
             pass
+    if not results:
+        err_tail = " | ".join((proc.stderr or out).strip().splitlines()[-3:]) or f"exit {proc.returncode}"
+        return {p: {"status": "error", "notes": [f"profile_setup failed: {err_tail[:180]}"]} for p in platforms}
     return results
 
 
@@ -235,14 +249,17 @@ def main() -> int:
         if args.skip_profile_check:
             statuses: dict[str, dict] = {p: {"status": "ready"} for p in candidates}
         else:
-            statuses = verify_profiles(candidates, send=True)
-            # Transient failures (captcha interstitial / slow save) get one verify-only retry.
-            retry = [p for p in candidates if statuses.get(p, {}).get("status") not in READY_STATES]
-            if retry:
-                again = verify_profiles(retry, send=False)
-                for p in retry:
-                    if again.get(p):
-                        statuses[p] = again[p]
+            checkable, others = profile_checkable(candidates)
+            statuses = {p: {"status": "not_applicable", "notes": ["no platform profile concept"]} for p in others}
+            if checkable:
+                statuses.update(verify_profiles(checkable, send=True))
+                # Transient failures (captcha interstitial / slow save) get one verify-only retry.
+                retry = [p for p in checkable if statuses.get(p, {}).get("status") not in READY_STATES]
+                if retry:
+                    again = verify_profiles(retry, send=False)
+                    for p in retry:
+                        if again.get(p):
+                            statuses[p] = again[p]
         for platform in candidates:
             info = statuses.get(platform) or {}
             state = str(info.get("status", "unknown"))

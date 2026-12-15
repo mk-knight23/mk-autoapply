@@ -10,7 +10,7 @@ records proof — across job boards and employer ATS platforms.
 [![Playwright](https://img.shields.io/badge/Playwright-CDP-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![Tests](https://img.shields.io/badge/tests-unittest-informational)](tests/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.0.1-success)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.0.2-success)](CHANGELOG.md)
 
 > Reference deployment: **2,802 confirmed submissions**, 496-rule answer bank, 96-test
 > suite, zero duplicate applications since the atomic run lock landed. Every number comes
