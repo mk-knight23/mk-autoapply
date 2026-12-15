@@ -1,3 +1,17 @@
+## [1.0.10] — 2026-12-16
+
+### Answer-loop round 4
+
+- `core/common/form_filler.py` deterministic rules:
+  - TS/SCI / SCI-access eligibility ("Are you eligible to obtain and maintain SCI access…") → No,
+    placed before the answer-bank lookup so the guarded clearance question no longer
+    resolves to the literal string `None` (fixes the lone MISMATCH row).
+  - "Do you have experience in the insurance industry?" → No.
+  - "within a N mile radius" / "within N miles of <office>" → No (candidate is in India).
+  - Mandarin/Cantonese proficiency questions → No (English-fluent only).
+  - "sms consent" added to the consent-decline list → No.
+- Tests: `tests/test_answer_loop.py` round-four cases (suite 141 OK).
+
 ## [1.0.9] — 2026-12-15
 
 ### Answer-loop round 3

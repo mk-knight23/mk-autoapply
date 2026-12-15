@@ -301,7 +301,7 @@ def _resolve_field_answer(
         return "No"
     if any(k in low for k in ("prefer to receive updates", "preferred method of contact", "receive updates about your application")):
         return "Email"
-    if any(k in low for k in ("opt-in to receive email notifications", "refer.io terms", "text consent", "receiving text messages", "recruiting sms", "sms messages")):
+    if any(k in low for k in ("opt-in to receive email notifications", "refer.io terms", "text consent", "receiving text messages", "recruiting sms", "sms consent", "sms messages")):
         return "No"
     if any(
         k in low
@@ -376,6 +376,9 @@ def _resolve_field_answer(
         or "state do you currently reside" in low
     ):
         return "Outside US (India)"
+    # TS/SCI eligibility requires U.S. citizenship; the candidate holds no clearance.
+    if any(k in low for k in ("sci access", "ts/sci", "sci eligible", "eligible for sci")):
+        return "No"
     # Answer bank takes precedence over broad heuristics so that explicit,
     # curated answers (e.g. "Do you reside in Poland?" -> "No") are honored
     # instead of being hijacked by generic location/proficiency rules.
@@ -404,6 +407,10 @@ def _resolve_field_answer(
         return years_raw or "3"
     if any(k in low for k in ("local to", "are you local", "local candidate", "reside within", "live within", "commute to the location")) and "india" not in low:
         return "No"
+    if "insurance industry" in low:
+        return "No"
+    if ("mile radius" in low or re.search(r"within (?:a )?\d+\s*miles?\b", low)) and "india" not in low:
+        return "No"
     if re.search(r"\bopt\b", low) and re.search(r"\bcpt\b", low):
         return "No"
     if "tax residence" in low or "tax resident" in low:
@@ -424,6 +431,8 @@ def _resolve_field_answer(
         others = [w for w in ("korean", "spanish", "french", "german", "mandarin", "chinese", "japanese", "arabic", "portuguese", "russian") if w in low]
         if others:
             return "No"
+    if any(k in low for k in ("mandarin", "cantonese")) and any(k in low for k in ("proficiency", "proficient", "fluent", "fluency", "speak", "spoken", "written")):
+        return "No"
     if "practicing catholic" in low:
         return "No"
     if "polygraph" in low:

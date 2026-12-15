@@ -162,6 +162,34 @@ class TestDeterministicRuleUpgrades(unittest.TestCase):
             essay = resolve_field_answer(essay_q, {}, PROFILE, company="Acme", job_title="AI Engineer")
             self.assertTrue(essay and len(essay) > 40, essay_q)
 
+    def test_round_four_rules(self) -> None:
+        self.assertEqual(
+            resolve_field_answer(
+                "Are you eligible to obtain and maintain SCI access, or do you already hold an active TS/SCI?",
+                {}, PROFILE,
+            ),
+            "No",
+        )
+        self.assertEqual(resolve_field_answer("Do you have experience in the insurance industry?", {}, PROFILE), "No")
+        self.assertEqual(
+            resolve_field_answer("Are you within a 60 mile radius of the Rockville, MD office?", {}, PROFILE),
+            "No",
+        )
+        self.assertEqual(
+            resolve_field_answer(
+                "This role involves occasional collaboration with our China-based team. Do you have any proficiency in Mandarin (spoken or written) that could support communication? This is not a requirement, but a nice-to-have skill.",
+                {}, PROFILE,
+            ),
+            "No",
+        )
+        self.assertEqual(
+            resolve_field_answer(
+                "Sms Consent - By selecting yes, I consent to Swift Transportation or Knight Transportation contacting me via text message regarding potential job opportunities and steps in the application and/or hiring process.",
+                {}, PROFILE,
+            ),
+            "No",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
