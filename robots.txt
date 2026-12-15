@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /mk-autoapply/
+
+Sitemap: https://mk-knight23.github.io/mk-autoapply/sitemap.xml
