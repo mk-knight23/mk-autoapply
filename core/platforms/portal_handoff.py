@@ -55,6 +55,25 @@ PORTALS: dict[str, dict[str, Any]] = {
 }
 
 
+def _is_challenge(page: Page, body: str) -> bool:
+    """True when the portal is showing an anti-bot challenge instead of the listing.
+
+    Measured on Glassdoor job pages: title 'Just a moment...' and body 'Humans only —
+    Glassdoor has been built on the contributions of real employees…'. Search pages load
+    fine while individual listings are challenged, so this must be checked per listing.
+    """
+    markers = (
+        "just a moment", "humans only", "verify you are human", "additional verification",
+        "unusual traffic", "checking your browser", "enable javascript and cookies",
+    )
+    try:
+        title = (page.title() or "").lower()
+    except Exception:
+        title = ""
+    blob = f"{title} {body}"
+    return any(m in blob for m in markers)
+
+
 def _click_apply(page: Page, portal: str) -> tuple[bool, str]:
     cfg = PORTALS[portal]
     for sel in cfg["apply_selectors"]:
@@ -109,6 +128,13 @@ def apply_via_portal(
         body = (page.evaluate("() => document.body ? document.body.innerText : ''") or "").lower()
     except Exception:
         pass
+
+    # Cloudflare's "Humans only" check sits on some Glassdoor listing pages. Detect it and
+    # hand it back to the user: the engine never solves or bypasses a challenge, and driving
+    # into one anyway just burns the listing and worsens the reputation score.
+    if _is_challenge(page, body):
+        return {"status": "blocked", "reason": "blocked_captcha", "url": url}
+
     if any(marker in body for marker in PORTALS[portal]["login_markers"]):
         return {"status": "skipped", "reason": "login_required", "url": url}
 

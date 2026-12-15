@@ -24,7 +24,7 @@ _ATS_DRIVERS = {
 def classify_ats(url: str) -> str:
     """Classify an external job URL into greenhouse, lever, ashby, workable, or other."""
     low = (url or "").lower()
-    if "greenhouse.io" in low or "gh_jid=" in low:
+    if "greenhouse.io" in low or "gh_jid=" in low or "grnh.se" in low:
         return "greenhouse"
     if "lever.co" in low:
         return "lever"

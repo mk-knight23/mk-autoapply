@@ -1,19 +1,19 @@
 {
- "generatedAt": "2026-12-15T10:18:57",
+ "generatedAt": "2026-12-15T10:22:05",
  "projectName": "MK AutoApply V2",
  "totals": {
-  "loggedEvents": 21205,
-  "submitted": 2759,
+  "loggedEvents": 21215,
+  "submitted": 2761,
   "skipped": 16850,
-  "failed": 1564,
+  "failed": 1572,
   "dryRun": 28,
   "blocked": 4,
   "overallConversionPct": 13.0,
-  "uniqueCompaniesSubmitted": 1354,
+  "uniqueCompaniesSubmitted": 1356,
   "answersCount": 496,
   "unknownQuestionsLogged": 0,
   "totalQueued": 0,
-  "unitTestsCount": 58
+  "unitTestsCount": 60
  },
  "daily": [
   {
@@ -113,12 +113,12 @@
   },
   {
    "date": "2026-12-15",
-   "submitted": 33,
+   "submitted": 35,
    "skipped": 569,
-   "failed": 26,
+   "failed": 34,
    "dryRun": 0,
    "platformsSubmitted": {
-    "ats": 11,
+    "ats": 13,
     "indeed": 1,
     "mygreenhouse": 2,
     "ziprecruiter": 19
@@ -626,9 +626,9 @@
   },
   {
    "hour": "2026-12-15T10:00",
-   "submitted": 5,
+   "submitted": 7,
    "skipped": 29,
-   "failed": 16
+   "failed": 24
   }
  ],
  "platforms": [
@@ -702,12 +702,12 @@
    "driverPath": "core/platforms/ats/",
    "status": "Live + 1,116 Queued",
    "counts": {
-    "submitted": 130,
-    "failed": 1349,
+    "submitted": 132,
+    "failed": 1357,
     "skipped": 682,
     "dry_run": 1
    },
-   "conversionPct": 6.0,
+   "conversionPct": 6.1,
    "highlights": [
     "Unauthenticated JSON ingestion from `boards-api.greenhouse.io`, `api.lever.co`, `api.ashbyhq.com`",
     "Shared Playwright FormFiller with `?gh_jid=` embed routing and visible-CAPTCHA guard",
@@ -776,18 +776,13 @@
    "submitted": 2
   },
   "greenhouse": {
-   "submitted": 123,
-   "failed": 886,
-   "skipped": 119
+   "submitted": 130,
+   "failed": 907,
+   "skipped": 121
   },
   "lever": {
    "failed": 43,
    "skipped": 183
-  },
-  "other": {
-   "failed": 13,
-   "submitted": 5,
-   "skipped": 2
   },
   "workable": {
    "dry_run": 1,
@@ -843,7 +838,7 @@
   },
   {
    "reason": "greenhouse_validation",
-   "count": 498
+   "count": 505
   },
   {
    "reason": "GraphQL errors during CreateJobApplication",
@@ -1037,6 +1032,56 @@
   {
    "day": "2026-12-15",
    "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
    "status": "submitted"
   },
   {
@@ -1332,46 +1377,6 @@
   {
    "day": "2026-12-15",
    "platform": "ats",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
    "status": "skipped"
   },
   {
@@ -2763,16 +2768,6 @@
    "day": "2026-12-11",
    "platform": "ziprecruiter",
    "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
   }
  ],
  "repoInventory": {
@@ -2837,7 +2832,7 @@
  },
  "sessionReport": {
   "day": "2026-12-15",
-  "submittedToday": 33,
+  "submittedToday": 35,
   "answerBankSize": 496,
   "platforms": [
    {
@@ -2849,9 +2844,9 @@
    },
    {
     "platform": "ats",
-    "submitted": 11,
+    "submitted": 13,
     "skipped": 44,
-    "failed": 20,
+    "failed": 28,
     "blocked": 0
    },
    {

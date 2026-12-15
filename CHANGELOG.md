@@ -1,3 +1,26 @@
+## [2.1.5] — 2026-12-15
+
+Sync of production fixes into the public tree.
+
+### Fixed
+
+- **`grnh.se` classified as `other`** — Greenhouse short links were never attempted. Now routed
+  to the Greenhouse driver; 190 fresh links became drivable (fresh drivable 62 → 252).
+- **Glassdoor Cloudflare detection** (`portal_handoff._is_challenge`) — per-listing "Just a
+  moment…" / "Humans only" challenge is now reported as `blocked_captcha` instead of burning
+  the listing; never solved or bypassed.
+- **Lever `createdAt` epoch ms** normalised to ISO-8601 UTC in the board scraper.
+
+### Added
+
+- `scripts/ops/indeed_countries.sh` in the public tree (production path generalised to a
+  relative root).
+- Tests for `grnh.se` / secondary-host classification (60 total).
+
+### Data
+
+- Showcase snapshot refreshed: 2,761 submitted / 21,215 logged events / 496 rules.
+
 ## [2.1.4] — 2026-12-15
 
 The 13-ATS employer article, reversed for the applicant.

@@ -6,12 +6,24 @@ import argparse
 import json
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 import yaml
 from curl_cffi import requests as curl_requests
+
+
+def _iso_from_ms(value: Any) -> str:
+    """Lever reports createdAt as epoch milliseconds; normalise to ISO-8601 UTC."""
+    try:
+        if value is None or value == "":
+            return ""
+        ts = float(value)
+        return datetime.fromtimestamp(ts / 1000.0, tz=timezone.utc).isoformat()
+    except Exception:
+        return ""
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 if str(ROOT_DIR) not in sys.path:
@@ -221,7 +233,8 @@ def fetch_greenhouse_board(slug: str, title_keywords: list[str] | tuple[str, ...
         job_url = str(job.get("absolute_url") or "").strip()
         if not title or not job_url or not matches_ai_title(title, title_keywords):
             continue
-        out.append({"ats": "greenhouse", "source": f"boards_api:{slug}", "title": title, "company": slug.title(), "url": job_url})
+        out.append({"ats": "greenhouse", "source": f"boards_api:{slug}", "title": title, "company": slug.title(), "url": job_url,
+                    "posted_at": str(job.get("first_published") or job.get("updated_at") or "")})
     return out
 
 
@@ -240,7 +253,8 @@ def fetch_lever_board(slug: str, title_keywords: list[str] | tuple[str, ...] | N
         job_url = str(job.get("applyUrl") or job.get("hostedUrl") or "").strip()
         if not title or not job_url or not matches_ai_title(title, title_keywords):
             continue
-        out.append({"ats": "lever", "source": f"lever_api:{slug}", "title": title, "company": slug.title(), "url": job_url})
+        out.append({"ats": "lever", "source": f"lever_api:{slug}", "title": title, "company": slug.title(), "url": job_url,
+                    "posted_at": _iso_from_ms(job.get("createdAt"))})
     return out
 
 
@@ -257,7 +271,8 @@ def fetch_ashby_board(slug: str, title_keywords: list[str] | tuple[str, ...] | N
         job_url = str(job.get("applicationUrl") or job.get("jobUrl") or "").strip()
         if not title or not job_url or not matches_ai_title(title, title_keywords):
             continue
-        out.append({"ats": "ashby", "source": f"ashby_api:{slug}", "title": title, "company": slug.title(), "url": job_url})
+        out.append({"ats": "ashby", "source": f"ashby_api:{slug}", "title": title, "company": slug.title(), "url": job_url,
+                    "posted_at": str(job.get("publishedAt") or job.get("updatedAt") or "")})
     return out
 
 
@@ -313,6 +328,7 @@ def scrape_ats_boards(
                         company=row["company"],
                         url=row["url"],
                         queue_path=str(target),
+                        posted_at=row.get("posted_at", ""),
                     )
                 counts[ats_name] += 1
                 counts["total_added"] += 1

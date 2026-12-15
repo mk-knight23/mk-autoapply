@@ -45,5 +45,18 @@ class TestSecondaryFeeds(unittest.TestCase):
             self.assertEqual(bamboohr_feed("wall"), [])
 
 
+class TestSecondaryClassification(unittest.TestCase):
+    def test_grnh_se_is_greenhouse(self):
+        from core.platforms.ats.overflow import classify_ats
+        self.assertEqual(classify_ats("https://grnh.se/abc123"), "greenhouse")
+        self.assertEqual(classify_ats("https://boards.greenhouse.io/acme/jobs/1"), "greenhouse")
+
+    def test_secondary_hosts(self):
+        from core.platforms.ats.overflow import classify_ats
+        self.assertEqual(classify_ats("https://acme.breezy.hr/p/xyz"), "breezy")
+        self.assertEqual(classify_ats("https://jobs.smartrecruiters.com/Acme/123"), "smartrecruiters")
+        self.assertEqual(classify_ats("https://acme.bamboohr.com/careers/22"), "bamboohr")
+
+
 if __name__ == "__main__":
     unittest.main()
