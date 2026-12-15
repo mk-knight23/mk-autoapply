@@ -361,7 +361,7 @@ def build_overview_payload(root: Path = ROOT_DIR, max_recent_rows: int = 350) ->
             "answersCount": len(clean_answers),
             "unknownQuestionsLogged": unknown_count,
             "totalQueued": queues["wellfound"] + queues["ats_overflow"] + queues["browser"],
-            "unitTestsCount": 22,
+            "unitTestsCount": _count_unit_tests(root),
         },
         "daily": [
             {
@@ -488,6 +488,20 @@ def _build_session_report(root: Path) -> dict[str, Any]:
             {"source": "ATS board APIs", "detail": "Greenhouse, Lever and Ashby public boards across 93 companies", "markets": "global"},
         ],
     }
+
+
+def _count_unit_tests(root: Path) -> int:
+    """Count test methods in tests/ so the showcase never quotes a stale number."""
+    import re as _re
+    n = 0
+    tdir = root / "tests"
+    if tdir.exists():
+        for f in tdir.glob("test_*.py"):
+            try:
+                n += len(_re.findall(r"^\s*def test_", f.read_text(encoding="utf-8"), _re.M))
+            except Exception:
+                continue
+    return n or 0
 
 
 def _calc_conv(counts: Counter[str]) -> float:

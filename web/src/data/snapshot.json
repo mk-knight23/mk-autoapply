@@ -1,11 +1,11 @@
 {
- "generatedAt": "2026-12-15T10:16:43",
+ "generatedAt": "2026-12-15T10:18:57",
  "projectName": "MK AutoApply V2",
  "totals": {
-  "loggedEvents": 21201,
-  "submitted": 2758,
+  "loggedEvents": 21205,
+  "submitted": 2759,
   "skipped": 16850,
-  "failed": 1561,
+  "failed": 1564,
   "dryRun": 28,
   "blocked": 4,
   "overallConversionPct": 13.0,
@@ -13,7 +13,7 @@
   "answersCount": 496,
   "unknownQuestionsLogged": 0,
   "totalQueued": 0,
-  "unitTestsCount": 22
+  "unitTestsCount": 58
  },
  "daily": [
   {
@@ -113,12 +113,12 @@
   },
   {
    "date": "2026-12-15",
-   "submitted": 32,
+   "submitted": 33,
    "skipped": 569,
-   "failed": 23,
+   "failed": 26,
    "dryRun": 0,
    "platformsSubmitted": {
-    "ats": 10,
+    "ats": 11,
     "indeed": 1,
     "mygreenhouse": 2,
     "ziprecruiter": 19
@@ -626,9 +626,9 @@
   },
   {
    "hour": "2026-12-15T10:00",
-   "submitted": 4,
+   "submitted": 5,
    "skipped": 29,
-   "failed": 13
+   "failed": 16
   }
  ],
  "platforms": [
@@ -702,8 +702,8 @@
    "driverPath": "core/platforms/ats/",
    "status": "Live + 1,116 Queued",
    "counts": {
-    "submitted": 129,
-    "failed": 1346,
+    "submitted": 130,
+    "failed": 1349,
     "skipped": 682,
     "dry_run": 1
    },
@@ -785,8 +785,8 @@
    "skipped": 183
   },
   "other": {
-   "failed": 10,
-   "submitted": 4,
+   "failed": 13,
+   "submitted": 5,
    "skipped": 2
   },
   "workable": {
@@ -843,7 +843,7 @@
   },
   {
    "reason": "greenhouse_validation",
-   "count": 495
+   "count": 498
   },
   {
    "reason": "GraphQL errors during CreateJobApplication",
@@ -1037,6 +1037,26 @@
   {
    "day": "2026-12-15",
    "platform": "ats",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
    "status": "failed"
   },
   {
@@ -1912,21 +1932,6 @@
   {
    "day": "2026-12-15",
    "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "glassdoor",
    "status": "skipped"
   },
   {
@@ -2768,11 +2773,6 @@
    "day": "2026-12-11",
    "platform": "ziprecruiter",
    "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
   }
  ],
  "repoInventory": {
@@ -2837,7 +2837,7 @@
  },
  "sessionReport": {
   "day": "2026-12-15",
-  "submittedToday": 32,
+  "submittedToday": 33,
   "answerBankSize": 496,
   "platforms": [
    {
@@ -2849,9 +2849,9 @@
    },
    {
     "platform": "ats",
-    "submitted": 10,
+    "submitted": 11,
     "skipped": 44,
-    "failed": 17,
+    "failed": 20,
     "blocked": 0
    },
    {
