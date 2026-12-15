@@ -1,18 +1,18 @@
 {
- "generatedAt": "2026-12-15T10:22:05",
+ "generatedAt": "2026-12-15T10:29:41",
  "projectName": "MK AutoApply V2",
  "totals": {
-  "loggedEvents": 21215,
-  "submitted": 2761,
-  "skipped": 16850,
-  "failed": 1572,
+  "loggedEvents": 21235,
+  "submitted": 2767,
+  "skipped": 16851,
+  "failed": 1585,
   "dryRun": 28,
   "blocked": 4,
   "overallConversionPct": 13.0,
-  "uniqueCompaniesSubmitted": 1356,
+  "uniqueCompaniesSubmitted": 1359,
   "answersCount": 496,
-  "unknownQuestionsLogged": 0,
-  "totalQueued": 0,
+  "unknownQuestionsLogged": 503,
+  "totalQueued": 8097,
   "unitTestsCount": 60
  },
  "daily": [
@@ -113,12 +113,12 @@
   },
   {
    "date": "2026-12-15",
-   "submitted": 35,
-   "skipped": 569,
-   "failed": 34,
+   "submitted": 41,
+   "skipped": 570,
+   "failed": 47,
    "dryRun": 0,
    "platformsSubmitted": {
-    "ats": 13,
+    "ats": 19,
     "indeed": 1,
     "mygreenhouse": 2,
     "ziprecruiter": 19
@@ -626,9 +626,9 @@
   },
   {
    "hour": "2026-12-15T10:00",
-   "submitted": 7,
-   "skipped": 29,
-   "failed": 24
+   "submitted": 13,
+   "skipped": 30,
+   "failed": 37
   }
  ],
  "platforms": [
@@ -702,12 +702,12 @@
    "driverPath": "core/platforms/ats/",
    "status": "Live + 1,116 Queued",
    "counts": {
-    "submitted": 132,
-    "failed": 1357,
-    "skipped": 682,
+    "submitted": 138,
+    "failed": 1370,
+    "skipped": 683,
     "dry_run": 1
    },
-   "conversionPct": 6.1,
+   "conversionPct": 6.3,
    "highlights": [
     "Unauthenticated JSON ingestion from `boards-api.greenhouse.io`, `api.lever.co`, `api.ashbyhq.com`",
     "Shared Playwright FormFiller with `?gh_jid=` embed routing and visible-CAPTCHA guard",
@@ -776,9 +776,9 @@
    "submitted": 2
   },
   "greenhouse": {
-   "submitted": 130,
-   "failed": 907,
-   "skipped": 121
+   "submitted": 136,
+   "failed": 920,
+   "skipped": 122
   },
   "lever": {
    "failed": 43,
@@ -816,7 +816,7 @@
   },
   {
    "reason": "no_submit_button",
-   "count": 159
+   "count": 160
   },
   {
    "reason": "has_custom_questions_cover_letter_only",
@@ -838,7 +838,7 @@
   },
   {
    "reason": "greenhouse_validation",
-   "count": 505
+   "count": 517
   },
   {
    "reason": "GraphQL errors during CreateJobApplication",
@@ -854,7 +854,7 @@
   },
   {
    "reason": "Locator.click",
-   "count": 47
+   "count": 48
   },
   {
    "reason": "mygreenhouse_no_confirmation",
@@ -866,10 +866,17 @@
   }
  ],
  "queues": {
-  "wellfound": 0,
-  "ats_overflow": 0,
-  "browser": 0,
-  "ats_overflow_breakdown": {}
+  "wellfound": 5721,
+  "ats_overflow": 2369,
+  "browser": 7,
+  "ats_overflow_breakdown": {
+   "ashby": 498,
+   "greenhouse": 691,
+   "lever": 149,
+   "other": 1025,
+   "teamtailor": 5,
+   "workable": 1
+  }
  },
  "evolutionStages": [
   {
@@ -909,14 +916,35 @@
   }
  ],
  "profile": {
-  "headline": "AI Engineer | Applied AI | Agentic AI",
+  "headline": "International AI Engineer | Applied AI | Agentic AI | Full-Stack AI | AI Automation",
   "country": "India",
   "yearsOfExperience": "3",
-  "previousCompany": "",
+  "previousCompany": "Wipro Technologies",
   "workPreference": "International Remote",
-  "targetMarkets": [],
-  "certifications": [],
-  "resumeVariants": []
+  "targetMarkets": [
+   "Singapore",
+   "UAE (Dubai / Abu Dhabi)",
+   "United States",
+   "United Kingdom",
+   "Europe",
+   "Canada",
+   "Australia",
+   "Saudi Arabia / Qatar"
+  ],
+  "certifications": [
+   "Microsoft Azure AI Fundamentals",
+   "Google Generative AI Training",
+   "Java Full-Stack Development (StackRoute / Wipro)",
+   "Azure DevOps Fundamentals"
+  ],
+  "resumeVariants": [
+   "ai",
+   "ai_visual",
+   "client",
+   "client_capability",
+   "support",
+   "support_visual"
+  ]
  },
  "configHighlights": {
   "maxPerDay": 1000,
@@ -1017,7 +1045,44 @@
    "answer": "never auto-filled"
   }
  ],
- "topUnknown": [],
+ "topUnknown": [
+  {
+   "hits": 0
+  },
+  {
+   "hits": 0
+  },
+  {
+   "hits": 0
+  },
+  {
+   "hits": 0
+  },
+  {
+   "hits": 0
+  },
+  {
+   "hits": 0
+  },
+  {
+   "hits": 0
+  },
+  {
+   "hits": 0
+  },
+  {
+   "hits": 0
+  },
+  {
+   "hits": 0
+  },
+  {
+   "hits": 0
+  },
+  {
+   "hits": 0
+  }
+ ],
  "recentApplications": [
   {
    "day": "2026-12-15",
@@ -1032,6 +1097,106 @@
   {
    "day": "2026-12-15",
    "platform": "ats",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "skipped"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "submitted"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
+   "status": "failed"
+  },
+  {
+   "day": "2026-12-15",
+   "platform": "ats",
    "status": "failed"
   },
   {
@@ -1377,76 +1542,6 @@
   {
    "day": "2026-12-15",
    "platform": "ats",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
-   "status": "skipped"
-  },
-  {
-   "day": "2026-12-15",
-   "platform": "ziprecruiter",
    "status": "skipped"
   },
   {
@@ -2738,36 +2833,6 @@
    "day": "2026-12-11",
    "platform": "ziprecruiter",
    "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
-  },
-  {
-   "day": "2026-12-11",
-   "platform": "ziprecruiter",
-   "status": "submitted"
   }
  ],
  "repoInventory": {
@@ -2832,7 +2897,7 @@
  },
  "sessionReport": {
   "day": "2026-12-15",
-  "submittedToday": 35,
+  "submittedToday": 41,
   "answerBankSize": 496,
   "platforms": [
    {
@@ -2844,9 +2909,9 @@
    },
    {
     "platform": "ats",
-    "submitted": 13,
-    "skipped": 44,
-    "failed": 28,
+    "submitted": 19,
+    "skipped": 45,
+    "failed": 41,
     "blocked": 0
    },
    {
