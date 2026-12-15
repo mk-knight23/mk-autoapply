@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import Page
 
 from core.common.browser import goto_with_retry
-from core.common.form_filler import fill_form_fields, find_visible_submit_button, is_visible_captcha
+from core.common.form_filler import fill_form_fields, find_visible_submit_button, first_empty_required, is_visible_captcha
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +107,12 @@ def apply_to_job(
 
     if is_visible_captcha(page):
         return {"status": "blocked", "reason": "captcha_challenge", "url": job_url, "filled": filled}
+
+    missing_required = first_empty_required(page)
+    if missing_required:
+        # Ashby answers an incomplete form with the generic "Your form needs
+        # corrections"; name the exact blank field and skip before wasting a submit.
+        return {"status": "skipped", "reason": f"required_field_empty: {missing_required}"[:200], "url": job_url, "filled": filled}
 
     submit_btn = find_visible_submit_button(page, _ASHBY_SUBMIT_SELECTORS)
     if submit_btn is None:

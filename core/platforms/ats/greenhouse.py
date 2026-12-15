@@ -11,7 +11,7 @@ from typing import Any
 from playwright.sync_api import FrameLocator, Page
 
 from core.common.browser import goto_with_retry
-from core.common.form_filler import dismiss_cookie_banner, fill_form_fields, find_visible_submit_button, is_visible_captcha, safe_fill_text
+from core.common.form_filler import dismiss_cookie_banner, fill_form_fields, find_visible_submit_button, first_empty_required, is_visible_captcha, safe_fill_text
 from core.common.resumes import select_resume_for_job
 
 logger = logging.getLogger(__name__)
@@ -66,53 +66,8 @@ def _wait_for_form_ready(root: Page | FrameLocator, page: Page, timeout_s: float
     return False
 
 
-_EMPTY_REQUIRED_JS = """() => {
-  const vis = (el) => !!(el && el.getClientRects().length > 0);
-  const labelFor = (el) => {
-    let t = '';
-    if (el.id) { const l = document.querySelector(`label[for="${el.id}"]`); if (l) t = l.innerText || ''; }
-    if (!t) {
-      const ids = el.getAttribute('aria-labelledby') || '';
-      t = ids.split(/\\s+/).map(i => (document.getElementById(i) || {}).innerText || '').join(' ').trim();
-    }
-    if (!t) t = el.getAttribute('aria-label') || '';
-    if (!t) {
-      const c = el.closest('.select__container, .select, [class*="fieldEntry"], .application-question, .field');
-      const l = c ? c.querySelector('label, legend') : null;
-      if (l) t = l.innerText || '';
-    }
-    return t.replace(/\\s+/g, ' ').trim();
-  };
-  const els = document.querySelectorAll(
-    'input[aria-required="true"], input[required], textarea[aria-required="true"], textarea[required], select[aria-required="true"], select[required]'
-  );
-  for (const el of els) {
-    const type = (el.getAttribute('type') || '').toLowerCase();
-    if (type === 'file' || type === 'hidden' || type === 'checkbox' || type === 'radio') continue;
-    if (!vis(el)) continue;
-    let empty = false;
-    if ((el.getAttribute('role') || '') === 'combobox') {
-      if ((el.id || '').includes('iti-')) continue;
-      const ctl = el.closest('.select__control');
-      const chosen = ctl ? ctl.querySelector('.select__single-value, .select__multi-value__label') : null;
-      empty = !(chosen && chosen.innerText.trim()) && !(el.value || '').trim();
-    } else if (el.tagName === 'SELECT') {
-      empty = !el.value;
-    } else {
-      empty = !(el.value || '').trim();
-    }
-    if (empty) return labelFor(el) || el.id || el.name || el.tagName;
-  }
-  return '';
-}"""
-
-
 def _first_empty_required(root: Page | FrameLocator) -> str:
-    """Return the label of the first visible, required, still-empty control, or ''."""
-    try:
-        return str(root.locator("body").first.evaluate(_EMPTY_REQUIRED_JS) or "").strip()
-    except Exception:
-        return ""
+    return first_empty_required(root)
 
 
 def apply_to_job(

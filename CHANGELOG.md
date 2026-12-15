@@ -46,6 +46,13 @@ Form-fill reliability pass driven by the 10:00–11:30 ATS failure log.
   listbox scoping. 60 → 64 tests.
 - `test_run_ats_dry_run_and_skip` no longer depends on the live `.ats_run.lock`.
 
+### Ashby
+
+- `first_empty_required()` (shared with Greenhouse) now runs before submit; Ashby's
+  generic "Your form needs corrections" is replaced by
+  `skipped: required_field_empty: <question>` so the exact blank screening question is
+  recorded (e.g. Notion: "What are some AI specific technologies you are comfortable with?").
+
 ## [2.1.5] — 2026-12-15
 
 Sync of production fixes into the public tree.

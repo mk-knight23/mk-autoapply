@@ -469,6 +469,56 @@ def _option_matches(opt_txt: str, ans_low: str) -> bool:
     )
 
 
+_EMPTY_REQUIRED_JS = """() => {
+  const vis = (el) => !!(el && el.getClientRects().length > 0);
+  const labelFor = (el) => {
+    let t = '';
+    if (el.id) { const l = document.querySelector(`label[for="${el.id}"]`); if (l) t = l.innerText || ''; }
+    if (!t) {
+      const ids = el.getAttribute('aria-labelledby') || '';
+      t = ids.split(/\\s+/).map(i => (document.getElementById(i) || {}).innerText || '').join(' ').trim();
+    }
+    if (!t) t = el.getAttribute('aria-label') || '';
+    if (!t) {
+      const c = el.closest('.select__container, .select, [class*="fieldEntry"], .application-question, .field, .ashby-application-form-field-entry');
+      const l = c ? c.querySelector('label, legend') : null;
+      if (l) t = l.innerText || '';
+    }
+    return t.replace(/\\s+/g, ' ').trim();
+  };
+  const els = document.querySelectorAll(
+    'input[aria-required="true"], input[required], textarea[aria-required="true"], textarea[required], select[aria-required="true"], select[required]'
+  );
+  for (const el of els) {
+    const type = (el.getAttribute('type') || '').toLowerCase();
+    if (type === 'file' || type === 'hidden' || type === 'checkbox' || type === 'radio') continue;
+    if (!vis(el)) continue;
+    let empty = false;
+    if ((el.getAttribute('role') || '') === 'combobox') {
+      if ((el.id || '').includes('iti-')) continue;
+      const ctl = el.closest('.select__control');
+      const chosen = ctl ? ctl.querySelector('.select__single-value, .select__multi-value__label') : null;
+      empty = !(chosen && chosen.innerText.trim()) && !(el.value || '').trim();
+    } else if (el.tagName === 'SELECT') {
+      empty = !el.value;
+    } else {
+      empty = !(el.value || '').trim();
+    }
+    if (empty) return labelFor(el) || el.id || el.name || el.tagName;
+  }
+  return '';
+}"""
+
+
+def first_empty_required(root) -> str:
+    """Return the label of the first visible, required, still-empty control, or ''."""
+    try:
+        res = root.locator("body").first.evaluate(_EMPTY_REQUIRED_JS)
+        return res.strip() if isinstance(res, str) else ""
+    except Exception:
+        return ""
+
+
 def _menu_options(scope):
     """Options inside a visible react-select menu.
 
