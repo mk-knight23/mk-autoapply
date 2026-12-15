@@ -11,8 +11,9 @@ from urllib.parse import urlencode
 
 from playwright.sync_api import FrameLocator, Locator, Page
 
-from core.common.answers import lookup, record_unknown
+from core.common.answers import record_unknown
 from core.common.cover_letters import generate as generate_cover_letter
+from core.common.form_filler import _option_matches, resolve_field_answer
 from core.common.logger import get_logger
 from core.common.overlays import dismiss_cookie_consent
 from core.common.resumes import select_resume_for_job
@@ -156,6 +157,39 @@ def _match_profile(label_text: str, profile: dict[str, Any]) -> str | None:
             val = str(profile.get(key) or "").strip()
             if val:
                 return val
+    return None
+
+
+def pick_option_text(options: list[str], answer: str) -> str | None:
+    """Return the option label whose text best matches ``answer``.
+
+    Uses the shared semantic option matcher (``core.common.form_filler._option_matches``)
+    so Indeed SmartApply selects and radio groups honour the same rules as the ATS
+    drivers: exact text first, then semantic matches (Yes/No, degree, salary ranges,
+    relocation, sponsorship wording).
+    """
+    ans_low = (answer or "").strip().lower()
+    if not ans_low:
+        return None
+    cleaned = [(o or "").strip() for o in options if (o or "").strip()]
+    for opt in cleaned:
+        if opt.lower() == ans_low:
+            return opt
+    if ans_low in ("yes", "no"):
+        # A yes/no answer must respect the option's leading token: "Yes, I am authorized
+        # without sponsorship" is a Yes option — never a No option just because it
+        # contains the word "sponsorship".
+        for opt in cleaned:
+            low = opt.lower()
+            if re.match(rf"^{ans_low}\b", low):
+                return opt
+        for opt in cleaned:
+            if _option_matches(opt.lower(), ans_low):
+                return opt
+        return None
+    for opt in cleaned:
+        if _option_matches(opt.lower(), ans_low):
+            return opt
     return None
 
 
@@ -405,8 +439,8 @@ def _fill_smartapply_step(
         if not label_text:
             continue
         val = (
-            _match_profile(label_text, profile)
-            or lookup(label_text, answer_bank)
+            resolve_field_answer(label_text, answer_bank, profile, company=company, job_title=job_title)
+            or _match_profile(label_text, profile)
             or _essay_fallback(label_text, company=company, job_title=job_title)
         )
         if val is not None:
@@ -474,10 +508,18 @@ def _fill_smartapply_step(
         label_text = _extract_field_label(root, sel)
         if not label_text:
             continue
-        ans = _match_profile(label_text, profile) or lookup(label_text, answer_bank)
+        ans = resolve_field_answer(label_text, answer_bank, profile, company=company, job_title=job_title) or _match_profile(label_text, profile)
         if ans:
             try:
-                sel.select_option(label=ans)
+                opt_texts = [
+                    (sel.locator("option").nth(j).inner_text() or "").strip()
+                    for j in range(sel.locator("option").count())
+                ]
+            except Exception:
+                opt_texts = []
+            chosen_label = pick_option_text(opt_texts, str(ans))
+            try:
+                sel.select_option(label=chosen_label or ans)
             except Exception:
                 # Partial option text fallback
                 opts = sel.locator("option")
@@ -521,7 +563,7 @@ def _fill_smartapply_step(
             q_text = (grp.get_attribute("aria-label") or "").strip()
         if not q_text:
             continue
-        ans = _match_profile(q_text, profile) or lookup(q_text, answer_bank)
+        ans = resolve_field_answer(q_text, answer_bank, profile, company=company, job_title=job_title) or _match_profile(q_text, profile)
         policy = _authorization_policy(q_text, page, profile)
         if policy == "No":
             # Truthful and ineligible: skip rather than submit a self-disqualifying claim.
@@ -529,9 +571,47 @@ def _fill_smartapply_step(
         if not ans and policy:
             ans = policy
         if ans:
-            matched = grp.locator(f'label:has-text("{ans}")').first
-            if matched.count() > 0:
-                matched.click()
+            # Read each radio's own option text (label[for], aria-label, or parent text),
+            # then pick the semantically correct option instead of a blind has-text query —
+            # a bare label:has-text("Yes") misses options worded "Yes, I am authorized…".
+            option_texts: list[str] = []
+            clickers: list[Locator] = []
+            for ri in range(radios.count()):
+                r = radios.nth(ri)
+                rid = r.get_attribute("id") or ""
+                txt = ""
+                lbl = None
+                if rid:
+                    try:
+                        cand = root.locator(f'label[for="{rid}"]')
+                        if cand.count() > 0:
+                            lbl = cand.first
+                            txt = (lbl.inner_text() or "").strip()
+                    except Exception:
+                        lbl = None
+                if not txt:
+                    txt = (r.get_attribute("aria-label") or "").strip()
+                if not txt:
+                    try:
+                        txt = (r.evaluate(
+                            "el => (el.closest('label') ? el.closest('label').innerText : (el.parentElement ? el.parentElement.innerText : '')) || ''"
+                        ) or "").strip()
+                    except Exception:
+                        txt = ""
+                option_texts.append(txt)
+                clickers.append(lbl if lbl is not None else r)
+            chosen = pick_option_text(option_texts, str(ans))
+            if chosen is not None:
+                for oi, txt in enumerate(option_texts):
+                    if txt == chosen:
+                        try:
+                            clickers[oi].click(timeout=3000)
+                        except Exception:
+                            try:
+                                radios.nth(oi).check(force=True)
+                            except Exception:
+                                pass
+                        break
                 continue
         record_unknown(q_text, answer_bank, path=answers_path)
         return False, f"unanswered_required_question: {q_text}"

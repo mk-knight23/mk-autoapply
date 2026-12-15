@@ -1,3 +1,22 @@
+## [1.0.4] — 2026-12-15
+
+### Indeed SmartApply answers
+
+- `core/platforms/indeed/driver.py`: SmartApply text inputs, `<select>`s and radio groups
+  now resolve their answers through the shared `resolve_field_answer` (guards, policy
+  rules, profile, answer bank, essay fallback) instead of a bare `lookup()` +
+  `_match_profile()`. Radio/select options are picked by the option's own label text via
+  `pick_option_text()` (exact, then semantic; a yes/no answer respects the option's
+  leading token), replacing the blind `label:has-text("<answer>")` query that missed
+  options worded "Yes, I am authorized…".
+- `core/common/answers.py`: the sponsorship intent key no longer fires on work
+  authorization questions — "Are you legally authorized to work in the United States
+  WITHOUT the need for sponsorship…" used to resolve to "Yes" (a false attestation); it
+  now falls through to the authorization answer "No".
+- Tests: `tests/test_indeed_answers.py`.
+- Observed: Indeed went from 0 submitted (22 consecutive authorization skips) to 4
+  submitted in the first 3 minutes after the fix.
+
 ## [1.0.3] — 2026-12-15
 
 ### Profile check on demand + ATS lock recovery

@@ -47,7 +47,15 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ("When can you start?", "What is your notice period?"),
     ),
     (
-        re.compile(r"\b(commence.*sponsor\w*|require\w*.*?\bsponsor\w*|employment visa status|visa sponsorship|need.*sponsor\w*|immigration sponsorship|employer sponsorship)\b", re.I),
+        # Sponsorship intent. Never fires on an authorization/eligibility question:
+        # "Are you legally authorized to work in the United States WITHOUT the need for
+        # sponsorship…" is an authorization question (answer No), not a sponsorship one.
+        re.compile(
+            r"^(?!.*\b(?:authori[sz]ed\s+to\s+work|authori[sz]ation\s+to\s+work|legally\s+(?:authori[sz]ed|eligible|entitled)"
+            r"|eligible\s+to\s+work|right\s+to\s+work|permitted\s+to\s+work|work\s+authori[sz]ation)\b)"
+            r".*\b(commence.*sponsor\w*|require\w*.*?\bsponsor\w*|employment visa status|visa sponsorship|need.*sponsor\w*|immigration sponsorship|employer sponsorship)\b",
+            re.I,
+        ),
         ("Will you now or in the future require sponsorship for employment visa status?",),
     ),
     (
