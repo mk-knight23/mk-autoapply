@@ -34,6 +34,12 @@ def classify_ats(url: str) -> str:
         return "workable"
     if "teamtailor.com" in low:
         return "teamtailor"
+    if "breezy.hr" in low:
+        return "breezy"
+    if "smartrecruiters.com" in low:
+        return "smartrecruiters"
+    if "bamboohr.com" in low:
+        return "bamboohr"
     return "other"
 
 

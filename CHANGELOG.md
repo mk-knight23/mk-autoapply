@@ -1,3 +1,27 @@
+## [2.1.4] — 2026-12-15
+
+The 13-ATS employer article, reversed for the applicant.
+
+### Added
+
+- **`docs/ATS_APPLICANT_GUIDE.md`** — all 13 ATS (Ashby, BambooHR, Breezy, Comeet, GoHire,
+  Greenhouse, JazzHR, Jobvite, Lever, Recruitee, Recruiterbox, SmartRecruiters, Workable)
+  from the applicant's side: verified public feed, backlog count, keep/add/defer/drop verdict.
+- **Secondary ATS clients** (`core/platforms/ats_secondary/client.py`): Breezy `/{host}/json`,
+  SmartRecruiters `api.smartrecruiters.com/v1/companies/{company}/postings`, BambooHR
+  `/{host}/careers/list`.
+- **`scripts/scrape/scrape_ats_secondary.py`** — seeds from companies already in our queue.
+  First run: 27 boards, fetched 784, role-matched 108, queued 108.
+- `classify_ats` recognises breezy.hr, smartrecruiters.com, bamboohr.com.
+- 4 parser tests (58 total).
+
+### Verdicts
+
+- Keep: Greenhouse, Ashby, Lever, Workable (feeds + drivers); Breezy, SmartRecruiters,
+  BambooHR, Teamtailor, HiringCafe (feeds).
+- Defer: Recruitee (feed works, 1 link).
+- Drop: JazzHR (HTML only), GoHire, Recruiterbox, Jobvite, Comeet (≤2 links each).
+
 ## [2.1.3] — 2026-12-15
 
 ATS platform study and Teamtailor discovery.
