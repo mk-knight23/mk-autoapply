@@ -42,6 +42,17 @@ def main() -> int:
     )
     records = api.to_queue_records(jobs, country)
 
+    # Simple role gate: keep only the selected target roles. No scoring — a title is in
+    # or out. Pass --all-roles to discover everything the query returns.
+    if "--all-roles" not in args:
+        try:
+            from core.common.target_roles import filter_records
+            before = len(records)
+            records = filter_records(records)
+            print(f"indeed {country}: role filter kept {len(records)}/{before}")
+        except Exception as exc:  # never let the filter break discovery
+            print(f"indeed {country}: role filter skipped ({str(exc)[:60]})")
+
     out = ROOT / "queue" / f"portal_indeed_{country.lower()}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     existing: set[str] = set()

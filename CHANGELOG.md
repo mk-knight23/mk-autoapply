@@ -4,6 +4,29 @@ All notable changes to this project. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows
 [SemVer](https://semver.org/).
 
+## [2.1.1] — 2026-12-15
+
+Simple-mode upgrades from the campaign brief. No architecture change, no scoring.
+
+### Added
+
+- **Target-role keyword filter** (`core/common/target_roles.py`, `config.yaml: target_roles`).
+  Twelve roles by default; a title is in or out — no percentage. Matches a role phrase, a
+  known synonym, or an unambiguous AI token; word boundaries keep "Email Marketing" and
+  "HTML" out. Wired into Indeed discovery and Glassdoor/SimplyHired discovery;
+  `discover_indeed.py --all-roles` bypasses it.
+- **PAUSE sentinel** — `touch PAUSE` holds every driver at its next job boundary (checked in
+  `Throttle.wait`) and holds supervisors at the attempt boundary; `rm PAUSE` resumes the same
+  session. Complements `STOP`.
+- **Batch date capture** — the ATS board scraper now records `posted_at` (Greenhouse
+  `first_published`/`updated_at`, Lever `createdAt`, Ashby `publishedAt`), so "last 3 days"
+  is enforceable; 799 existing rows were backfilled.
+
+### Fixed
+
+- `portal_handoff` detects a Glassdoor/Indeed anti-bot interstitial before clicking Apply and
+  returns `blocked_captcha` instead of driving into it.
+
 ## [2.1.0] — 2026-12-14
 
 The Indeed wizard works, and the claims that it couldn't were wrong.

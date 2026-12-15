@@ -62,16 +62,42 @@ which question phrasing to add next. Address the top entry before touching any s
 
 ---
 
-## 4. Stopping
+## 4. Stopping, pausing, resuming
 
 ```bash
-touch STOP                                  # every loop exits at its next check
+touch STOP                                  # every loop exits at its next check (not resumable)
+touch PAUSE                                 # holds every runner at the next job boundary
+rm PAUSE                                    # resume the same session where it stopped
 pkill -f "scripts/run.py --platform"        # or kill a specific run
 pkill -f "scripts/supervise.py"             # supervisors must be stopped too, or they restart the run
 rm -f .ats_run.lock                         # only after confirming nothing is running
 ```
 
+Three controls, in increasing severity:
+
+| Control | Effect | Resume |
+|---|---|---|
+| `PAUSE` file | throttles every driver at its next job boundary (checked in `Throttle.wait`) and holds supervisors at the attempt boundary | `rm PAUSE` — same batch continues |
+| `STOP` file | every loop exits at its next check | clear the file and relaunch |
+| `pkill` | immediate, no cleanup | relaunch; queue state is on disk |
+
 Order matters: stop the supervisors first, otherwise they restart the runner you just killed.
+
+---
+
+## 4a. Target roles (the simple filter)
+
+`config.yaml` carries `target_roles` (twelve roles by default) and `excluded_roles`. A title
+is in or out — there is no score:
+
+- in when a role phrase or a synonym appears in the title, or the title carries an unambiguous
+  AI token (`AI`, `ML`, `LLM`, `GenAI`, `machine learning`, `agentic`, …);
+- out otherwise. "Python Developer", "Full Stack Developer" and "Software Engineer" only match
+  when they also carry an AI signal.
+
+Word boundaries stop "Email Marketing" matching `AI` and "HTML" matching `ML`. Discovery
+(Indeed GraphQL, Glassdoor, SimplyHired) filters on this gate; `discover_indeed.py
+--all-roles` bypasses it when you want the raw pool.
 
 ---
 

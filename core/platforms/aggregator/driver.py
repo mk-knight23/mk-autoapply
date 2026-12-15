@@ -24,6 +24,7 @@ if str(Path(__file__).resolve().parent.parent.parent) not in sys.path:
 from playwright.sync_api import Page
 
 from core.geo.countries import COUNTRIES, country_from_url
+from core.common.target_roles import title_matches
 
 # Portal entry points. Adding a country is a data change, not a code change.
 PORTALS: dict[str, dict[str, Any]] = {
@@ -177,6 +178,9 @@ def discover(page: Page, portal: str, country_code: str, keywords: str,
         for raw in cards:
             rec = normalise(portal, raw, country_code)
             if rec["job_id"] in seen or not rec["title"]:
+                continue
+            # Simple role gate (no scoring): only selected target roles are queued.
+            if not title_matches(rec["title"]):
                 continue
             seen.add(rec["job_id"])
             found.append(rec)

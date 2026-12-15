@@ -55,6 +55,10 @@ def main() -> int:
         if (ROOT / "STOP").exists():
             print(f"[supervise:{args.platform}] STOP file present — exiting.", flush=True)
             return 0
+        # PAUSE holds the batch at the attempt boundary; removing the file resumes it.
+        while (ROOT / "PAUSE").exists() and not (ROOT / "STOP").exists():
+            print(f"[supervise:{args.platform}] PAUSE file present — waiting.", flush=True)
+            time.sleep(10)
 
         done = submitted_today(args.platform, csv_path) - started
         if done >= args.target:

@@ -1,6 +1,26 @@
 # MK AutoApply — example configuration
 # Copy to config.yaml and edit. No credentials belong in this file.
 
+# Simple keyword target roles — no scoring, a title is in or out.
+target_roles:
+  - "AI Engineer"
+  - "AI Developer"
+  - "Applied AI Engineer"
+  - "Generative AI Engineer"
+  - "LLM Engineer"
+  - "Agentic AI Engineer"
+  - "AI Software Engineer"
+  - "AI Automation Engineer"
+  - "AI Specialist"
+  - "Machine Learning Engineer"
+  - "Prompt Engineer"
+  - "AI Full Stack Developer"
+# Excluded unless the title also carries an AI token.
+excluded_roles:
+  - "Python Developer"
+  - "Full Stack Developer"
+  - "Software Engineer"
+
 throttle:
   min_delay_sec: 2
   jitter_pct: 40

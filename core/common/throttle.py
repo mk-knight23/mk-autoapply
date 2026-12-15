@@ -54,6 +54,7 @@ class Throttle:
         max_per_hour: int | None = None,
         platform: str | None = None,
         stop_file: str = "STOP",
+        pause_file: str = "PAUSE",
     ) -> None:
         self.min_delay_sec = max(0.0, float(min_delay_sec))
         self.jitter_pct = max(0.0, min(0.9, float(jitter_pct)))
@@ -62,6 +63,7 @@ class Throttle:
         self.csv_path = csv_path
         self.platform = platform
         self.stop_file = stop_file
+        self.pause_file = pause_file
         self._today_count, self._hour_count = _count_submissions(csv_path, platform=platform)
 
     @property
@@ -75,13 +77,33 @@ class Throttle:
         return self._hour_count
 
     def wait(self) -> float:
-        """Sleep min_delay_sec with ±jitter_pct random variation and return seconds slept."""
+        """Pause while a PAUSE sentinel exists, then sleep the configured delay.
+
+        PAUSE is the resumable sibling of STOP: creating the file holds every runner at
+        its next job boundary, removing it resumes the same batch where it left off. The
+        check lives here because every driver already calls wait() between jobs.
+        """
+        paused = self.wait_if_paused()
         if self.min_delay_sec <= 0:
-            return 0.0
+            return paused
         factor = 1.0 + random.uniform(-self.jitter_pct, self.jitter_pct)
         delay = max(0.1, self.min_delay_sec * factor)
         time.sleep(delay)
-        return delay
+        return delay + paused
+
+    def wait_if_paused(self, poll_sec: float = 2.0, max_wait_sec: float | None = None) -> float:
+        """Block while the PAUSE file exists; return seconds spent paused."""
+        pf = Path(self.pause_file)
+        if not pf.exists():
+            return 0.0
+        started = time.time()
+        while pf.exists():
+            if Path(self.stop_file).exists():
+                break
+            if max_wait_sec is not None and (time.time() - started) >= max_wait_sec:
+                break
+            time.sleep(poll_sec)
+        return time.time() - started
 
     def can_apply(self) -> bool:
         """Return True if STOP file is absent and daily/hourly caps have not been reached."""
