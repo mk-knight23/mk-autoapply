@@ -112,6 +112,11 @@ def classify_questions(
             continue
         low = original.lower().strip()
         if low.startswith(_YES_NO_START) and _kind_of(ans) != "yesno":
+            # A URL/link answer (GitHub for "…projects or a Git repository?") is a text
+            # input answer, not a broken Yes/No.
+            if str(ans).strip().lower().startswith(("http://", "https://", "www.")):
+                covered[original] = str(ans)
+                continue
             mismatches.append((original, ans))
             continue
         covered[original] = str(ans)

@@ -115,6 +115,28 @@ class TestDeterministicRuleUpgrades(unittest.TestCase):
         essay = resolve_field_answer("Which AI coding tools do you regularly use, and how have you used them?", {}, PROFILE, company="Acme", job_title="AI Engineer")
         self.assertTrue(essay and len(essay) > 40)
 
+    def test_round_two_rules(self) -> None:
+        self.assertEqual(resolve_field_answer("Are you at least eighteen (18) years old (or if not, do you have a work permit)?", {}, PROFILE), "Yes")
+        self.assertEqual(resolve_field_answer("Do you live near one of our offices? Carlsbad, CA  Marietta, GA  New York, NY", {}, PROFILE), "No")
+        self.assertEqual(resolve_field_answer("Are you able to meet the attendance requirements for this position?", {}, PROFILE), "Yes")
+        self.assertEqual(resolve_field_answer("Have you trained an LLM on a multi-GPU cluster (8+ GPUs)?*", {}, PROFILE), "No")
+        self.assertEqual(resolve_field_answer("What is the source of your right to work where this role is listed?*", {}, PROFILE), "Require Visa Sponsorship")
+        self.assertEqual(resolve_field_answer("When was your polygraph last active or adjudicated?", {}, PROFILE), "N/A")
+        self.assertEqual(resolve_field_answer("EXPORT COMPLIANCE*", {}, PROFILE), "Yes")
+        self.assertEqual(resolve_field_answer("Are you based and plan to work from Australia?*", {}, PROFILE), "No")
+        self.assertEqual(resolve_field_answer("Do you currently live in Brazil or Argentina and have the right to work there without visa sponsorship?*", {}, PROFILE), "No")
+        self.assertEqual(resolve_field_answer("Are you located in India?", {}, PROFILE), "Yes")
+        self.assertEqual(
+            resolve_field_answer("Employers can find you\nYour profile can appear in employer searches on Indeed, and they can contact you.", {}, PROFILE),
+            "Yes",
+        )
+        backend = resolve_field_answer(
+            "What backend languages and frameworks (e.g., Node.js/Express, Python/Django, Java/Spring Boot) are you most comfortable using to build APIs?",
+            {}, PROFILE,
+        )
+        self.assertIn("FastAPI", backend or "")
+        self.assertTrue(resolve_field_answer("How would you contribute to the team?*", {}, PROFILE, company="Acme", job_title="AI Engineer"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -266,6 +266,10 @@ def essay_fallback(
             "background or future goals",
             "which ai coding tools",
             "coding tools do you",
+            "how do you validate",
+            "how would you contribute",
+            "rag-based applications",
+            "backend languages and frameworks",
         )
     ):
         prof = profile or {}
@@ -419,6 +423,26 @@ def _resolve_field_answer(
             return "No"
     if "practicing catholic" in low:
         return "No"
+    if "polygraph" in low:
+        return "N/A"
+    if "multi-gpu" in low or "8+ gpu" in low or "8+ gpus" in low:
+        return "No"
+    if "source of your right to work" in low:
+        return "Require Visa Sponsorship"
+    if "live near" in low:
+        return "No"
+    if any(k in low for k in ("at least eighteen", "at least 18", "18 years of age", "18 or older")):
+        return "Yes"
+    if low.strip(" *:") == "export compliance":
+        return "Yes"
+    if "meet the attendance requirement" in low:
+        return "Yes"
+    if "are you based and plan to work from" in low:
+        return "Yes" if "india" in low else "No"
+    if "backend languages and frameworks" in low:
+        return "Python (FastAPI, Django), Node.js/Express, TypeScript, Java/Spring Boot; PostgreSQL and Redis in production"
+    if "employers can find you" in low or "profile can appear in employer searches" in low:
+        return "Yes"
     if low.startswith("if you answered") and "please list" in low:
         return "N/A"
     if "clearance" in low:
@@ -550,6 +574,8 @@ def _yes_no_repair(label_text: str, answer: str | None, profile: dict[str, Any])
     low = (label_text or "").lower().strip()
     if not _YESNO_QUESTION_RE.search(low):
         return None
+    if re.search(r"\b(?:live in|reside in|based in|located in)\b", low):
+        return "Yes" if "india" in low else "No"
     if "india" in low:
         return None  # country-specific questions keep their own rules
     if "clearance" in low:

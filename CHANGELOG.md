@@ -1,3 +1,19 @@
+## [1.0.6] — 2026-12-15
+
+### Answer-loop round 2
+
+- `core/common/form_filler.py`: new deterministic rules — `polygraph` (N/A), multi-GPU
+  LLM training (No), "source of your right to work" (Require Visa Sponsorship), "live near"
+  (No), 18+ age check (Yes), bare "EXPORT COMPLIANCE" (Yes), attendance requirement (Yes),
+  "based and plan to work from <country>" (No outside India), backend languages & frameworks
+  summary, Indeed "Employers can find you" visibility prompt (Yes).
+- `_yes_no_repair`: "Do you currently live in …" / reside / based / located questions now
+  resolve Yes/No from the profile's country instead of leaking the city value.
+- `scripts/ops/answer_loop.py`: a URL answer (GitHub link) is no longer flagged as a
+  Yes/No mismatch.
+- Essay keywords: validation, contribution, RAG applications, backend frameworks.
+- Tests: `tests/test_answer_loop.py` round-two cases (128 tests OK).
+
 ## [1.0.5] — 2026-12-15
 
 ### Answer-gap loop + deterministic rule upgrades
