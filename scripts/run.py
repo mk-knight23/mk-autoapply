@@ -546,6 +546,23 @@ def run_ziprecruiter(
     return counts
 
 
+def _pid_alive(pid_text: str) -> bool:
+    """True when a recorded lock pid still exists (conservative on ambiguity/reuse)."""
+    try:
+        pid = int((pid_text or "").strip())
+    except (TypeError, ValueError):
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
 def _acquire_ats_lock(max_age_sec: float = 3 * 3600) -> bool:
     """One ATS run at a time.
 
@@ -599,6 +616,14 @@ def _acquire_ats_lock(max_age_sec: float = 3 * 3600) -> bool:
             pid = lock.read_text(encoding="utf-8").strip()
         except OSError:
             pid = "?"
+        if not _pid_alive(pid):
+            # The owner was killed / crashed without releasing: clear and retry the claim.
+            try:
+                lock.unlink()
+            except OSError:
+                pass
+            if _try_create():
+                return True
         print(f"Another ATS run is already active (pid {pid}). Refusing to start.")
         return False
 

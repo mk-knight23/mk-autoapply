@@ -1,3 +1,18 @@
+## [1.0.3] — 2026-12-15
+
+### Profile check on demand + ATS lock recovery
+
+- `scripts/ops/routine.py`: the profile check now runs only for a platform with no
+  recorded status (a new platform) or with `--recheck-profiles`. Platforms recorded
+  `ready` in `logs/profile_status.json` launch immediately with `--skip-profile-check`
+  (no browser profile pass); platforms recorded non-ready (`needs_login`, `unsupported`,
+  `unverified`) are reported from the cached status.
+- `scripts/ops/supervise.py`: new `--skip-profile-check` passthrough to `run.py`.
+- `scripts/run.py`: a stale `.ats_run.lock` whose recorded pid is dead is reclaimed at
+  once instead of blocking ATS runs for up to three hours (observed when a runner was
+  killed and its supervisor kept exiting in 0 s). Tests: `tests/test_ats_lock.py`.
+- Tests: `tests/test_routine.py` covers recorded-status partitioning and recheck.
+
 ## [1.0.2] — 2026-12-15
 
 ### Fix

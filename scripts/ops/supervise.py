@@ -45,6 +45,8 @@ def main() -> int:
     ap.add_argument("--target", type=int, default=100)
     ap.add_argument("--max-attempts", type=int, default=15)
     ap.add_argument("--never-skip", action="store_true")
+    ap.add_argument("--skip-profile-check", action="store_true",
+                    help="Pass --skip-profile-check to run.py (profile already verified recently).")
     args = ap.parse_args()
 
     csv_path = ROOT / "applications.csv"
@@ -68,6 +70,8 @@ def main() -> int:
         remaining = args.target - done
         cmd = [str(ROOT / ".venv" / "bin" / "python"), "-u", "scripts/run.py",
                "--platform", args.platform, "--send", "--target-sent", str(remaining)]
+        if args.skip_profile_check:
+            cmd.append("--skip-profile-check")
         env = {"MK_NEVER_SKIP": "1"} if args.never_skip else {}
         import os
         run_env = {**os.environ, **env}

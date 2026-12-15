@@ -156,6 +156,43 @@ def profile_checkable(platforms: list[str]) -> tuple[list[str], list[str]]:
     return checkable, others
 
 
+def load_recorded_status(path: Path | str) -> dict[str, dict]:
+    """Last recorded per-platform profile status (logs/profile_status.json)."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def partition_candidates(
+    candidates: list[str], recorded: dict[str, dict], recheck: bool = False
+) -> tuple[list[str], list[str], dict[str, str]]:
+    """Decide what to do per candidate from the last recorded profile status.
+
+    The profile check runs only for a platform never checked before (a new platform) or
+    when ``recheck=True``. A recorded ``ready`` status launches straight away; a recorded
+    non-ready status is reported from cache without touching the browser.
+
+    Returns (ready_no_check, to_verify, blocked) where blocked maps platform -> reason.
+    """
+    ready: list[str] = []
+    to_verify: list[str] = []
+    blocked: dict[str, str] = {}
+    for platform in candidates:
+        info = recorded.get(platform)
+        if recheck or not info:
+            to_verify.append(platform)
+            continue
+        state = str(info.get("status", "unknown"))
+        if state in READY_STATES:
+            ready.append(platform)
+        else:
+            notes = info.get("notes") or []
+            blocked[platform] = state + (f" ({notes[0]})" if notes else "")
+    return ready, to_verify, blocked
+
+
 def verify_profiles(platforms: list[str], send: bool = True) -> dict[str, dict]:
     """Verify (and populate with send=True) the candidate profiles; returns platform -> status dict."""
     if not platforms:
@@ -181,7 +218,9 @@ def verify_profiles(platforms: list[str], send: bool = True) -> dict[str, dict]:
     return results
 
 
-def launch_supervisor(platform: str, remaining: int, never_skip: bool, day: str) -> Path:
+def launch_supervisor(
+    platform: str, remaining: int, never_skip: bool, day: str, skip_profile_check: bool = True
+) -> Path:
     cmd = [
         sys.executable, "-u", "scripts/ops/supervise.py",
         "--platform", platform,
@@ -189,6 +228,8 @@ def launch_supervisor(platform: str, remaining: int, never_skip: bool, day: str)
     ]
     if never_skip:
         cmd.append("--never-skip")
+    if skip_profile_check:
+        cmd.append("--skip-profile-check")
     log_path = ROOT / "logs" / "runs" / f"routine-{day.replace('-', '')}-{platform}.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log_fh = log_path.open("a", encoding="utf-8")
@@ -212,6 +253,8 @@ def main() -> int:
     parser.add_argument("--platforms", default="all", help="Comma-separated platforms or 'all' (default all).")
     parser.add_argument("--status", action="store_true", help="Report only — never launch anything.")
     parser.add_argument("--skip-profile-check", action="store_true", help="Launch without verifying profiles (not recommended).")
+    parser.add_argument("--recheck-profiles", action="store_true",
+                        help="Force the profile check even for platforms with a recorded status.")
     parser.add_argument("--no-never-skip", action="store_true", help="Do not pass --never-skip to supervisors.")
     args = parser.parse_args()
 
@@ -242,6 +285,7 @@ def main() -> int:
 
     launched: list[tuple[str, int, Path]] = []
     not_ready: dict[str, str] = {}
+    blocked_report: dict[str, str] = {}
 
     if candidates and not args.status:
         exclude_line = exclude_ambiguous()
@@ -252,20 +296,33 @@ def main() -> int:
             checkable, others = profile_checkable(candidates)
             statuses = {p: {"status": "not_applicable", "notes": ["no platform profile concept"]} for p in others}
             if checkable:
-                statuses.update(verify_profiles(checkable, send=True))
-                # Transient failures (captcha interstitial / slow save) get one verify-only retry.
-                retry = [p for p in checkable if statuses.get(p, {}).get("status") not in READY_STATES]
-                if retry:
-                    again = verify_profiles(retry, send=False)
-                    for p in retry:
-                        if again.get(p):
-                            statuses[p] = again[p]
+                recorded = load_recorded_status(ROOT / "logs" / "profile_status.json")
+                ready_nc, to_verify, blocked = partition_candidates(
+                    checkable, recorded, recheck=args.recheck_profiles
+                )
+                for p in ready_nc:
+                    statuses[p] = {"status": "ready", "notes": ["recorded profile status — no re-check"]}
+                for p, why in blocked.items():
+                    statuses[p] = {"status": "not_ready", "notes": []}
+                    blocked_report[p] = why
+                if to_verify:
+                    fresh = verify_profiles(to_verify, send=True)
+                    # Transient failures (captcha interstitial / slow save) get one verify-only retry.
+                    retry = [p for p in to_verify if fresh.get(p, {}).get("status") not in READY_STATES]
+                    if retry:
+                        again = verify_profiles(retry, send=False)
+                        for p in retry:
+                            if again.get(p):
+                                fresh[p] = again[p]
+                    statuses.update(fresh)
         for platform in candidates:
             info = statuses.get(platform) or {}
             state = str(info.get("status", "unknown"))
             if state in READY_STATES:
                 remaining = dict((p, r) for p, _, r in plan)[platform]
                 launched.append((platform, remaining, launch_supervisor(platform, remaining, not args.no_never_skip, day)))
+            elif platform in blocked_report:
+                not_ready[platform] = blocked_report[platform]
             else:
                 notes = info.get("notes") or []
                 not_ready[platform] = f"{state}" + (f" ({notes[0]})" if notes else "")

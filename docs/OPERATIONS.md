@@ -71,14 +71,19 @@ dice, builtin`:
 
 - already at the day's target → `done`, untouched;
 - a supervisor/runner already live for it → `running`, untouched (no duplicates);
-- otherwise it runs `exclude_ambiguous.py`, ensures the persistent Chrome on :9222, verifies
-  (and populates with `--send`) that platform's profile, and detaches
-  `supervise.py --platform <p> --target <remaining> --never-skip`
-  (log: `logs/runs/routine-YYYYMMDD-<platform>.log`).
+- otherwise it runs `exclude_ambiguous.py`, ensures the persistent Chrome on :9222, then:
+  - a platform with a recorded `ready` profile status in `logs/profile_status.json`
+    launches straight away with `--skip-profile-check` — no browser profile pass;
+  - a platform never checked before (a new platform) is verified/populated first and
+    launched only if ready;
+  - a platform with a recorded non-ready status (`needs_login`, `unsupported`, `unverified`)
+    is reported from the cached status without touching the browser.
 
-A platform whose profile is `needs_login`, `unsupported` or `unverified` is reported as
-`not ready` and never launched. The `STOP` file still stops it; `.routine.lock` keeps one
-routine from overlapping another.
+  The launch is a detached
+  `supervise.py --platform <p> --target <remaining> --never-skip --skip-profile-check`
+  (log: `logs/runs/routine-YYYYMMDD-<platform>.log`). Force a fresh profile pass for every
+  platform with `routine.py --recheck-profiles`, or check one by hand with
+  `profile_setup.py --platform <p> --send`.
 
 `scripts/ops/routine_tick.sh` is the cron entry point (target from `MK_ROUTINE_TARGET`,
 default 100). The Hermes cron job **MK AutoApply daily routine** runs it every 2 hours

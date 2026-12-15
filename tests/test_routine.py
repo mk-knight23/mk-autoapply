@@ -64,6 +64,27 @@ class TestRoutineHelpers(unittest.TestCase):
         self.assertEqual(checkable, ["wellfound", "dice", "builtin"])
         self.assertEqual(others, ["ats"])
 
+    def test_partition_uses_recorded_status_and_checks_only_new(self) -> None:
+        recorded = {
+            "wellfound": {"status": "ready"},
+            "dice": {"status": "needs_login", "notes": ["dice session is signed out"]},
+        }
+        ready, to_verify, blocked = routine.partition_candidates(
+            ["wellfound", "dice", "linkedin"], recorded
+        )
+        self.assertEqual(ready, ["wellfound"])
+        self.assertEqual(to_verify, ["linkedin"])  # never checked -> treated as new
+        self.assertEqual(blocked, {"dice": "needs_login (dice session is signed out)"})
+
+    def test_partition_recheck_forces_verify(self) -> None:
+        recorded = {"wellfound": {"status": "ready"}, "dice": {"status": "needs_login"}}
+        ready, to_verify, blocked = routine.partition_candidates(
+            ["wellfound", "dice"], recorded, recheck=True
+        )
+        self.assertEqual(ready, [])
+        self.assertEqual(to_verify, ["wellfound", "dice"])
+        self.assertEqual(blocked, {})
+
     def test_verify_profiles_reports_error_when_profile_setup_fails(self) -> None:
         # An unknown-platform rejection must surface an error note, never a silent 'unknown'.
         results = routine.verify_profiles(["notarealplatform"], send=False)
