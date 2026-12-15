@@ -1,3 +1,48 @@
+## [1.0.0] — 2026-12-15
+
+**MK AutoApply v1.0.0 — Synchronized Product Baseline.** Official synchronized baseline:
+2026-12-15, 12:51:02 PM IST (`2026-12-15T12:51:02+05:30`, Asia/Kolkata).
+
+This begins the synchronized release series shared with MK Gmail Handler (both at v1.0.0 on
+the same date). The pre-baseline `2.x` history below is preserved, including tags `v2.0.0`,
+`v2.1.0`, `v2.1.5` and their GitHub releases. The engine is unchanged in behaviour from
+the verified `2.2.2` state; this release standardizes versioning, documentation, CI,
+website presentation and repository metadata around it.
+
+### Versioning & release infrastructure
+
+- `VERSION` is the single authoritative version source (`core/version.py`), now `1.0.0`.
+  Patch releases increment by exactly `0.0.1` (`docs/RELEASE_PROCESS.md`).
+- `scripts/ops/version_sync.py` (`--print` / `--check` / `--sync` / `--bump`) synchronizes
+  the README badge, `web/package.json`, website structured data and snapshot version;
+  `scripts/run.py` prints the version in its banner and supports `--version`.
+- GitHub Actions CI (`.github/workflows/ci.yml`): regression suite + version parity check,
+  website build, secrets guard.
+- GitHub repository description, homepage, topics and the `v1.0.0` release updated.
+
+### Documentation standardization
+
+- New `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/RELEASE_PROCESS.md`; documentation
+  index updated; repo-level `AGENTS.md` and `CLAUDE.md` added for coding agents.
+- `docs/QA_REPORT.md` refreshed with the baseline verification record.
+- README aligned: version, 96-test suite count, layout, doc links.
+
+### Website
+
+- SEO / discoverability: descriptive title and meta description, keywords, canonical URL,
+  Open Graph + Twitter card metadata, `og-image.png`, `robots.txt`, `sitemap.xml`,
+  JSON-LD `SoftwareApplication` structured data.
+- Showcase shows the current version badge, release history (parsed from this changelog),
+  creator credit and repository link.
+- Preferred domain `autoapply.mkazi.live` documented as pending: DNS for the subdomain does
+  not resolve yet, so the canonical URL stays https://mk-knight23.github.io/mk-autoapply/.
+
+### Verified at baseline
+
+- Regression suite **96/96 pass**; frontend build pass; `version_sync.py --check` OK.
+- Snapshot: 2,802 confirmed submissions across 21,595 logged events, 496 answer-bank rules,
+  1,369 companies; no private candidate data tracked.
+
 ## [2.2.2] — 2026-12-15
 
 ### Docs

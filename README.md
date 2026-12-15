@@ -10,14 +10,19 @@ records proof — across job boards and employer ATS platforms.
 [![Playwright](https://img.shields.io/badge/Playwright-CDP-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![Tests](https://img.shields.io/badge/tests-unittest-informational)](tests/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Version](https://img.shields.io/badge/version-2.2.1-success)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.0.0-success)](CHANGELOG.md)
 
-> Reference deployment: **2,802 confirmed submissions**, 496-rule answer bank, 67-test
+> Reference deployment: **2,802 confirmed submissions**, 496-rule answer bank, 96-test
 > suite, zero duplicate applications since the atomic run lock landed. Every number comes
 > from an append-only ledger, not a marketing page.
 
 **Live showcase:** https://mk-knight23.github.io/mk-autoapply/ — gold & sky-blue telemetry
 console built straight from `applications.csv` (snapshot refreshed 2026-12-15).
+
+**Version:** `v1.0.0` — Synchronized Product Baseline (2026-12-15). Authoritative source:
+the repo-root [`VERSION`](VERSION); parity checked by
+`scripts/ops/version_sync.py --check`. Release history: [`CHANGELOG.md`](CHANGELOG.md) ·
+process: [`docs/RELEASE_PROCESS.md`](docs/RELEASE_PROCESS.md).
 
 ![Showcase site](assets/screenshots/showcase-today.png)
 
@@ -70,6 +75,7 @@ built the other way round:
 | ATS plugin specs | `docs/ATS_SPECS.md` — one capability sheet per driver (discovery, URL shapes, form quirks, confirmation) |
 | Product boundary | `docs/PRODUCT_BOUNDARIES.md` — AutoApply is Product 01 (discover → fill → apply → verify, owns the application ledger). Post-application recruitment email belongs to the separate **MK Gmail Handler** product and is deliberately out of scope here. |
 | Profile-first gate | `core/profile/` — canonical profile payload, per-platform profile adapters (Wellfound, ZipRecruiter, Indeed, MyGreenhouse), `scripts/ops/profile_setup.py`, `logs/profile_status.json`; `run.py` refuses to apply on a platform whose profile is not verified |
+| Version sync & CI | `VERSION` (authoritative) · `scripts/ops/version_sync.py --check/--sync/--bump` · `.github/workflows/ci.yml` (tests, version parity, web build, secrets guard) |
 
 ---
 
@@ -123,7 +129,7 @@ python scripts/ops/supervise.py --platform ziprecruiter --target 25        # liv
 ```
 
 Everything is dry-run unless `--send` is passed. **Profile first — continuously:** every run verifies the platform profile and, whenever `profile.json` / `answers.json` changed since the last sync, upgrades the profile on each platform before any application runs. A platform whose profile is not ready is skipped unless you pass `--skip-profile-check`. Details: **[docs/PROFILE_FIRST.md](docs/PROFILE_FIRST.md)**.
-Full guide: **[docs/SETUP_AND_CONFIG.md](docs/SETUP_AND_CONFIG.md)** · Runbook: **[docs/OPERATIONS.md](docs/OPERATIONS.md)** · ATS specs: **[docs/ATS_SPECS.md](docs/ATS_SPECS.md)** · Product boundaries: **[docs/PRODUCT_BOUNDARIES.md](docs/PRODUCT_BOUNDARIES.md)**
+Full guide: **[docs/SETUP_AND_CONFIG.md](docs/SETUP_AND_CONFIG.md)** · Runbook: **[docs/OPERATIONS.md](docs/OPERATIONS.md)** · Architecture: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** · Roadmap: **[docs/ROADMAP.md](docs/ROADMAP.md)** · Release process: **[docs/RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md)** · ATS specs: **[docs/ATS_SPECS.md](docs/ATS_SPECS.md)** · Product boundaries: **[docs/PRODUCT_BOUNDARIES.md](docs/PRODUCT_BOUNDARIES.md)**
 
 ---
 
@@ -262,13 +268,14 @@ If a platform rate-limits you, stop — that is a signal, not an obstacle. See [
 ## Repository layout
 
 ```
-core/        drivers, form filler, answer engine, queue, throttle, geo
-scripts/     run.py, ops/supervise.py, scrapers, tools, setup
-web/         React showcase (Vite) + live telemetry API
-tests/       unittest suite
-docs/        setup, operations, playbooks, platform status
+core/        drivers, form filler, answer engine, queue, throttle, geo, profile-first gate
+scripts/     run.py, ops/ (profile_setup, supervise, version_sync, answer_gaps), scrapers, setup, web
+web/         React showcase (Vite) + live telemetry API + SEO metadata
+tests/       unittest suite (96 tests)
+docs/        boundaries, architecture, operations, playbooks, roadmap, release process
 extension/   MV3 helper extension
 assets/      screenshots and media
+.github/     CI workflows (tests, version parity, website build, secrets guard)
 ```
 
 ---

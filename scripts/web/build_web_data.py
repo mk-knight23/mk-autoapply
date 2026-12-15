@@ -56,6 +56,39 @@ def _count_jsonl(path: Path) -> int:
     return sum(1 for line in path.read_text(encoding="utf-8", errors="ignore").splitlines() if line.strip())
 
 
+def _read_version(root: Path) -> str:
+    """Authoritative version (repo-root VERSION file)."""
+    try:
+        return (root / "VERSION").read_text(encoding="utf-8").strip() or "0.0.0"
+    except OSError:
+        return "0.0.0"
+
+
+def _read_release_history(root: Path, limit: int = 10) -> list[dict[str, str]]:
+    """Parse CHANGELOG.md headings (`## [x.y.z] — date`) into release records."""
+    import re as _re
+
+    path = root / "CHANGELOG.md"
+    if not path.exists():
+        return []
+    head = _re.compile(r"^##\s+\[(\d+\.\d+\.\d+)\]\s*(?:[—-]\s*(\d{4}-\d{2}-\d{2}))?")
+    out: list[dict[str, str]] = []
+    cur: dict[str, str] | None = None
+    for ln in path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        m = head.match(ln)
+        if m:
+            if cur is not None and len(out) < limit:
+                out.append(cur)
+            cur = {"version": m.group(1), "date": m.group(2) or "", "summary": ""}
+        elif cur is not None and not cur["summary"]:
+            t = ln.strip()
+            if t and not t.startswith("#"):
+                cur["summary"] = t.lstrip("-* ").strip()[:220]
+    if cur is not None and len(out) < limit:
+        out.append(cur)
+    return out
+
+
 def build_overview_payload(root: Path = ROOT_DIR, max_recent_rows: int = 350) -> dict[str, Any]:
     """Build a complete structured JSON snapshot from real workspace telemetry and repo artifacts."""
     csv_path = root / "applications.csv"
@@ -365,7 +398,11 @@ def build_overview_payload(root: Path = ROOT_DIR, max_recent_rows: int = 350) ->
 
     return {
         "generatedAt": datetime.now().isoformat(timespec="seconds"),
-        "projectName": "MK AutoApply V2",
+        "projectName": "MK AutoApply",
+        "version": _read_version(root),
+        "repositoryUrl": "https://github.com/mk-knight23/mk-autoapply",
+        "siteUrl": "https://mk-knight23.github.io/mk-autoapply/",
+        "releaseHistory": _read_release_history(root),
         "totals": {
             "loggedEvents": len(all_rows),
             "submitted": totals["submitted"],

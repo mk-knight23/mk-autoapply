@@ -66,11 +66,11 @@ export default function App() {
               <div className="flex items-center gap-2">
                 <span className="font-bold tracking-tight text-white">MK AutoApply</span>
                 <span className="rounded bg-amber-400/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-200">
-                  V2 ENGINE
+                  v{data.version || '1.0.0'}
                 </span>
               </div>
               <p className="font-mono text-[11px] text-slate-400">
-                Built by {data.profile?.fullName || 'Jane Doe'} · Snapshot {data.generatedAt?.replace('T', ' ')}
+                By Kazi Musharraf · Snapshot {data.generatedAt?.replace('T', ' ')}
               </p>
             </div>
           </div>
@@ -151,27 +151,50 @@ export default function App() {
       </main>
 
       <footer className="mt-12 border-t border-slate-800/80 bg-[#060B18]/80 py-6">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 text-xs text-slate-500 sm:px-6 lg:px-8">
-          <div>
-            MK AutoApply V2 Showcase · Built from live repository logs (<code className="font-mono text-slate-400">applications.csv</code>, <code className="font-mono text-slate-400">answers.json</code>, <code className="font-mono text-slate-400">queue/</code>).
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
+            <div>
+              MK AutoApply v{data.version || '1.0.0'} — AI-Powered Job Application Automation · By Kazi Musharraf ·
+              built from live repository logs (<code className="font-mono text-slate-400">applications.csv</code>,{' '}
+              <code className="font-mono text-slate-400">answers.json</code>,{' '}
+              <code className="font-mono text-slate-400">queue/</code>).
+            </div>
+            <div className="flex items-center gap-4 font-mono">
+              {data.repositoryUrl && (
+                <a href={data.repositoryUrl} target="_blank" rel="noreferrer" className="text-slate-400 hover:text-amber-300">
+                  Repository
+                </a>
+              )}
+              {data.profile?.website && (
+                <a href={data.profile.website} target="_blank" rel="noreferrer" className="text-slate-400 hover:text-amber-300">
+                  Portfolio
+                </a>
+              )}
+              {data.profile?.github && (
+                <a href={data.profile.github} target="_blank" rel="noreferrer" className="text-slate-400 hover:text-amber-300">
+                  GitHub
+                </a>
+              )}
+              {data.profile?.linkedin && (
+                <a href={data.profile.linkedin} target="_blank" rel="noreferrer" className="text-slate-400 hover:text-amber-300">
+                  LinkedIn
+                </a>
+              )}
+            </div>
           </div>
-          <div className="flex items-center gap-4 font-mono">
-            {data.profile?.website && (
-              <a href={data.profile.website} target="_blank" rel="noreferrer" className="text-slate-400 hover:text-amber-300">
-                Portfolio
-              </a>
-            )}
-            {data.profile?.github && (
-              <a href={data.profile.github} target="_blank" rel="noreferrer" className="text-slate-400 hover:text-amber-300">
-                GitHub
-              </a>
-            )}
-            {data.profile?.linkedin && (
-              <a href={data.profile.linkedin} target="_blank" rel="noreferrer" className="text-slate-400 hover:text-amber-300">
-                LinkedIn
-              </a>
-            )}
-          </div>
+          {Array.isArray(data.releaseHistory) && data.releaseHistory.length > 0 && (
+            <div className="mt-4 border-t border-slate-800/70 pt-3">
+              <p className="font-mono text-[10px] uppercase tracking-wider text-slate-500">Release history</p>
+              <ul className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 font-mono text-[11px] text-slate-400">
+                {data.releaseHistory.slice(0, 6).map((r) => (
+                  <li key={r.version} className="inline-flex items-center gap-1.5">
+                    <span className="rounded bg-amber-400/10 px-1.5 py-0.5 text-amber-200">v{r.version}</span>
+                    {r.date && <span className="text-slate-500">{r.date}</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       </footer>
     </div>

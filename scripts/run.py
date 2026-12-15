@@ -30,6 +30,7 @@ from core.platforms.wellfound.external_client import WellfoundExternalClient
 from core.common.logger import get_logger, get_submitted_job_ids, log_application, log_health
 from core.common.queue_state import QueueState
 from core.common.throttle import Throttle
+from core.version import __version__ as MK_VERSION
 from scripts.scrape.scrape_wellfound import scrape_to_queue
 
 logger = get_logger(__name__)
@@ -1263,6 +1264,7 @@ def run_aggregator(
 def parse_args() -> argparse.Namespace:
     """Parse CLI arguments for the main orchestrator."""
     parser = argparse.ArgumentParser(description="MK Auto Apply mass-application orchestrator.")
+    parser.add_argument("--version", action="version", version=f"MK AutoApply {MK_VERSION}")
     parser.add_argument(
         "--platform",
         default="wellfound",
@@ -1490,8 +1492,8 @@ def main() -> int:
         mode_label = "ASSISTED (fills forms, stops at Submit for your click)"
     else:
         mode_label = "LIVE (--send)" if args.send else "DRY-RUN (pass --send to submit)"
-    logger.info("Starting MK Auto Apply V2 | platform=%s | mode=%s", args.platform, mode_label)
-    print(f"MK Auto Apply | platform={args.platform} | mode={mode_label}")
+    logger.info("Starting MK AutoApply v%s | platform=%s | mode=%s", MK_VERSION, args.platform, mode_label)
+    print(f"MK AutoApply v{MK_VERSION} | platform={args.platform} | mode={mode_label}")
 
     totals = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0, "blocked": 0}
     totals_lock = threading.Lock()

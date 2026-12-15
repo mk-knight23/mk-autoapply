@@ -1,6 +1,20 @@
 # QA Report — MK Auto Apply
 
-## Current verification — 2026-12-15 (v2.1.6)
+## Synchronized baseline v1.0.0 — 2026-12-15
+
+- `python -m unittest discover -s tests`: **96/96 pass**.
+- `python scripts/ops/version_sync.py --check`: **version OK: 1.0.0**.
+- `cd web && VITE_BASE=/mk-autoapply/ npm run build`: **pass** (SEO head, Open Graph /
+  Twitter cards, JSON-LD `SoftwareApplication`, `robots.txt`, `sitemap.xml`, `og-image.png`).
+- `python scripts/web/build_web_data.py`: snapshot refreshed — **2,802 submitted** across
+  **21,595 logged events**, 496 answer-bank rules, 96 unit tests, 1,369 companies.
+- Secret scan: no private files tracked (`profile.json`, `answers.json`,
+  `applications.csv`, `resumes/`, `user_data/`, `logs/`, `config.yaml` are gitignored).
+- CI workflow added: `.github/workflows/ci.yml` (tests + version parity, web build, secrets guard).
+- Profile-first gate live-verified: wellfound, ziprecruiter, indeed, mygreenhouse → ready.
+- Sections below are historical QA notes from the pre-baseline `2.x` series.
+
+## Historical verification — 2026-12-15 (v2.1.6, pre-baseline)
 
 - `python -m unittest discover -s tests`: **67/67 pass** (was 60 at v2.1.5; +7 tests covering
   react-select option helpers, the ATS browser-closed guard, the expired-posting detector,

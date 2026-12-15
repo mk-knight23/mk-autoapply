@@ -1,6 +1,61 @@
 {
-  "generatedAt": "2026-12-15T12:40:16",
-  "projectName": "MK AutoApply V2",
+  "generatedAt": "2026-12-15T12:55:23",
+  "projectName": "MK AutoApply",
+  "version": "1.0.0",
+  "repositoryUrl": "https://github.com/mk-knight23/mk-autoapply",
+  "siteUrl": "https://mk-knight23.github.io/mk-autoapply/",
+  "releaseHistory": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-15",
+      "summary": "MK AutoApply v1.0.0 \u2014 Synchronized Product Baseline.** Official synchronized baseline:"
+    },
+    {
+      "version": "2.2.2",
+      "date": "2026-12-15",
+      "summary": "`docs/PRODUCT_BOUNDARIES.md`** \u2014 the two-product ecosystem boundary (MK AutoApply ="
+    },
+    {
+      "version": "2.2.1",
+      "date": "2026-12-15",
+      "summary": "Continuous profile upgrade.** The profile-first gate is now a standing loop rather"
+    },
+    {
+      "version": "2.2.0",
+      "date": "2026-12-15",
+      "summary": "Profile first.** Applications on a platform now require that platform's candidate"
+    },
+    {
+      "version": "2.1.7",
+      "date": "2026-12-15",
+      "summary": "Research-driven upgrades after surveying open-source auto-apply projects (AIHawk,"
+    },
+    {
+      "version": "2.1.6",
+      "date": "2026-12-15",
+      "summary": "Form-fill reliability pass driven by the 10:00\u201311:30 ATS failure log."
+    },
+    {
+      "version": "2.1.5",
+      "date": "2026-12-15",
+      "summary": "Sync of production fixes into the public tree."
+    },
+    {
+      "version": "2.1.4",
+      "date": "2026-12-15",
+      "summary": "The 13-ATS employer article, reversed for the applicant."
+    },
+    {
+      "version": "2.1.3",
+      "date": "2026-12-15",
+      "summary": "ATS platform study and Teamtailor discovery."
+    },
+    {
+      "version": "2.1.2",
+      "date": "2026-12-15",
+      "summary": "Nine-platform audit and the HiringCafe integration."
+    }
+  ],
   "totals": {
     "loggedEvents": 21595,
     "submitted": 2802,
@@ -13,7 +68,7 @@
     "answersCount": 496,
     "unknownQuestionsLogged": 535,
     "totalQueued": 8097,
-    "unitTestsCount": 91
+    "unitTestsCount": 96
   },
   "daily": [
     {
@@ -6993,6 +7048,7 @@
       "start_chrome.py"
     ],
     "docs": [
+      "ARCHITECTURE.md",
       "ATS_AND_BOARDS_PLAYBOOK.md",
       "ATS_APPLICANT_GUIDE.md",
       "ATS_PLATFORMS.md",
@@ -7005,9 +7061,12 @@
       "OPERATIONS.md",
       "PLATFORM_BLUEPRINT_AND_UPGRADES.md",
       "PLATFORM_STATUS.md",
+      "PRODUCT_BOUNDARIES.md",
       "PROFILE_FIRST.md",
       "QA_REPORT.md",
       "README.md",
+      "RELEASE_PROCESS.md",
+      "ROADMAP.md",
       "SETUP_AND_CONFIG.md",
       "WELLFOUND_API.md",
       "WELLFOUND_PLAYBOOK.md",

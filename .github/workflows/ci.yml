@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  tests:
+    name: Python tests (${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run regression suite
+        run: python -m unittest discover -s tests
+      - name: Version parity check
+        run: python scripts/ops/version_sync.py --check
+
+  web:
+    name: Website build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build showcase
+        working-directory: web
+        env:
+          VITE_BASE: /mk-autoapply/
+        run: |
+          npm ci
+          npm run build
+
+  secrets-guard:
+    name: No private files tracked
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fail if private candidate data is tracked
+        run: |
+          if git ls-files | grep -E '^(profile\.json|answers\.json|applications\.csv|config\.yaml|queue_state\.json|resume\.pdf)$|^(resumes|user_data|logs|backups)/|\.env'; then
+            echo "::error::Private candidate data is tracked in git"
+            exit 1
+          fi
+          echo "No private files tracked."

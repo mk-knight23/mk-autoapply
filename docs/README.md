@@ -4,6 +4,11 @@ Start with the runbook, then read the playbook for whichever platform you are to
 
 | File | Read it when |
 |---|---|
+| [`PRODUCT_BOUNDARIES.md`](PRODUCT_BOUNDARIES.md) | **Scope contract.** AutoApply = Product 01 (discover → fill → apply → verify, owns the ledger); MK Gmail Handler = Product 02 (post-application email). Fixed nine-platform scope |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | How the engine fits together: orchestrator, browser layer, form engine, answer engine, drivers, profile gate, ledger, website |
+| [`PROFILE_FIRST.md`](PROFILE_FIRST.md) | Profile-first gate: verify/upgrade the platform profile before applying; adapters and CLI |
+| [`ROADMAP.md`](ROADMAP.md) | What shipped through v1.0.0 and the next priorities |
+| [`RELEASE_PROCESS.md`](RELEASE_PROCESS.md) | Versioning (+0.0.1 per tested release), release checklist, tag + GitHub release |
 | [`OPERATIONS.md`](OPERATIONS.md) | **Always first.** Start, watch, stop, repair; the six rules; escalation policy |
 | [`PLATFORM_STATUS.md`](PLATFORM_STATUS.md) | **Measured scoreboard** — what each platform actually submits, and why it stalls |
 | [`GLOBAL_PORTALS.md`](GLOBAL_PORTALS.md) | Thirteen portal entries across ten markets; why they are one engine, not three |
