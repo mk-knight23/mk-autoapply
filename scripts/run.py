@@ -652,9 +652,22 @@ def run_ats(
                 if (_row.get("platform") or "").strip().lower() == "ats":
                     rsn = (_row.get("reason") or "")
                     _jid = str(_row.get("job_id") or "").strip()
-                    if any(k in rsn for k in ("captcha", "email_verification", "antibot", "no_confirmation", "unknown_result")):
-                        # Ambiguous or blocked: never retry (a retry could duplicate).
+                    if any(k in rsn for k in ("captcha", "email_verification", "antibot", "no_confirmation", "unknown_result", "expired_posting")):
+                        # Ambiguous, blocked, or dead posting: never retry.
                         already.add(_jid)
+                    elif "required_field_empty" in rsn:
+                        # A blank required screening question. Retry only once the
+                        # answer bank / rules can actually answer that exact label,
+                        # otherwise every run burns attempts on the same form.
+                        _label = rsn.split("required_field_empty:", 1)[-1].strip()
+                        try:
+                            from core.common.answers import lookup as _bank_lookup
+                            from core.common.form_filler import resolve_field_answer as _resolve
+
+                            if not (_bank_lookup(_label, answers) or _resolve(_label, answers, profile)):
+                                already.add(_jid)
+                        except Exception:
+                            pass
                     elif any(k in rsn for k in ("validation", "no_submit_button")):
                         # Definite non-submissions caused by form-fill bugs. Retry after a
                         # fix, but at most twice so a permanently broken board cannot

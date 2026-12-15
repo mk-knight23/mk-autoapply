@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import time
@@ -221,6 +222,18 @@ def _fill_container_questions(
     company: str = "",
 ) -> tuple[bool, str]:
     """Fill visible screening fields in a ZipRecruiter apply modal/form."""
+
+    def _zr_dbg_dump(payload: dict[str, Any]) -> None:
+        """Append a one-line DOM diagnostic for a failed screening control."""
+        try:
+            if not answers_path:
+                return
+            dump_path = Path(answers_path).parent / "zr_modal_dump.json"
+            with dump_path.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(payload, ensure_ascii=False)[:6000] + "\n")
+        except Exception:
+            pass
+
     file_inputs = container.locator('input[type="file"]')
     resume_path = select_resume_for_job(job_title, profile)
     for idx in range(file_inputs.count()):
@@ -622,6 +635,7 @@ def _fill_container_questions(
                         page_ref.wait_for_timeout(200)
                         chosen = True
                         break
+            opts2_count = 0
             if not chosen:
                 # Many of these menus are searchable selects: the option list only
                 # renders after you type. Without this, every question whose answer
@@ -636,6 +650,7 @@ def _fill_container_questions(
                         '[role="option"]:visible, '
                         '[role="menuitem"]:visible'
                     )
+                    opts2_count = opts2.count()
                     for j in range(min(opts2.count(), 40)):
                         opt_el = opts2.nth(j)
                         opt_txt = (opt_el.inner_text() or "").strip().lower()
@@ -647,6 +662,34 @@ def _fill_container_questions(
                 except Exception:
                     pass
             if not chosen:
+                try:
+                    _diag = page_ref.evaluate(r"""() => {
+                      const vis = el => el && el.getClientRects().length > 0;
+                      const out = {popovers: [], candidates: []};
+                      for (const el of document.querySelectorAll('[role=listbox], [role=menu], [role=dialog], [class*=popover i], [class*=menu i], [class*=dropdown i], [class*=option i]')) {
+                        if (vis(el)) out.popovers.push({tag: el.tagName, role: el.getAttribute('role'), cls: (el.className || '').toString().slice(0, 80), text: (el.innerText || '').replace(/\s+/g, ' ').slice(0, 300)});
+                      }
+                      for (const el of document.querySelectorAll('[role=option], [role=menuitem], [role=radio], li, button')) {
+                        if (!vis(el)) continue;
+                        const t = (el.innerText || '').trim().replace(/\s+/g, ' ');
+                        if (t && t.length < 80) out.candidates.push({tag: el.tagName, role: el.getAttribute('role'), text: t});
+                      }
+                      return out;
+                    }""")
+                except Exception:
+                    _diag = {}
+                _zr_dbg_dump({
+                    "kind": "zr_question_unanswered",
+                    "at": time.strftime("%H:%M:%S"),
+                    "company": company,
+                    "title": job_title,
+                    "aria": aria,
+                    "ans": ans,
+                    "opts_click": opts.count(),
+                    "opts_typed": opts2_count,
+                    "qbtn_html": (qbtn.evaluate("el => el.outerHTML") or "")[:1200],
+                    "diag": _diag,
+                })
                 page_ref.keyboard.press("Escape")
                 page_ref.wait_for_timeout(150)
                 return False, f"unanswered_required_question: {aria}"

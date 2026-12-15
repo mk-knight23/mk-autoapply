@@ -63,6 +63,46 @@ def is_visible_captcha(page: Page) -> bool:
     return False
 
 
+def is_expired_posting(page: Page) -> bool:
+    """True when the ATS answers with a closed/removed posting page.
+
+    These were being logged as `no_submit_button` (indistinguishable from a real
+    driver bug) and, after the retry policy change, re-attempted on later runs.
+    Detecting the closed-posting wording marks them `expired_posting` so the queue
+    drops them instead of retrying dead links.
+    """
+    try:
+        title = (page.title() or "").lower()
+    except Exception:
+        title = ""
+    try:
+        txt = (page.locator("body").first.inner_text(timeout=2000) or "")[:2000].lower()
+    except Exception:
+        txt = ""
+    if not txt:
+        return False
+    if ("404" in title or "not found" in title) and any(k in txt for k in ("job", "position", "posting", "page")):
+        return True
+    return any(
+        k in txt
+        for k in (
+            "job you are looking for is no longer open",
+            "might have closed, or it has been removed",
+            "job posting you're looking for might have closed",
+            "job you requested was not found",
+            "this job posting is no longer active",
+            "this job posting is no longer accepting",
+            "no longer accepting applications",
+            "this job has been closed",
+            "this job is no longer available",
+            "this job posting has been closed",
+            "this posting is no longer available",
+            "sorry, this job was removed",
+            "position has been filled",
+        )
+    )
+
+
 def _clean_phone(value: Any) -> str:
     """Reduce any phone value to one dialable number.
 

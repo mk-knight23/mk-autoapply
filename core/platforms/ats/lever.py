@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import Page
 
 from core.common.browser import goto_with_retry
-from core.common.form_filler import fill_form_fields, find_visible_submit_button, is_visible_captcha
+from core.common.form_filler import fill_form_fields, find_visible_submit_button, is_expired_posting, is_visible_captcha
 from core.common.resumes import select_resume_for_job
 
 logger = logging.getLogger(__name__)
@@ -54,6 +54,9 @@ def apply_to_job(
     except Exception:
         pass
     page.wait_for_timeout(800)
+
+    if is_expired_posting(page):
+        return {"status": "skipped", "reason": "expired_posting", "url": job_url, "filled": 0}
 
     if is_visible_captcha(page):
         return {"status": "blocked", "reason": "captcha_challenge", "url": job_url}

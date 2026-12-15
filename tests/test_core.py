@@ -1015,6 +1015,95 @@ class TestFormFillerAndNewPlatforms(unittest.TestCase):
         self.assertEqual(ff._menu_options(scope2).count(), 0)
 
 
+    def test_expired_posting_detection(self) -> None:
+        from core.common import form_filler as ff
+
+        class _Loc:
+            def __init__(self, text: str) -> None:
+                self._text = text
+
+            @property
+            def first(self):
+                return self
+
+            def inner_text(self, timeout=None) -> str:
+                return self._text
+
+        class _Page:
+            def __init__(self, title: str, text: str) -> None:
+                self._title = title
+                self._text = text
+
+            def title(self) -> str:
+                return self._title
+
+            def locator(self, _sel: str):
+                return _Loc(self._text)
+
+        self.assertTrue(
+            ff.is_expired_posting(_Page("Jobs at Verkada", "The job you are looking for is no longer open. Current openings at Verkada"))
+        )
+        self.assertTrue(
+            ff.is_expired_posting(
+                _Page("Not found – 404 error", "Sorry, we couldn't find anything here. The job posting you're looking for might have closed, or it has been removed. (404 error).")
+            )
+        )
+        self.assertTrue(ff.is_expired_posting(_Page("Jobs", "Job not found The job you requested was not found. View all open positions")))
+        self.assertFalse(
+            ff.is_expired_posting(_Page("Job Application for Staff Machine Learning Engineer at Babylist", "First Name* Last Name* Email*"))
+        )
+
+    def test_ats_retry_gate_for_unanswerable_required_fields(self) -> None:
+        """A blank required question nobody can answer must not be retried every run."""
+        from contextlib import contextmanager
+        from unittest.mock import patch
+
+        from core.common.throttle import Throttle
+        from core.platforms.ats import overflow
+        from scripts.run import run_ats
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            q_path = tmp_dir / "ats_overflow.jsonl"
+            csv_path = tmp_dir / "applications.csv"
+            state_path = tmp_dir / "queue_state.json"
+            overflow.record_overflow_url("wellfound", "AI Engineer", "Acme", "https://boards.greenhouse.io/acme/jobs/1", queue_path=str(q_path))
+            csv_path.write_text(
+                "timestamp,platform,job_id,title,company,url,status,reason,application_id\n"
+                "2026-12-15T10:00:00,ats,abc123,AI Engineer,Acme,https://boards.greenhouse.io/acme/jobs/1,"
+                "skipped,required_field_empty: Qqq unknown zzz question?,2026\n",
+                encoding="utf-8",
+            )
+            # Point the queue item at the same job_id the ledger row used.
+            q_path.write_text(
+                json.dumps({"ats": "greenhouse", "source": "test", "title": "AI Engineer", "company": "Acme",
+                            "url": "https://gracehopper.example.test/jobs/1", "id": "abc123"}) + "\n",
+                encoding="utf-8",
+            )
+
+            @contextmanager
+            def _fake_ctx(**_kwargs):
+                yield object(), object()
+
+            throttle = Throttle(min_delay_sec=0.0, jitter_pct=0.0, max_per_day=50, csv_path=str(csv_path), platform="ats")
+            with patch("scripts.run.get_context", side_effect=_fake_ctx), patch(
+                "scripts.run.overflow.apply_overflow_item", return_value={"status": "dry_run", "reason": ""}
+            ) as mock_apply, patch("scripts.run._acquire_ats_lock", return_value=True):
+                run_ats(
+                    config={},
+                    profile={},
+                    answers={},
+                    throttle=throttle,
+                    send=False,
+                    limit=None,
+                    queue_path=str(q_path),
+                    csv_path=str(csv_path),
+                    answers_path=str(tmp_dir / "answers.json"),
+                    queue_state_path=str(state_path),
+                )
+            self.assertEqual(mock_apply.call_count, 0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

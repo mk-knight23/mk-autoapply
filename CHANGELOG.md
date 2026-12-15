@@ -53,6 +53,24 @@ Form-fill reliability pass driven by the 10:00–11:30 ATS failure log.
   `skipped: required_field_empty: <question>` so the exact blank screening question is
   recorded (e.g. Notion: "What are some AI specific technologies you are comfortable with?").
 
+### Expired postings
+
+- `is_expired_posting()` (shared by Greenhouse, Lever, Ashby, Workable) detects closed
+  postings ("no longer open", "might have closed", "Job not found", 404) and returns
+  `skipped: expired_posting` instead of `no_submit_button`. Verified against live dead
+  links (Verkada Greenhouse, Spotify Lever 404, Cohere Ashby) and no false positive on a
+  live Greenhouse posting.
+- `run_ats` excludes `expired_posting` permanently, and only retries a
+  `required_field_empty` skip when the named question is now answerable from the answer
+  bank or screening rules — no more re-burning every run on a permanently blank question.
+
+### ZipRecruiter diagnostics
+
+- `_fill_container_questions` appends a `zr_question_unanswered` line to
+  `logs/zr_modal_dump.json` (aria label, resolved answer, option counts, popover /
+  candidate DOM) when a combobox question cannot be committed, instead of failing
+  silently. 66 tests.
+
 ## [2.1.5] — 2026-12-15
 
 Sync of production fixes into the public tree.
