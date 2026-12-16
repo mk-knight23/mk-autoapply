@@ -1,3 +1,13 @@
+## [1.0.11] — 2026-12-16
+
+### ZipRecruiter resolver delegates to the shared resolver
+
+- `core/platforms/ziprecruiter/driver.py`: `_resolve_modal_answer` now falls back to the
+  shared `resolve_field_answer` (guards, policy rules, Yes/No repair, profile, answer bank)
+  before the raw bank lookup, so clearance ("None" bug), citizenship, visa-status and
+  residence questions get the same answers as every other platform instead of skipping.
+- Tests: 141 OK.
+
 ## [1.0.10] — 2026-12-16
 
 ### Answer-loop round 4

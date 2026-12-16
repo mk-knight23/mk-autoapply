@@ -332,6 +332,17 @@ def _fill_container_questions(
             return "Male"
         if "preferred method of contact" in low_q:
             return "Email"
+        # Anything the ZR-specific chain above did not cover goes through the shared
+        # resolver (guards, policy rules, Yes/No repair, profile, bank) before falling back
+        # to a raw bank lookup — this is what answers clearance ("None" bug), visa-status,
+        # residence and other families the bank barely keys.
+        try:
+            from core.common.form_filler import resolve_field_answer as _resolve_shared
+            shared = _resolve_shared(q_text, answer_bank, profile, company=company, job_title=job_title)
+            if shared is not None:
+                return str(shared)
+        except Exception:
+            pass
         for cand in (q_text, q_text.split("?")[0] + "?", re.sub(r"\(.*?\)", "", q_text).strip()):
             hit = lookup(cand, answer_bank)
             if hit:
