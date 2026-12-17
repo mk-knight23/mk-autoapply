@@ -158,6 +158,15 @@ class TestComboboxOptionAndPhoneCountryMatching(unittest.TestCase):
         # Optional SMS toggles can be skipped, but required ones resolve cleanly to "No".
         self.assertEqual(resolve_field_answer(q, {}, {}), "No")
 
+    def test_never_skip_text_allowed_blocks_factual_and_allows_open_prompts(self) -> None:
+        from core.common.form_filler import never_skip_text_allowed
+
+        self.assertTrue(never_skip_text_allowed("Please list the microservices you built", "textarea"))
+        self.assertFalse(never_skip_text_allowed("GPA (Undergraduate)*", "text"))
+        self.assertFalse(never_skip_text_allowed("What is your desired salary?", "number"))
+        self.assertFalse(never_skip_text_allowed("Are you authorized to work in the US?", "text"))
+        self.assertFalse(never_skip_text_allowed("When can you start?", "date"))
+
     def test_lever_prefills_location_input_even_if_dropdown_label_is_loading(self) -> None:
         from unittest.mock import MagicMock, patch
         from core.platforms.ats.lever import apply_to_job

@@ -750,6 +750,75 @@ def extract_field_label(root: Page | FrameLocator | Locator, field: Locator) -> 
     return ""
 
 
+_NEVER_SKIP_BLOCKLIST = (
+    "salary",
+    "compensation",
+    "hourly",
+    "rate",
+    "pay",
+    "gpa",
+    "grade",
+    "degree",
+    "school",
+    "university",
+    "college",
+    "graduation",
+    "year",
+    "years",
+    "clearance",
+    "citizen",
+    "citizenship",
+    "visa",
+    "sponsor",
+    "authoriz",
+    "authoris",
+    "eligible",
+    "right to work",
+    "relocat",
+    "email",
+    "phone",
+    "mobile",
+    "linkedin",
+    "github",
+    "website",
+    "url",
+    "address",
+    "street",
+    "zip",
+    "postal",
+    "city",
+    "state",
+    "country",
+    "start date",
+    "available",
+    "notice period",
+    "gender",
+    "race",
+    "ethnic",
+    "veteran",
+    "disability",
+)
+
+
+def never_skip_text_allowed(label_text: str, ftype: str = "") -> bool:
+    """Return True when a declined-answer marker ('N/A') is safe for an unanswered required text box.
+
+    Never applies to numeric/date/email/tel/url inputs or factual prompts (yes/no gates,
+    clearance, salary, degree, GPA, visa, sponsorship, citizenship, authorization, or dates).
+    """
+    ft = (ftype or "").strip().lower()
+    if ft in {"number", "date", "email", "tel", "url"}:
+        return False
+    low = (label_text or "").strip().lower()
+    if not low:
+        return False
+    if any(k in low for k in _NEVER_SKIP_BLOCKLIST):
+        return False
+    if re.match(r"^(are you|do you|have you|did you|will you|can you|were you|is this|would you)\b", low):
+        return False
+    return True
+
+
 def _option_matches(opt_txt: str, ans_low: str) -> bool:
     """Return True if a dropdown or radio option text semantically matches the intended answer."""
     first_word = re.split(r"[\s,—-]+", ans_low)[0] if ans_low else ""
@@ -1152,8 +1221,9 @@ def fill_form_fields(
                     field.get_attribute("required", timeout=1500) is not None
                     or field.get_attribute("aria-required", timeout=1500) == "true"
                 )
-                if require_all_required and is_required:
-                    if os.environ.get("MK_NEVER_SKIP") == "1":
+                if is_required:
+                    ftype_req = (field.get_attribute("type", timeout=1500) or "").lower()
+                    if os.environ.get("MK_NEVER_SKIP") == "1" and never_skip_text_allowed(label_text, ftype_req):
                         # Free-text only. A neutral non-claim ("N/A") is a declined
                         # answer, not an invented fact — never do this for yes/no,
                         # clearance, degree, salary or any factual field.
@@ -1164,14 +1234,15 @@ def fill_form_fields(
                             continue
                         except PlaywrightError:
                             pass
-                    logger.debug(
-                        "unanswered required text label=%r type=%r name=%r id=%r",
-                        label_text,
-                        field.get_attribute("type", timeout=1500),
-                        field.get_attribute("name", timeout=1500),
-                        field.get_attribute("id", timeout=1500),
-                    )
-                    return False, filled, f"unanswered_required_question: {label_text}"
+                    if require_all_required:
+                        logger.debug(
+                            "unanswered required text label=%r type=%r name=%r id=%r",
+                            label_text,
+                            ftype_req,
+                            field.get_attribute("name", timeout=1500),
+                            field.get_attribute("id", timeout=1500),
+                        )
+                        return False, filled, f"unanswered_required_question: {label_text}"
         except PlaywrightError as _exc:
             # Stale/detached locator after DOM re-render — skip this field, keep going.
             logger.debug("text-skip idx=%d err=%s", idx, str(_exc).splitlines()[0][:120])

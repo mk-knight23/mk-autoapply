@@ -18,7 +18,7 @@ from core.common import evidence
 from core.common.answers import lookup, record_unknown
 from core.common.company_guard import claim_for_application as company_claim, guard_reason as company_guard_reason
 from core.common.cover_letters import generate as generate_cover_letter
-from core.common.form_filler import _option_matches, essay_fallback
+from core.common.form_filler import _option_matches, essay_fallback, never_skip_text_allowed
 from core.common.lifecycle import extract_visible_validation_error
 from core.common.logger import get_logger
 from core.common.resumes import select_resume_for_job
@@ -506,7 +506,18 @@ def _fill_container_questions(
             field.fill(fill_val)
         else:
             record_unknown(label_text, answer_bank, path=answers_path)
-            if field.get_attribute("required") is not None:
+            is_req_txt = (
+                field.get_attribute("required") is not None
+                or field.get_attribute("aria-required") == "true"
+            )
+            if is_req_txt:
+                if os.environ.get("MK_NEVER_SKIP") == "1" and never_skip_text_allowed(label_text, ftype):
+                    try:
+                        field.fill("N/A")
+                        logger.info("[never-skip] ZR filled N/A: %r", label_text[:70])
+                        continue
+                    except Exception:
+                        pass
                 return False, f"unanswered_required_question: {label_text}"
 
     selects = container.locator("select")
