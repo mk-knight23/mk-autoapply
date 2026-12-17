@@ -487,13 +487,27 @@ def _resolve_field_answer(
     if re.search(r"\d{1,2}(?::\d{2})?\s*(?:am|pm)\s*[-–—]|to\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)", low) and re.search(r"\b(pst|pdt|est|edt|cst|cdt|mst|mdt)\b", low):
         return "No"
     # ---- End deterministic screening rules ---------------------------------
+    # Residence-scoped authorization: "In the country you reside in, are you currently
+    # authorized to work there?" — the candidate resides in India and holds work rights
+    # there (verified bank entry "Are you legally authorized to work in India?" → Yes).
+    # Must run before the blanket "authorized to work … → No" rule below.
+    if any(t in low for t in ("authorized to work", "authorised to work", "legally authorized",
+                              "legally authorised", "eligible to work", "right to work")) and any(
+        k in low for k in ("country you reside", "country in which you reside", "country of residence",
+                           "country you currently reside", "where you reside", "where you currently reside",
+                           "where you live", "country where you live")
+    ):
+        return "Yes"
     if (("authorized to work" in low or "legal right to live and work" in low or "legally authorized" in low
          or "legally entitled" in low or "eligible to work" in low or "legally permitted to work" in low) and "india" not in low):
         return "No"
     if "preferred name" in low:
         return str(profile.get("firstName") or profile.get("fullName") or "")
-    if re.search(r"currently (?:an )?employee (?:at|of|for)\b", low):
-        return "No"
+    if re.search(r"currently (?:an )?employee (?:at|of|for)\b", low) or re.search(
+        r"\bdo you (?:currently|now) work (?:at|for|with)\b", low
+    ):
+        # Current employer is Independent AI & Digital Solutions; any other named company is No.
+        return "Yes" if "independent ai" in low else "No"
     if any(k in low for k in ("previously worked at", "previously worked for", "worked at or consulted for", "previously consulted for")):
         return "No"
     if any(k in low for k in ("need a visa", "need a work permit", "require a work permit", "need visa sponsorship", "will you need sponsorship")):

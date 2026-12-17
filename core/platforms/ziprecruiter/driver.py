@@ -302,6 +302,13 @@ def _fill_container_questions(
         # losing game, so resolve the family by intent. Order matters: the authorisation
         # branch must win over the sponsorship one for "...authorised... without
         # sponsorship?" questions, whose honest answer is No.
+        if any(k in low_q for k in ("country you reside", "country in which you reside", "country of residence",
+                                    "country you currently reside", "where you reside", "where you live")) and re.search(
+            r"authori[sz]ed to work|legally (authori[sz]ed|eligible)|eligible to work|right to work|permitted to work", low_q
+        ):
+            # "In the country you reside in, are you currently authorized to work there?"
+            # — resides in India and holds work rights there → Yes.
+            return "Yes"
         if re.search(r"authori[sz]ed to work|legally (authori[sz]ed|eligible)|"
                      r"eligible to work|right to work|permitted to work", low_q):
             return "No"
@@ -684,6 +691,15 @@ def _fill_container_questions(
         if current_btn_txt and current_btn_txt.lower() not in {"select", "select...", "select one", "select an option", "choose", "choose...", "choose one", "\u00a0"}:
             continue
         ans = _resolve_modal_answer(aria)
+        if ans and low_aria in {"country", "phone country", "phone country code", "country code"}:
+            # The "Country" combobox next to the Phone field is the phone country code;
+            # the candidate's phone is a US number (+1), so the code must be United States.
+            try:
+                _ph = container.locator('input[name="phone"], input[type="tel"]').first
+                if _ph.count() and (str(_ph.input_value() or "").strip().startswith("+1") or str(profile.get("phone") or "").startswith("+1")):
+                    ans = "United States"
+            except Exception:
+                pass
         if not ans:
             record_unknown(aria, answer_bank, path=answers_path)
             return False, f"unanswered_required_question: {aria}"
@@ -691,6 +707,15 @@ def _fill_container_questions(
             qbtn.scroll_into_view_if_needed(timeout=2000)
             qbtn.click(timeout=2500, force=True)
             page_ref.wait_for_timeout(400)
+            # A click can land on an overlapping layer without expanding the menu; fall
+            # back to keyboard activation before declaring the question unanswered.
+            try:
+                if (qbtn.get_attribute("aria-expanded", timeout=800) or "") != "true":
+                    qbtn.focus()
+                    page_ref.keyboard.press("Enter")
+                    page_ref.wait_for_timeout(350)
+            except Exception:
+                pass
             opts = page_ref.locator(
                 '[role="listbox"] [role="option"]:visible, '
                 '[role="listbox"] li:visible, '
@@ -700,7 +725,7 @@ def _fill_container_questions(
             # The menu often renders a beat after the click. Reading it once was
             # producing false "unanswered_required_question" skips for questions
             # the bank already answered (e.g. "Are you open to relocation?").
-            for _attempt in range(3):
+            for _attempt in range(5):
                 if opts.count() > 0:
                     break
                 page_ref.wait_for_timeout(450)

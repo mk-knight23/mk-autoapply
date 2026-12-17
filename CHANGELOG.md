@@ -1,3 +1,23 @@
+## [1.0.14] — 2026-12-17
+
+### Screening rules + ZipRecruiter combobox activation
+
+- `core/common/form_filler.py`:
+  - Residence-scoped authorization ("In the country you reside in, are you currently
+    authorized to work there?") now answers **Yes** (resides in India; the bank's
+    "Are you legally authorized to work in India?" is Yes). The blanket
+    "authorized to work… → No" rule still applies to US/other-country questions.
+  - "Do you currently work at/for <company>?" now answers No for any other company and
+    Yes only for the candidate's current company (Independent AI & Digital Solutions).
+- `core/platforms/ziprecruiter/driver.py`:
+  - The same residence-authorization rule is applied in `_resolve_modal_answer` (it runs
+    before the shared resolver and had been answering No).
+  - A combobox that does not expand after a click is retried with keyboard activation
+    (focus + Enter) and the option list is polled for up to ~2.6s instead of ~1.5s.
+  - The "Country" combobox next to the Phone field resolves to "United States" when the
+    phone number is +1 (it was being answered "India" from the residence Country key).
+- Tests: `tests/test_modal_repair.py` answer-rule cases (suite 154 OK).
+
 ## [1.0.13] — 2026-12-17
 
 ### Answer-bank fuzzy lookup no longer confuses field topics

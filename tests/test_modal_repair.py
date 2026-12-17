@@ -96,6 +96,25 @@ class TestZipRecruiterDateAndSeed(unittest.TestCase):
         self.assertFalse(zr_seed_matches_answer("Pune, Maharashtra, India", "kazimusharraf1234@gmail.com"))
 
 
+class TestAnswerRules(unittest.TestCase):
+    _BANK = {"Are you legally authorized to work in India?": "Yes"}
+
+    def test_residence_scoped_authorization_is_yes(self) -> None:
+        q = "In the country you reside in, are you currently authorized to work there?*"
+        self.assertEqual(resolve_field_answer(q, self._BANK, {"country": "India"}), "Yes")
+
+    def test_us_authorization_stays_no(self) -> None:
+        q = "Are you authorized to work in the United States?*"
+        self.assertEqual(resolve_field_answer(q, self._BANK, {"country": "India"}), "No")
+
+    def test_current_employer_question_is_no_for_other_companies(self) -> None:
+        self.assertEqual(resolve_field_answer("Do you currently work at Auvik?*", {}, {}), "No")
+
+    def test_current_employer_question_is_yes_for_own_company(self) -> None:
+        q = "Do you currently work for Independent AI & Digital Solutions?"
+        self.assertEqual(resolve_field_answer(q, {}, {}), "Yes")
+
+
 class TestFuzzyTopicGuard(unittest.TestCase):
     def test_email_address_never_fuzzy_matches_mailing_address(self) -> None:
         bank = {"Mailing Address": "Pune, Maharashtra, India", "Address": "Pune, Maharashtra, India"}
