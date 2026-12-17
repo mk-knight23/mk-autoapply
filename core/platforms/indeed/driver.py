@@ -1182,7 +1182,7 @@ def apply_from_search_pages(
                     seen.add(jk)
                     seen.add(dedupe_key)
                     view_url = f"{base_url.rstrip('/')}/viewjob?jk={jk}"
-                    _gate = company_claim(company, owner="indeed")
+                    _gate = company_claim(company, owner="indeed", title=title, job_id=jk, platform="indeed")
                     if _gate:
                         res = {
                             "job_id": jk,

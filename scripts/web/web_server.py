@@ -15,8 +15,117 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from scripts.web.build_web_data import build_overview_payload, query_applications
+from scripts.ops.milestone import enrich_operational
 
 DIST_DIR = ROOT_DIR / "web" / "dist"
+
+_DASHBOARD_HTML = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>MK AutoApply — 500 Milestone Dashboard</title>
+<style>
+ body{font-family:system-ui,-apple-system,sans-serif;margin:24px;background:#0b1020;color:#e8ecf4}
+ h1{font-size:20px;margin:0 0 4px} .sub{color:#8fa0bd;margin-bottom:16px;font-size:13px}
+ table{border-collapse:collapse;width:100%;font-size:13px;margin-top:12px}
+ th,td{padding:7px 9px;border-bottom:1px solid #23304d;text-align:left}
+ th{color:#8fa0bd;font-weight:600;background:#111a30}
+ .bar{height:8px;background:#1c2947;border-radius:4px;overflow:hidden;min-width:90px}
+ .bar>span{display:block;height:100%;background:#4c9aff}
+ .ok{color:#5ddc9a}.warn{color:#ffcf5c}.bad{color:#ff7b7b}.mut{color:#8fa0bd}
+ button{background:#1d2b4b;color:#e8ecf4;border:1px solid #33456f;border-radius:6px;padding:6px 12px;cursor:pointer;font-size:13px}
+ button:hover{background:#27395f} .ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+ #msg{color:#ffcf5c;font-size:13px;min-height:18px}
+</style></head><body>
+<h1>MK AutoApply — 500 / platform milestone dashboard</h1>
+<div class="sub">Live from applications.csv + runtime state. Only confirmed (status=submitted) unique jobs count.</div>
+<div class="ctl">
+ <button onclick="ctl('start_all')">Start all</button>
+ <button onclick="ctl('pause_all')">Pause all</button>
+ <button onclick="ctl('resume_all')">Resume all</button>
+ <button onclick="ctl('retry_recoverable')">Retry recoverable failures</button>
+ <span class="mut">PAUSE stops new attempts at the next boundary; STOP is reserved for the user.</span>
+</div>
+<div id="msg"></div>
+<table id="tbl"><thead><tr>
+ <th>Platform</th><th>Milestone</th><th>Progress</th><th>Confirmed</th><th>Remaining</th><th>Today</th><th>Week</th>
+ <th>Operational</th><th>Duplicates prevented</th><th>Pending / Failed</th><th>Main failure reason</th><th>Blocker</th><th>Last success</th><th></th>
+</tr></thead><tbody></tbody></table>
+<script>
+function cls(s){ if(s==='Target Achieved'||s==='Working')return 'ok'; if(s==='Target Blocked'||s==='Externally Blocked')return 'bad'; return s==='In Progress'||s==='Partially Working'?'warn':'mut'; }
+function esc(s){ return String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+async function load(){
+  const r = await fetch('/api/milestone'); const d = await r.json();
+  document.querySelector('.sub').textContent = `Generated ${d.generated_at} · confirmed total ${d.confirmed_total} / ${d.overall_target} · today ${d.confirmed_today}`;
+  const tb = document.querySelector('#tbl tbody'); tb.innerHTML='';
+  for(const [name,s] of Object.entries(d.platforms)){
+    const tr=document.createElement('tr');
+    tr.innerHTML = `<td><b>${esc(name)}</b></td><td class="${cls(s.milestone_status)}">${esc(s.milestone_status)}</td>
+     <td><div class="bar"><span style="width:${s.pct}%"></span></div>${s.pct}%</td>
+     <td>${s.confirmed_total} / ${s.target}</td><td>${s.remaining}</td><td>${s.confirmed_today}</td><td>${s.confirmed_week}</td>
+     <td class="${cls(s.operational_status)}">${esc(s.operational_status)}</td><td>${s.duplicates_prevented}</td>
+     <td>${s.pending} / ${s.failed}</td><td class="mut">${esc(s.main_failure_reason)}</td><td class="mut">${esc(s.current_blocker||'')}</td>
+     <td class="mut">${esc(s.last_submitted_at||'—')}</td>
+     <td><button onclick="ctl('start_platform','${esc(name)}')">Start</button></td>`;
+    tb.appendChild(tr);
+  }
+}
+async function ctl(action, platform){
+  const r = await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,platform:platform||''})});
+  const d = await r.json(); document.getElementById('msg').textContent = d.message || JSON.stringify(d);
+  setTimeout(load, 800);
+}
+load(); setInterval(load, 15000);
+</script></body></html>"""
+
+
+def _milestone_report() -> dict:
+    from core.common.milestones import load_ledger, summarize
+
+    rows = load_ledger(ROOT_DIR / "applications.csv")
+    return enrich_operational(summarize(rows))
+
+
+def _control(action: str, platform: str = "") -> dict:
+    """Dashboard controls — fixed, safe actions only (no STOP, no withdrawals)."""
+    import subprocess
+
+    root = str(ROOT_DIR)
+    action = (action or "").strip().lower()
+    platform = (platform or "").strip().lower()
+    if action == "pause_all":
+        (ROOT_DIR / "PAUSE").write_text("paused from dashboard\n", encoding="utf-8")
+        return {"ok": True, "message": "PAUSE file set — runners stop at the next attempt boundary."}
+    if action == "resume_all":
+        try:
+            (ROOT_DIR / "PAUSE").unlink()
+        except FileNotFoundError:
+            pass
+        return {"ok": True, "message": "PAUSE removed — runners resume on the next tick."}
+    if action in ("start_all", "retry_recoverable"):
+        subprocess.Popen(
+            [sys.executable, "-u", "scripts/ops/routine.py", "--target", "100"],
+            cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return {"ok": True, "message": f"routine started ({action}: tops up every ready platform toward its target)."}
+    if action == "start_platform":
+        allowed = {"wellfound", "indeed", "ziprecruiter", "mygreenhouse", "ats"}
+        if platform not in allowed:
+            return {"ok": False, "message": f"platform must be one of {sorted(allowed)}"}
+        subprocess.Popen(
+            [sys.executable, "-u", "scripts/ops/routine.py", "--target", "100", "--platforms", platform],
+            cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return {"ok": True, "message": f"routine started for {platform}."}
+    return {"ok": False, "message": f"unknown action {action!r}"}
+
+
+def _send_dashboard(handler: "AutoApplyWebHandler") -> None:
+    raw = _DASHBOARD_HTML.encode("utf-8")
+    handler.send_response(200)
+    handler.send_header("Content-Type", "text/html; charset=utf-8")
+    handler.send_header("Content-Length", str(len(raw)))
+    handler.end_headers()
+    handler.wfile.write(raw)
 
 
 class AutoApplyWebHandler(BaseHTTPRequestHandler):
@@ -74,7 +183,26 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
         if parsed.path == "/api/health":
             self._send_json({"ok": True, "distExists": DIST_DIR.is_dir()})
             return
+        if parsed.path == "/api/milestone":
+            self._send_json(_milestone_report())
+            return
+        if parsed.path in ("/dashboard", "/dashboard/"):
+            _send_dashboard(self)
+            return
         self._send_static(parsed.path)
+
+    def do_POST(self) -> None:  # noqa: N802
+        parsed = urlparse(self.path)
+        if parsed.path != "/api/control":
+            self._send_json({"ok": False, "message": "not found"}, status=404)
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+        except Exception:
+            body = {}
+        result = _control(str(body.get("action") or ""), str(body.get("platform") or ""))
+        self._send_json(result, status=200 if result.get("ok") else 400)
 
 
 def main() -> int:

@@ -1,38 +1,46 @@
-"""One application per company — never apply to the same company twice.
+"""Requisition-level duplicate prevention — never apply to the same job requisition twice.
 
-Standing rule (2026-12-15): when a company already has one application in the ledger
-(any role, any platform, any day), every other role at that company is skipped with
-reason ``company_already_applied``. A company is counted once; if it has several open
-roles, only the first one is ever applied to.
+Policy (2026-12-17, supersedes the 2026-12-15 one-application-per-company rule):
+a company may have several distinct open roles, and each distinct requisition is a
+legitimate application target. Duplicate prevention is therefore per requisition,
+identified by any of:
+
+  1. the same platform + platform job id;
+  2. the same canonical application URL (scheme / www / tracking params stripped);
+  3. a shared ATS requisition id (gh_jid, jobId, Lever/Ashby UUID, numeric /jobs/<id>);
+  4. the same normalised company + normalised job title (the same opening listed on
+     several discovery platforms).
 
 Two layers enforce it:
-  1. the ledger check (``applied_companies``) — a confirmed ``submitted`` row, or an
-     ambiguous submit outcome that probably landed (``captcha_after_submit``,
-     ``ashby_unknown_result_after_submit``, ``ashby_no_confirmation``,
-     ``unknown_result_after_submit``, ``timeout_after_submit``);
-  2. a cross-process claim file (``<csv dir>/logs/company_claims/<key>.json``) taken right
-     before an application attempt, so two runners working the same company at the same
-     moment cannot both submit ("company_in_progress" for the loser; the claim expires
-     after 30 min or when the run releases it).
+  * the ledger check (``requisition_applied``) — a confirmed ``submitted`` row, or an
+    ambiguous submit outcome that probably landed (``captcha_after_submit``,
+    ``ashby_unknown_result_after_submit``, ``ashby_no_confirmation``,
+    ``unknown_result_after_submit``, ``timeout_after_submit``);
+  * a cross-process claim file (``<csv dir>/logs/company_claims/<company>__<job>.json``)
+    taken right before an application attempt, so two runners cannot work the same
+    requisition at the same moment. The claim expires after 30 min or when released.
 
-Company names are normalised aggressively so variants collapse to one key: case,
-punctuation, parentheticals, legal suffixes (Inc/LLC/Ltd/Corp/PBC…), trailing digits and
-whitespace are removed — "Acme, Inc.", "ACME LLC" and "Acme (Remote)" are one company,
-and "Scale AI" equals "Scaleai".
+``applied_companies`` / ``is_company_applied`` are kept for reporting only — they answer
+"has this company ever had an application?" and no longer block anything.
+
+Company names are normalised aggressively: case, punctuation, parentheticals, legal
+suffixes (Inc/LLC/Ltd/Corp/PBC…), trailing digits and whitespace are removed.
 """
 
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import os
 import re
 import threading
 import time
 from pathlib import Path
+from urllib.parse import parse_qsl, urlparse, urlencode
 
-BLOCK_REASON = "company_already_applied"
-IN_PROGRESS_REASON = "company_in_progress"
+BLOCK_REASON = "requisition_already_applied"
+IN_PROGRESS_REASON = "requisition_in_progress"
 CLAIM_TTL_SECONDS = 30 * 60
 
 # Same set as scripts/ops/exclude_ambiguous.py — "the submit click probably landed".
@@ -50,8 +58,17 @@ _LEGAL_SUFFIXES = {
     "pte", "srl", "oy", "ab", "pbc", "pc",
 }
 
+_TRACKING_PARAMS = {
+    "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "utm_id",
+    "ref", "referrer", "source", "trk", "trackingid", "clickid", "gclid", "fbclid",
+    "lever-source", "lever-origin", "src",
+}
+_REQ_PARAMS = {"gh_jid", "gh_src", "jobid", "job_id", "jid", "ashby_job_id", "lever_id", "reqid", "requisitionid"}
+_UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+_NUMERIC_JOB_PATH_RE = re.compile(r"/(?:jobs?|positions?|openings?)/(?:[a-z0-9-]+/)?(\d{4,})(?:[-/]|$)")
+
 _CACHE_LOCK = threading.Lock()
-_CACHE: dict[str, tuple[int, int, set[str]]] = {}
+_CACHE: dict[str, tuple[int, int, list[dict]]] = {}
 
 
 def normalize_company(name: str) -> str:
@@ -72,6 +89,74 @@ def normalize_company(name: str) -> str:
     return "".join(tokens)
 
 
+def normalize_title(title: str) -> str:
+    """Normalise a job title so the same opening listed on two boards collapses."""
+    text = (title or "").lower()
+    text = re.sub(r"\([^)]*\)", " ", text)  # "(Remote)", "(Full-time)"
+    text = re.sub(r"\[[^\]]*\]", " ", text)
+    text = re.sub(r"\b(remote|hybrid|onsite|on-site|in-office|united states|usa|us)\b", " ", text)
+    text = re.sub(r"[^a-z0-9+#]+", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def canonical_url(url: str) -> str:
+    """Host + path + non-tracking query, lower-cased, no www, no trailing slash."""
+    raw = (url or "").strip()
+    if not raw:
+        return ""
+    try:
+        parts = urlparse(raw if "://" in raw else "https://" + raw)
+    except Exception:
+        return raw.lower()
+    host = (parts.netloc or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    path = re.sub(r"/+$", "", (parts.path or "").lower())
+    query_pairs = [
+        (k.lower(), v)
+        for k, v in parse_qsl(parts.query or "", keep_blank_values=False)
+        if k.lower() not in _TRACKING_PARAMS
+    ]
+    query = urlencode(sorted(query_pairs))
+    return f"{host}{path}" + (f"?{query}" if query else "")
+
+
+_ATS_HOSTS = ("greenhouse.io", "lever.co", "ashbyhq.com", "workable.com", "smartrecruiters.com", "bamboohr.com")
+
+
+def requisition_tokens(url: str) -> set[str]:
+    """Identifiers embedded in an application URL (ATS requisition ids, UUIDs)."""
+    raw = (url or "").strip()
+    if not raw:
+        return set()
+    tokens: set[str] = set()
+    try:
+        parts = urlparse(raw if "://" in raw else "https://" + raw)
+    except Exception:
+        return tokens
+    host = (parts.netloc or "").lower()
+    if host.startswith("www."):
+        host = host[4:]
+    path = (parts.path or "").lower()
+    ats_host = any(h in host for h in _ATS_HOSTS)
+    for k, v in parse_qsl(parts.query or "", keep_blank_values=False):
+        kl = k.lower()
+        val = v.strip().lower()
+        if kl in _REQ_PARAMS and len(val) >= 3:
+            tokens.add(f"req:{val}")
+            if val.isdigit():
+                tokens.add(f"num:{val}")
+        if _UUID_RE.fullmatch(val):
+            tokens.add(f"uuid:{val}")
+    for m in _UUID_RE.finditer(path):
+        tokens.add(f"uuid:{m.group(0)}")
+    for m in _NUMERIC_JOB_PATH_RE.finditer(path):
+        tokens.add(f"job:{host}:{m.group(1)}")
+        if ats_host:
+            tokens.add(f"num:{m.group(1)}")
+    return tokens
+
+
 def _counts_as_applied(row: dict[str, str]) -> bool:
     status = (row.get("status") or "").strip().lower()
     reason = (row.get("reason") or "").strip().lower()
@@ -80,52 +165,126 @@ def _counts_as_applied(row: dict[str, str]) -> bool:
     return reason in _AMBIGUOUS_REASONS
 
 
-def applied_companies(csv_path: str | Path = "applications.csv") -> set[str]:
-    """Normalised companies that already have an application (cached by file mtime/size)."""
+def _applied_rows(csv_path: str | Path = "applications.csv") -> list[dict]:
+    """Applied rows with their normalised requisition identity (cached by mtime/size)."""
     path = Path(csv_path)
     key = str(path.resolve()) if path.exists() else str(path)
     try:
         stat = path.stat()
         stamp = (stat.st_mtime_ns, stat.st_size)
     except OSError:
-        return set()
+        return []
     with _CACHE_LOCK:
         cached = _CACHE.get(key)
         if cached and cached[0] == stamp[0] and cached[1] == stamp[1]:
-            return set(cached[2])
-    companies: set[str] = set()
+            return list(cached[2])
+    rows: list[dict] = []
     try:
         with path.open("r", encoding="utf-8", newline="") as handle:
             for row in csv.DictReader(handle):
                 if not _counts_as_applied(row):
                     continue
-                name = normalize_company(row.get("company") or "")
-                if name:
-                    companies.add(name)
+                url = row.get("url") or ""
+                rows.append(
+                    {
+                        "platform": (row.get("platform") or "").strip().lower(),
+                        "job_id": (row.get("job_id") or "").strip(),
+                        "title": normalize_title(row.get("title") or ""),
+                        "company": normalize_company(row.get("company") or ""),
+                        "url": canonical_url(url),
+                        "tokens": requisition_tokens(url),
+                    }
+                )
     except OSError:
-        return set()
+        return []
     with _CACHE_LOCK:
-        _CACHE[key] = (stamp[0], stamp[1], companies)
-    return set(companies)
+        _CACHE[key] = (stamp[0], stamp[1], rows)
+    return list(rows)
 
 
 def clear_company_cache() -> None:
-    """Drop the memoised company set (tests)."""
+    """Drop the memoised index (tests)."""
     with _CACHE_LOCK:
         _CACHE.clear()
 
 
+# --------------------------------------------------------------------- requisition checks
+
+
+def find_requisition_match(
+    company: str,
+    csv_path: str | Path = "applications.csv",
+    *,
+    title: str = "",
+    url: str = "",
+    job_id: str = "",
+    platform: str = "",
+) -> dict | None:
+    """Return the applied ledger row for the same requisition, or None."""
+    platform_n = (platform or "").strip().lower()
+    job_id_s = str(job_id or "").strip()
+    url_c = canonical_url(url)
+    tokens = requisition_tokens(url)
+    company_n = normalize_company(company)
+    title_n = normalize_title(title)
+    if not (job_id_s or url_c or title_n):
+        return None
+    for row in _applied_rows(csv_path):
+        if platform_n and job_id_s and row["platform"] == platform_n and row["job_id"] == job_id_s:
+            return row
+        if url_c and row["url"] == url_c:
+            return row
+        if tokens and row["tokens"] and (tokens & row["tokens"]):
+            return row
+        if company_n and title_n and row["company"] == company_n and row["title"] == title_n:
+            return row
+    return None
+
+
+def is_requisition_applied(
+    company: str,
+    csv_path: str | Path = "applications.csv",
+    *,
+    title: str = "",
+    url: str = "",
+    job_id: str = "",
+    platform: str = "",
+) -> bool:
+    return find_requisition_match(company, csv_path, title=title, url=url, job_id=job_id, platform=platform) is not None
+
+
+def applied_companies(csv_path: str | Path = "applications.csv") -> set[str]:
+    """Companies that have at least one applied row (reporting only — never blocks)."""
+    return {row["company"] for row in _applied_rows(csv_path) if row["company"]}
+
+
 def is_company_applied(company: str, csv_path: str | Path = "applications.csv") -> bool:
-    """True when ``company`` already has an application in the ledger."""
+    """Informational: True when the company has any applied row (not used as a gate)."""
     norm = normalize_company(company)
     if not norm:
         return False
     return norm in applied_companies(csv_path)
 
 
-def guard_reason(company: str, csv_path: str | Path = "applications.csv") -> str:
-    """Return ``company_already_applied`` when the company is used up, else ''."""
-    return BLOCK_REASON if is_company_applied(company, csv_path) else ""
+def guard_reason(
+    company: str,
+    csv_path: str | Path = "applications.csv",
+    *,
+    title: str = "",
+    url: str = "",
+    job_id: str = "",
+    platform: str = "",
+) -> str:
+    """Return ``requisition_already_applied`` when this requisition is used up, else ''.
+
+    Without any requisition identity (no title, url or job_id) this never blocks: a
+    company having one application must not stop other roles at that company.
+    """
+    if not (title or url or job_id):
+        return ""
+    if is_requisition_applied(company, csv_path, title=title, url=url, job_id=job_id, platform=platform):
+        return BLOCK_REASON
+    return ""
 
 
 # --------------------------------------------------------------------------- claims
@@ -135,11 +294,28 @@ def _claim_dir(csv_path: str | Path) -> Path:
     return Path(csv_path).parent / "logs" / "company_claims"
 
 
-def _claim_path(company: str, csv_path: str | Path) -> Path | None:
+def _claim_key(company: str, *, title: str = "", url: str = "", job_id: str = "") -> str:
+    norm = normalize_company(company) or "unknown"
+    identity = canonical_url(url) or str(job_id or "").strip()
+    title_n = normalize_title(title)
+    if not identity and not title_n:
+        return norm
+    digest = hashlib.sha1(f"{identity}|{title_n}".encode("utf-8")).hexdigest()[:10]
+    return f"{norm}__{digest}"
+
+
+def _claim_path(
+    company: str,
+    csv_path: str | Path = "applications.csv",
+    *,
+    title: str = "",
+    url: str = "",
+    job_id: str = "",
+) -> Path | None:
     norm = normalize_company(company)
     if not norm:
         return None
-    return _claim_dir(csv_path) / f"{norm}.json"
+    return _claim_dir(csv_path) / f"{_claim_key(company, title=title, url=url, job_id=job_id)}.json"
 
 
 def _pid_alive(pid: int) -> bool:
@@ -159,13 +335,17 @@ def claim_company(
     csv_path: str | Path = "applications.csv",
     owner: str = "",
     ttl_seconds: float = CLAIM_TTL_SECONDS,
+    *,
+    title: str = "",
+    url: str = "",
+    job_id: str = "",
 ) -> bool:
-    """Atomically claim a company for one application attempt (cross-process).
+    """Atomically claim one requisition for an application attempt (cross-process).
 
     Returns True when this process holds the claim (re-entrant within the same pid).
     A claim whose owner pid is dead or that is older than ``ttl_seconds`` is reclaimed.
     """
-    path = _claim_path(company, csv_path)
+    path = _claim_path(company, csv_path, title=title, url=url, job_id=job_id)
     if path is None:
         return True
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -189,44 +369,98 @@ def claim_company(
                 pass
             continue
         try:
-            os.write(fd, json.dumps({"pid": os.getpid(), "owner": owner, "ts": time.time()}).encode())
+            os.write(
+                fd,
+                json.dumps(
+                    {
+                        "pid": os.getpid(),
+                        "owner": owner,
+                        "ts": time.time(),
+                        "company": normalize_company(company),
+                        "title": normalize_title(title),
+                        "url": canonical_url(url),
+                        "job_id": str(job_id or "").strip(),
+                    }
+                ).encode(),
+            )
         finally:
             os.close(fd)
         return True
     return False
 
 
-def release_company(company: str, csv_path: str | Path = "applications.csv") -> None:
-    """Release a claim held by this process (after a non-submitted outcome)."""
-    path = _claim_path(company, csv_path)
-    if path is None:
+def release_company(
+    company: str,
+    csv_path: str | Path = "applications.csv",
+    *,
+    title: str = "",
+    url: str = "",
+    job_id: str = "",
+) -> None:
+    """Release a claim held by this process (after a non-submitted outcome).
+
+    Matches by exact key first; falls back to scanning this company's claim files owned
+    by this pid, so a claim taken with a slightly different identity string (e.g. the
+    driver hashed the job id, the runner hashed the URL) is still released.
+    """
+    norm = normalize_company(company)
+    if not norm:
         return
-    try:
-        info = json.loads(path.read_text(encoding="utf-8"))
+    exact = _claim_path(company, csv_path, title=title, url=url, job_id=job_id)
+    candidates: list[Path] = []
+    if exact is not None:
+        candidates.append(exact)
+    directory = _claim_dir(csv_path)
+    if directory.exists():
+        for p in directory.glob(f"{norm}*.json"):
+            stem = p.stem
+            if stem == norm or stem.startswith(norm + "__"):
+                if p not in candidates:
+                    candidates.append(p)
+    want_title = normalize_title(title)
+    want_url = canonical_url(url)
+    want_job = str(job_id or "").strip()
+    for path in candidates:
+        try:
+            info = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
         if info.get("pid") != os.getpid():
-            return
-    except (OSError, json.JSONDecodeError):
-        pass
-    try:
-        path.unlink()
-    except OSError:
-        pass
+            continue
+        if want_title or want_url or want_job:
+            same = (
+                (want_title and info.get("title") == want_title)
+                or (want_url and info.get("url") == want_url)
+                or (want_job and str(info.get("job_id") or "") == want_job)
+            )
+            if not same:
+                continue
+        try:
+            path.unlink()
+        except OSError:
+            pass
 
 
 def claim_for_application(
     company: str,
     csv_path: str | Path = "applications.csv",
     owner: str = "",
+    *,
+    title: str = "",
+    url: str = "",
+    job_id: str = "",
+    platform: str = "",
 ) -> str:
     """Full guard: '' when this runner may apply, else the skip reason.
 
-    Returns ``company_already_applied`` (ledger has an application),
-    ``company_in_progress`` (another live runner holds the claim), or '' when the claim
-    was acquired (the caller must ``release_company`` if the attempt does not submit).
+    Returns ``requisition_already_applied`` (ledger already has this requisition),
+    ``requisition_in_progress`` (another live runner holds the claim), or '' when the
+    claim was acquired (the caller must ``release_company`` with the same identity if
+    the attempt does not submit).
     """
-    reason = guard_reason(company, csv_path)
+    reason = guard_reason(company, csv_path, title=title, url=url, job_id=job_id, platform=platform)
     if reason:
         return reason
-    if not claim_company(company, csv_path=csv_path, owner=owner):
+    if not claim_company(company, csv_path=csv_path, owner=owner, title=title, url=url, job_id=job_id):
         return IN_PROGRESS_REASON
     return ""

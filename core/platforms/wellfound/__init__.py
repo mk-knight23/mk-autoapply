@@ -16,6 +16,7 @@ from core.platforms.wellfound.driver import (
     get_ongoing_applications_count,
     is_logged_in,
     is_security_check_body,
+    list_ongoing_applications,
     search_jobs,
     submit_application,
 )
@@ -42,6 +43,7 @@ __all__ = [
     "graphql",
     "is_logged_in",
     "is_security_check_body",
+    "list_ongoing_applications",
     "search_jobs",
     "submit_application",
     "with_retry",

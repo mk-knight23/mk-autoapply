@@ -248,13 +248,18 @@ def _run_graphql(
     )
 
 
-def get_ongoing_applications_count(
+def list_ongoing_applications(
     page: Page | None,
     external_client: Any = None,
     max_pages: int = 12,
-) -> int:
-    """Count total active Ongoing applications on Wellfound via OngoingApplicationList persisted query."""
-    total = 0
+) -> list[dict[str, Any]]:
+    """Return the account's active (Ongoing) Wellfound applications, newest first.
+
+    Each item: id, job_listing_id, title, company, status, created_at (unix ts),
+    archived. Read-only — used to build the review list of old applications and to
+    verify the active-application cap; never withdraws anything.
+    """
+    out: list[dict[str, Any]] = []
     for page_num in range(1, max(1, max_pages) + 1):
         payload = _run_graphql(
             page=page,
@@ -268,10 +273,33 @@ def get_ongoing_applications_count(
         edges = conn.get("edges") or []
         if not edges:
             break
-        total += len(edges)
+        for edge in edges:
+            node = (edge or {}).get("node") or {}
+            listing = node.get("jobListing") or {}
+            startup = node.get("startup") or {}
+            out.append(
+                {
+                    "id": str(node.get("id") or ""),
+                    "job_listing_id": str(listing.get("id") or ""),
+                    "title": str(listing.get("title") or ""),
+                    "company": str(startup.get("name") or ""),
+                    "status": str(node.get("status") or ""),
+                    "created_at": int(node.get("createdAt") or 0),
+                    "archived": bool(node.get("archived")),
+                }
+            )
         if len(edges) < 10:
             break
-    return total
+    return out
+
+
+def get_ongoing_applications_count(
+    page: Page | None,
+    external_client: Any = None,
+    max_pages: int = 12,
+) -> int:
+    """Count total active Ongoing applications on Wellfound via OngoingApplicationList persisted query."""
+    return len(list_ongoing_applications(page, external_client=external_client, max_pages=max_pages))
 
 
 def get_application_modal(

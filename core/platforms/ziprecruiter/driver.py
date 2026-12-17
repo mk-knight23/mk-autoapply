@@ -1234,7 +1234,7 @@ def apply_from_search_pages(
                 if dedupe_key in already:
                     continue
 
-                _gate = company_claim(company, owner="ziprecruiter")
+                _gate = company_claim(company, owner="ziprecruiter", title=title, job_id=dedupe_key, platform="ziprecruiter")
                 if _gate:
                     already.add(dedupe_key)
                     counts["skipped"] += 1

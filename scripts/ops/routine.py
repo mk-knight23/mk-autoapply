@@ -135,6 +135,31 @@ def ensure_chrome() -> None:
     )
 
 
+def run_hiringcafe_discovery(timeout: int = 180) -> str:
+    """One HiringCafe discovery pass (MCP search) that appends new jobs to its queue.
+
+    HiringCafe is discovery-only (no submission API; job pages sit behind a Cloudflare
+    browser check), so this never submits. New records land in
+    ``queue/portal_hiringcafe.jsonl`` for the assisted/handoff path.
+    """
+    script = ROOT / "scripts" / "tools" / "discover_hiringcafe.py"
+    if not script.exists():
+        return "discovery script missing"
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(script), "--posted-within", "3", "--limit", "50"],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except Exception as exc:  # noqa: BLE001 - discovery must never break the routine
+        return f"error: {str(exc)[:80]}"
+    tail = [ln.strip() for ln in (proc.stdout or "").strip().splitlines() if ln.strip()]
+    return tail[-1] if tail else f"exit={proc.returncode}"
+
+
 def exclude_ambiguous() -> str:
     """Mark ambiguous-outcome jobs completed so a restart never duplicates them."""
     proc = subprocess.run(
@@ -329,6 +354,8 @@ def main() -> int:
     else:
         exclude_line = ""
 
+    hiringcafe_line = "" if args.status else run_hiringcafe_discovery()
+
     lines = [f"[routine] {day} {time.strftime('%H:%M')} target={args.target}/platform"]
     for platform, action, remaining in plan:
         have = counts.get(platform, 0)
@@ -347,6 +374,8 @@ def main() -> int:
         lines.append(f"  {platform:<13} {have:>4}/{args.target}  {note}")
     if exclude_line:
         lines.append(f"  [{exclude_line}]")
+    if hiringcafe_line:
+        lines.append(f"  hiringcafe    discovery: {hiringcafe_line}")
     report = "\n".join(lines)
     print(report)
 

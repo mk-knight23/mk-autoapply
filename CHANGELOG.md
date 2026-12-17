@@ -1,3 +1,36 @@
+## [1.0.16] — 2026-12-17
+
+### Requisition-level dedupe, 500-per-platform milestone dashboard, Wellfound review list, HiringCafe discovery
+
+- `core/common/company_guard.py` — policy change (supersedes the 2026-12-15
+  one-application-per-company rule): multiple distinct roles at one company are allowed;
+  duplicates are prevented per **requisition** via platform job id, canonical URL
+  (tracking params/www stripped), ATS requisition ids (gh_jid, /jobs/<id>, Lever/Ashby
+  UUID) or normalised company + title. Claims are per requisition
+  (`company__<hash>.json`), release matches by identity and scans own-pid claims. Skip
+  reasons are now `requisition_already_applied` / `requisition_in_progress`;
+  `applied_companies`/`is_company_applied` remain reporting-only. All run.py and
+  ZipRecruiter/Indeed call sites pass title/url/job_id.
+- `core/common/milestones.py` + `scripts/ops/milestone.py` — 500-per-platform milestone
+  accounting from `applications.csv`: unique confirmed only (duplicate ledger rows never
+  double-counted), `ats` rows attributed to greenhouse/lever/ashby by URL,
+  `mygreenhouse` → greenhouse, discovery-only platforms flagged, today/7-day windows,
+  duplicates-prevented, pending, recoverable failures, main failure reason, operational
+  status (Working / Partially Working / Externally Blocked / Discovery Only) and
+  milestone status (Not Started / In Progress / Target Achieved / Target Blocked).
+  Writes `logs/milestone.json` + `logs/milestone.md`.
+- `scripts/web/web_server.py` — new `GET /api/milestone`, `GET /dashboard` (self-contained
+  table UI with Start all / Pause all / Resume all / per-platform Start) and
+  `POST /api/control` (fixed safe actions only; never touches STOP, never withdraws).
+- `core/platforms/wellfound/driver.py` + `scripts/ops/wellfound_active_apps.py` —
+  read-only `list_ongoing_applications()` and a review list (`logs/wellfound_active_apps.{json,csv}`)
+  of the account's 281 active Wellfound applications so old ones can be considered for
+  withdrawal (nothing is withdrawn automatically).
+- `scripts/ops/routine.py` — every routine tick now runs one HiringCafe discovery pass
+  (`scripts/tools/discover_hiringcafe.py`) and reports the funnel line; discovery only.
+- Tests: `tests/test_company_guard.py` rewritten for requisition semantics,
+  `tests/test_milestones.py` added (suite 168 OK).
+
 ## [1.0.15] — 2026-12-17
 
 ### Supervisor backs off on platform-level blocks
