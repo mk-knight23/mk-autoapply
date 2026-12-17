@@ -139,6 +139,19 @@ def build_search_url(filters: dict[str, Any], page_num: int = 1) -> str:
     return f"{base}?{urlencode(params)}"
 
 
+_SECURITY_CHECK_MARKERS = ("security check", "just a moment", "captcha-delivery", "challenges.cloudflare.com")
+
+
+def is_security_check_body(body: str | None) -> bool:
+    """True when a non-JSON HTML body is a bot challenge (DataDome / Cloudflare), not an API error."""
+    low = (body or "").lower()
+    if not low:
+        return False
+    if '"data"' in low[:200] or '"errors"' in low[:200]:
+        return False
+    return any(m in low for m in _SECURITY_CHECK_MARKERS) or "<html" in low
+
+
 def is_logged_in(page: Page) -> bool:
     """Check whether the current Wellfound session appears authenticated."""
     if "/login" in (page.url or "").lower():
@@ -510,6 +523,18 @@ def apply_to_job(
     try:
         modal = get_application_modal(page, job_id=job_id, external_client=external_client)
     except (GraphQLHTTPError, GraphQLQueryError, ValueError) as exc:
+        # A 403 HTML "Security Check" page is a platform-level DataDome block: every
+        # remaining job would fail the same way, so tell the runner to stop the batch
+        # instead of burning the whole queue against a challenge page.
+        if isinstance(exc, GraphQLHTTPError) and exc.status in (403, 429) and is_security_check_body(exc.body):
+            logger.error("Wellfound security check (HTTP %s) on job %s — pausing Wellfound.", exc.status, job_id)
+            return {
+                "status": "blocked",
+                "reason": f"wellfound_security_check_http_{exc.status}",
+                "application_id": "",
+                "company": "",
+                "payload": None,
+            }
         logger.error("Failed to load modal for Wellfound job %s: %s", job_id, exc)
         return {
             "status": "failed",
@@ -643,6 +668,27 @@ def apply_to_job(
             external_client=external_client,
         )
     except (GraphQLHTTPError, GraphQLQueryError) as exc:
+        if isinstance(exc, GraphQLHTTPError) and exc.status in (403, 429) and is_security_check_body(exc.body):
+            logger.error("Wellfound security check (HTTP %s) during submit for job %s — pausing Wellfound.", exc.status, job_id)
+            return {
+                "status": "blocked",
+                "reason": f"wellfound_security_check_http_{exc.status}",
+                "application_id": "",
+                "company": company,
+                "payload": payload,
+            }
+        if "maximum number of active applications" in str(exc).lower():
+            # Wellfound account cap (e.g. 275 active applications) — an account state,
+            # not a broken form. Mark it as a cap skip so the runner can switch to
+            # read-only offsite harvesting instead of hammering submit.
+            logger.warning("Wellfound active-application cap reached for job %s.", job_id)
+            return {
+                "status": "cap",
+                "reason": f"wellfound_active_application_cap: {exc}",
+                "application_id": "",
+                "company": company,
+                "payload": payload,
+            }
         logger.error("Failed to submit Wellfound job %s: %s", job_id, exc)
         return {
             "status": "failed",

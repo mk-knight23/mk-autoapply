@@ -150,6 +150,8 @@ def run_wellfound(
                     completed_ids.add(_jid)
                 elif _st == "failed" and "maximum number of active applications" in _reason.lower():
                     prev_cap_failed.add(_jid)
+                elif _st == "skipped" and "active_application_cap" in _reason.lower():
+                    prev_cap_failed.add(_jid)
     fresh_pending = []
     retry_pending = []
     for item in queue_items:
@@ -188,6 +190,10 @@ def run_wellfound(
         except Exception:
             pass
         cap_threshold = 3 if ongoing_cnt >= 245 else 5
+        # At/over Wellfound's 275 active-application cap every submit fails the same way:
+        # permit one attempt (in case the cap lifted), then drop into read-only harvesting.
+        if ongoing_cnt >= 275:
+            cap_threshold = 1
         for idx, item in enumerate(pending):
             if target_sent is not None and counts["submitted"] >= target_sent:
                 logger.info("Reached target_sent=%d; stopping batch.", target_sent)
@@ -211,6 +217,32 @@ def run_wellfound(
                 url = "https://wellfound.com/jobs"
             if not job_id:
                 continue
+            if consec_active_cap >= cap_threshold:
+                # Account hit Wellfound's active-app limit; inspect up to 200 fresh listings read-only to harvest offsite ATS links.
+                # (Done before the company claim so harvested jobs never leave stale claims behind.)
+                if job_id in already_harvested:
+                    continue
+                already_harvested.add(job_id)
+                state.mark_completed("wellfound_harvested", job_id)
+                try:
+                    modal = wellfound.get_application_modal(page, job_id=job_id, external_client=external_client)
+                    offsite_url = str(modal.get("offsite_url") or "")
+                    if offsite_url:
+                        added_ov = overflow.record_overflow_url("wellfound", title, modal.get("startup_name") or company, offsite_url)
+                        counts["skipped"] += 1
+                        if added_ov:
+                            harvested_links += 1
+                            print(f"[WF harvest #{harvested_links}] offsite ATS queued: {title} @ {modal.get('startup_name') or company}", flush=True)
+                except Exception as _exc:
+                    if isinstance(_exc, wellfound.GraphQLHTTPError) and getattr(_exc, "status", 0) in (403, 429) and wellfound.is_security_check_body(getattr(_exc, "body", "")):
+                        log_health("wellfound", "security_check", f"harvest blocked: HTTP {_exc.status}")
+                        print("[WF] Security check during harvest — pausing Wellfound this run.", flush=True)
+                        break
+                harvested_after_cap += 1
+                if harvested_after_cap >= 200:
+                    break
+                continue
+
             _company_reason = company_guard.claim_for_application(company, csv_path=csv_path, owner="wellfound")
             if _company_reason:
                 counts["skipped"] += 1
@@ -230,27 +262,6 @@ def run_wellfound(
                 continue
 
             cover = _resolve_cover_letter(wf_cfg, company=company, title=title)
-            if consec_active_cap >= cap_threshold:
-                if job_id in already_harvested:
-                    continue
-                already_harvested.add(job_id)
-                state.mark_completed("wellfound_harvested", job_id)
-                # Account hit Wellfound's active-app limit; inspect up to 200 fresh listings read-only to harvest offsite ATS links
-                try:
-                    modal = wellfound.get_application_modal(page, job_id=job_id, external_client=external_client)
-                    offsite_url = str(modal.get("offsite_url") or "")
-                    if offsite_url:
-                        added_ov = overflow.record_overflow_url("wellfound", title, modal.get("startup_name") or company, offsite_url)
-                        counts["skipped"] += 1
-                        if added_ov:
-                            harvested_links += 1
-                            print(f"[WF harvest #{harvested_links}] offsite ATS queued: {title} @ {modal.get('startup_name') or company}", flush=True)
-                except Exception:
-                    pass
-                harvested_after_cap += 1
-                if harvested_after_cap >= 200:
-                    break
-                continue
 
             result = wellfound.apply_to_job(
                 page=page,
@@ -312,6 +323,42 @@ def run_wellfound(
                     csv_path=csv_path,
                 )
                 counts["skipped"] += 1
+            elif status == "cap":
+                reason = str(result.get("reason", "wellfound_active_application_cap"))
+                log_application(
+                    platform="wellfound",
+                    job_id=job_id,
+                    title=title,
+                    company=company,
+                    url=url,
+                    status="skipped",
+                    reason=reason,
+                    csv_path=csv_path,
+                )
+                counts["skipped"] += 1
+                consec_active_cap += 1
+                if consec_active_cap == cap_threshold:
+                    log_health("wellfound", "active_cap_reached", reason)
+                    print(
+                        "Wellfound active-app cap reached — switching to read-only offsite ATS harvest (up to 200 fresh items).",
+                        flush=True,
+                    )
+            elif status == "blocked":
+                reason = str(result.get("reason", "wellfound_security_check"))
+                log_application(
+                    platform="wellfound",
+                    job_id=job_id,
+                    title=title,
+                    company=company,
+                    url=url,
+                    status="skipped",
+                    reason=reason,
+                    csv_path=csv_path,
+                )
+                counts["skipped"] += 1
+                log_health("wellfound", "security_check", reason)
+                print("[WF] Wellfound security check — pausing this platform run instead of burning the queue.", flush=True)
+                break
             else:
                 reason = str(result.get("reason", ""))
                 log_application(

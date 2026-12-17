@@ -1,3 +1,32 @@
+## [1.0.12] — 2026-12-17
+
+### Wellfound block/cap handling + ZipRecruiter start-date & prefill repair
+
+- Wellfound (`core/platforms/wellfound/driver.py`, `scripts/run.py`):
+  - A GraphQL 403/429 HTML "Security Check" (DataDome) body now returns `status: "blocked"`
+    and the runner pauses Wellfound for the rest of that run (logged as a security-check
+    skip) instead of firing the remaining queue at a challenge page and logging dozens of
+    failures. Other platforms keep running.
+  - "Sorry, you've reached the maximum number of active applications" now returns
+    `status: "cap"` (logged as skipped `wellfound_active_application_cap`, not failed).
+    When the account is at/over Wellfound's 275 active-application cap the runner allows
+    one probe submit and then switches straight to read-only offsite-ATS harvesting.
+  - Harvesting now happens before the company claim, so harvested (never submitted) jobs no
+    longer leave 30-minute company claims behind that block that company on other platforms.
+- ZipRecruiter (`core/platforms/ziprecruiter/driver.py`):
+  - Start-date screening questions (`available_start_date`, `date_available`, `startDate`,
+    "When can you start?", "Date available", "Earliest start date?", "Today's Date") are
+    date-picker inputs that reject the free-text "Immediately" and silently block Continue
+    (the top `custom_modal_fields` cause, 155 dumps). They now get today's date in
+    MM/DD/YYYY (with ISO / 2-digit-year fallbacks, verified by input read-back).
+  - A pre-filled contact field no longer suppresses a correction: the modal's Email Address
+    input has carried the location string "Pune, Maharashtra, India", which was skipped
+    because it was non-empty. Seeded Email/Phone/Name/Address/LinkedIn/Portfolio fields
+    whose value does not match the verified answer are now rewritten.
+  - New pure helpers `zr_date_question_kind`, `zr_date_candidates`, `zr_seed_matches_answer`
+    for testing; Wellfound exports `is_security_check_body`.
+- Tests: `tests/test_modal_repair.py` added (suite 148 OK).
+
 ## [1.0.11] — 2026-12-16
 
 ### ZipRecruiter resolver delegates to the shared resolver

@@ -7,6 +7,7 @@ import json
 import os
 import re
 import time
+from datetime import date
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlencode
@@ -214,6 +215,45 @@ def _essay_fallback(label_text: str, company: str = "", job_title: str = "") -> 
     return None
 
 
+def zr_date_question_kind(name_attr: str, label_text: str) -> str:
+    """Return 'start'/'today' when a ZipRecruiter screening text input is really a date picker.
+
+    The modal renders start-date questions as a plain textbox (`available_start_date`,
+    `date_available`, `startDate`) next to a "Pick a date" widget; typing "Immediately"
+    leaves the React date state empty and silently blocks Continue.
+    """
+    low_lbl = (label_text or "").strip().lower()
+    if "year" in low_lbl:
+        return ""
+    nm = (name_attr or "").strip().lower()
+    if nm in {"available_start_date", "date_available", "startdate", "start_date", "available_date"}:
+        return "start"
+    if "date" in low_lbl and "today" in low_lbl:
+        return "today"
+    if any(k in low_lbl for k in (
+        "when can you start", "date available", "earliest start date", "available start date",
+        "when are you available", "date you can start", "earliest date you can start",
+    )):
+        return "start"
+    return ""
+
+
+def zr_date_candidates(today: date | None = None) -> list[str]:
+    """Date strings to try for a ZipRecruiter date-picker input, US format first."""
+    d = today or date.today()
+    return [d.strftime("%m/%d/%Y"), d.strftime("%Y-%m-%d"), d.strftime("%m/%d/%y")]
+
+
+def zr_seed_matches_answer(seed_val: str, resolved: str) -> bool:
+    """Loose equality for a pre-filled modal value against the verified answer."""
+    def _norm(s: str) -> str:
+        return re.sub(r"\s+", " ", (s or "")).strip().strip("*").strip().lower()
+    a, b = _norm(seed_val), _norm(resolved)
+    if not a or not b:
+        return False
+    return a == b or a in b or b in a
+
+
 def _fill_container_questions(
     container: Locator,
     answer_bank: dict[str, str],
@@ -352,40 +392,88 @@ def _fill_container_questions(
     inputs = container.locator(
         'input[type="text"], input[type="email"], input[type="tel"], input[type="number"], textarea'
     )
+
+    def _norm_txt(s: str) -> str:
+        return re.sub(r"\s+", " ", (s or "")).strip().strip("*").strip().lower()
+
+    def _seed_matches_answer(seed_val: str, resolved: str) -> bool:
+        return zr_seed_matches_answer(seed_val, resolved)
+
+    def _date_question_kind(name_attr: str, low_lbl: str) -> str:
+        return zr_date_question_kind(name_attr, low_lbl)
+
+    def _fill_today_date(field: Locator) -> str:
+        """Type today's date into a date-picker input, adapting to the accepted format."""
+        for cand in zr_date_candidates():
+            try:
+                field.fill(cand)
+                field.page.wait_for_timeout(120)
+                if (field.input_value() or "").strip() == cand:
+                    return cand
+            except Exception:
+                continue
+        return ""
+
     for idx in range(inputs.count()):
         if idx >= inputs.count():
             break
         field = inputs.nth(idx)
-        seed = (field.input_value() or "").strip() if field.is_visible() else ""
         if not field.is_visible():
             continue
-        if seed:
-            # A pre-filled field is not a correct field. The modal's email input carried a
-            # location string ("Pune, Maharashtra, India") and was skipped because it was
-            # non-empty, so Continue rejected the form on every one of these jobs.
-            ftype = (field.get_attribute("type") or "").lower()
-            if ftype == "email" and "@" not in seed:
-                try:
-                    field.fill(str(profile.get("email") or ""))
-                except Exception:
-                    pass
-            continue
+        seed = (field.input_value() or "").strip()
         fid = field.get_attribute("id") or ""
         label_text = field.get_attribute("aria-label") or field.get_attribute("placeholder") or ""
         if not label_text and fid:
             lbl = container.locator(f'label[for="{fid}"]')
             if lbl.count() > 0:
                 label_text = (lbl.first.inner_text() or "").strip()
-        if not label_text:
-            continue
         low_lbl = label_text.lower()
         if "text messages" in low_lbl or "sms" in low_lbl:
+            continue
+        ftype = (field.get_attribute("type") or "").lower()
+        if seed:
+            # A pre-filled field is not automatically a correct field. ZipRecruiter's saved
+            # contact block has carried a location string ("Pune, Maharashtra, India") in the
+            # Email Address input, and because it was non-empty it was skipped, so Continue
+            # rejected the form every time. Correct known contact fields when the seed does
+            # not match the verified answer.
+            if ftype == "email" and "@" not in seed:
+                try:
+                    field.fill(str(profile.get("email") or ""))
+                except Exception:
+                    pass
+                continue
+            if not label_text:
+                continue
+            val_seed = _resolve_modal_answer(label_text)
+            if val_seed is None or _seed_matches_answer(seed, str(val_seed)):
+                continue
+            rewrite_lbl = low_lbl
+            if "email" in rewrite_lbl or any(
+                k in rewrite_lbl
+                for k in ("first name", "last name", "full name", "your name", "address", "city",
+                          "state", "postal", "zip", "phone", "linkedin", "portfolio", "website", "github")
+            ):
+                if ftype != "number":
+                    try:
+                        field.fill(str(val_seed))
+                    except Exception:
+                        pass
+            continue
+        if not label_text:
             continue
 
         val = _resolve_modal_answer(label_text)
         if val is not None:
             fill_val = str(val)
-            if (field.get_attribute("type") or "").lower() == "number" or (
+            date_kind = _date_question_kind(field.get_attribute("name") or "", low_lbl)
+            if date_kind:
+                # "When can you start?" / "Date available" / "Today's Date" are date-picker
+                # inputs (textbox + Pick-a-date widget). Typing "Immediately" passes nothing
+                # and silently blocks Continue, which was the top ZR skip reason.
+                if _fill_today_date(field):
+                    continue
+            if ftype == "number" or (
                 any(w in low_lbl for w in ("salary", "compensation", "hourly", "amount", "years"))
                 and "$" in fill_val
             ):

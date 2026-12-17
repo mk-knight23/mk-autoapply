@@ -15,6 +15,7 @@ from core.platforms.wellfound.driver import (
     get_application_modal,
     get_ongoing_applications_count,
     is_logged_in,
+    is_security_check_body,
     search_jobs,
     submit_application,
 )
@@ -40,6 +41,7 @@ __all__ = [
     "get_ongoing_applications_count",
     "graphql",
     "is_logged_in",
+    "is_security_check_body",
     "search_jobs",
     "submit_application",
     "with_retry",
