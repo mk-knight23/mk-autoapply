@@ -377,6 +377,8 @@ def _resolve_field_answer(
         or "state in which you currently reside" in low
         or "state where you currently reside" in low
         or "state do you currently reside" in low
+        or "state do you live in" in low
+        or "state in which you live" in low
     ):
         return "Outside US (India)"
     # TS/SCI eligibility requires U.S. citizenship; the candidate holds no clearance.
@@ -758,8 +760,11 @@ def _option_matches(opt_txt: str, ans_low: str) -> bool:
         rng = re.search(r"(\d+)\s*(?:-|to)\s*(\d+)", opt_txt)
         if rng and int(rng.group(1)) <= 3 <= int(rng.group(2)):
             yrs_range_match = True
+    opt_base = re.sub(r"\s*\(\+\d+\)\s*$", "", opt_txt).strip()
+    ans_base = re.sub(r"\s*\(\+\d+\)\s*$", "", ans_low).strip()
     return bool(
         opt_txt == ans_low
+        or (ans_base and opt_base == ans_base)
         or yrs_range_match
         or (ans_low not in {"male", "india"} and ans_low in opt_txt)
         or (ans_low == "male" and (re.search(r"\b(male|man)\b", opt_txt) is not None or "decline" in opt_txt or "prefer not" in opt_txt))
@@ -828,33 +833,51 @@ def first_empty_required(root) -> str:
         return ""
 
 
-def _menu_options(scope):
-    """Options inside a visible react-select menu.
+def _menu_options(scope, page: Page | None = None, cb_id: str = ""):
+    """Options inside a visible react-select menu or ARIA listbox.
 
     A global `[role="option"]` query is poisoned by the phone country picker,
     which renders ~246 options and sits on the same page. Scoping to
-    `.select__menu` is what makes "Yes"/"No" findable at all.
+    `.select__menu` (or the combobox's own `react-select-N-listbox`) is what
+    makes options findable.
 
-    `scope` MUST be the same frame the field lives in (the Page for top-level
-    forms, the FrameLocator for Greenhouse embeds). Playwright locators do not
-    pierce iframe boundaries, so querying the top-level Page inside an embed
-    returns zero options and every React-select question silently fails.
+    When ``scope`` is a ``FrameLocator``, queries must stay inside that iframe.
+    When ``scope`` is a top-level form ``Locator`` (e.g. MyGreenhouse's
+    ``form#application-form``) and the site renders ``react-select`` menus
+    into a ``document.body`` portal, fall back to ``page`` if ``scope`` has no
+    visible menu.
     """
-    try:
-        menu = scope.locator(".select__menu:visible")
-        if menu.count() > 0:
-            return menu.last.locator('[role="option"]')
-    except Exception:
-        pass
-    # Fall back only to options inside a visible ARIA listbox. A bare
-    # `[role="option"]:visible` query also matches detached/other lists (the phone
-    # country picker), and reading those stalled the loop for 30s per option.
-    try:
-        listbox = scope.locator('[role="listbox"]:visible')
-        if listbox.count() > 0:
-            return listbox.last.locator('[role="option"]')
-    except Exception:
-        pass
+    scopes = [scope]
+    if page is not None and scope is not page and not isinstance(scope, FrameLocator):
+        scopes.append(page)
+
+    m_cb = re.match(r"^([A-Za-z0-9_-]+)-input$", (cb_id or "").strip())
+    if m_cb:
+        lb_sel = f'#{m_cb.group(1)}-listbox:visible [role="option"]'
+        for sc in scopes:
+            try:
+                loc = sc.locator(lb_sel)
+                if loc.count() > 0:
+                    return loc
+            except Exception:
+                pass
+
+    for sc in scopes:
+        try:
+            menu = sc.locator(".select__menu:visible")
+            if menu.count() > 0:
+                return menu.last.locator('[role="option"]')
+        except Exception:
+            pass
+    # Fall back only to options inside a visible non-phone ARIA listbox.
+    for sc in scopes:
+        for lb_sel in ('[role="listbox"]:not(.iti__country-list):visible', '[role="listbox"]:visible'):
+            try:
+                listbox = sc.locator(lb_sel)
+                if listbox.count() > 0:
+                    return listbox.last.locator('[role="option"]')
+            except Exception:
+                pass
     return scope.locator('.select__menu:visible [role="option"]')
 
 
@@ -902,7 +925,7 @@ def _click_option(opt, root) -> bool:
         return False
 
 
-def _keyboard_pick(cb, page, root, text: str, ans_low: str) -> bool:
+def _keyboard_pick(cb, page, root, text: str, ans_low: str, cb_id: str = "") -> bool:
     """Pick an option in a react-select combobox using only the keyboard.
 
     Pointer clicks inside tall embedded Greenhouse iframes time out on Playwright's
@@ -923,7 +946,7 @@ def _keyboard_pick(cb, page, root, text: str, ans_low: str) -> bool:
     try:
         page.keyboard.press("ArrowDown")
         page.wait_for_timeout(300)
-        opts = _menu_options(root)
+        opts = _menu_options(root, page=page, cb_id=cb_id)
         if opts.count() > 0:
             texts = _option_texts(opts)[:30]
             match_idx = -1
@@ -953,7 +976,7 @@ def _keyboard_pick(cb, page, root, text: str, ans_low: str) -> bool:
         page.wait_for_timeout(120)
         page.keyboard.type(text, delay=20)
         page.wait_for_timeout(400)
-        opts = _menu_options(root)
+        opts = _menu_options(root, page=page, cb_id=cb_id)
         texts = _option_texts(opts)[:10]
         if os.environ.get("MK_DEBUG_FILL"):
             logger.debug("[DEBUG kbpick-type] text=%r opts=%r", text, texts)
@@ -988,10 +1011,10 @@ def _commit_dropdown_choice(page: Page, root: Page | FrameLocator | Locator, ans
 
     for attempt in range(3):
         try:
-            opts = _menu_options(root)
+            opts = _menu_options(root, page=page)
             if opts.count() == 0:
                 page.wait_for_timeout(250 + attempt * 150)
-                opts = _menu_options(root)
+                opts = _menu_options(root, page=page)
             if opts.count() == 0:
                 continue
             for j, opt_txt in enumerate(_option_texts(opts)[:30]):
@@ -1036,8 +1059,12 @@ def fill_form_fields(
     for idx in range(file_inputs.count()):
         fi = file_inputs.nth(idx)
         try:
+            if fi.evaluate("el => Boolean(el.files && el.files.length)"):
+                continue
+            fid_low = (fi.get_attribute("id") or "").lower()
+            fname_low = (fi.get_attribute("name") or "").lower()
             ctx_lbl = str(fi.evaluate("el => (el.closest('div')?.parentElement?.innerText || '').slice(0, 120)") or "").lower()
-            if "autofill" in ctx_lbl:
+            if "autofill" in ctx_lbl or "cover" in fid_low or "cover" in fname_low or "cover letter" in ctx_lbl:
                 continue
         except Exception:
             pass
@@ -1235,7 +1262,7 @@ def fill_form_fields(
             except Exception:
                 pass
             page.wait_for_timeout(350)
-            opts = _menu_options(root)
+            opts = _menu_options(root, page=page, cb_id=cb_id)
             if opts.count() == 0:
                 ctrl = cb.locator('xpath=ancestor::div[contains(@class,"select__control")][1]').first
                 if ctrl.count() and ctrl.is_visible():
@@ -1245,10 +1272,10 @@ def fill_form_fields(
                     except Exception:
                         pass
                 page.wait_for_timeout(300)
-                opts = _menu_options(root)
+                opts = _menu_options(root, page=page, cb_id=cb_id)
             if opts.count() == 0:
                 page.wait_for_timeout(200)
-                opts = _menu_options(root)
+                opts = _menu_options(root, page=page, cb_id=cb_id)
             ans_low = ans.strip().lower()
             picked = False
             if os.environ.get("MK_DEBUG_FILL"):
@@ -1262,7 +1289,7 @@ def fill_form_fields(
                 _type_str = _fw if _fw.lower() in {"yes", "no", "india", "male", "asian"} else (
                     "Mumbai" if "location" in label_text.lower() and "working" not in label_text.lower() else ans[:24]
                 )
-                if _keyboard_pick(cb, page, root, _type_str, ans.strip().lower()):
+                if _keyboard_pick(cb, page, root, _type_str, ans.strip().lower(), cb_id=cb_id):
                     filled += 1
                     picked = True
                 else:
@@ -1272,7 +1299,7 @@ def fill_form_fields(
                         page.wait_for_timeout(350)
                     except Exception:
                         pass
-                    opts = _menu_options(root)
+                    opts = _menu_options(root, page=page, cb_id=cb_id)
             for j, opt_txt in enumerate(_option_texts(opts)[:40]):
                 if _option_matches(opt_txt.lower(), ans_low):
                     _click_option(opts.nth(j), root)
@@ -1294,10 +1321,10 @@ def fill_form_fields(
                         page.keyboard.type(type_str, delay=15)
                     except Exception:
                         pass
-                opts2 = _menu_options(root)
+                opts2 = _menu_options(root, page=page, cb_id=cb_id)
                 for _poll in range(8):
                     page.wait_for_timeout(250)
-                    opts2 = _menu_options(root)
+                    opts2 = _menu_options(root, page=page, cb_id=cb_id)
                     if opts2.count() > 0:
                         break
                 if opts2.count() == 0 and any(k in label_text.lower() for k in ("currently live", "currently located", "country")):
@@ -1310,7 +1337,7 @@ def fill_form_fields(
                             pass
                     for _poll in range(6):
                         page.wait_for_timeout(250)
-                        opts2 = root.locator('[role="listbox"] [role="option"]:visible, [role="option"]:visible')
+                        opts2 = _menu_options(root, page=page, cb_id=cb_id)
                         if opts2.count() > 0:
                             break
                 for j, opt_txt in enumerate(_option_texts(opts2)[:40]):
@@ -1336,7 +1363,7 @@ def fill_form_fields(
                 _ts2 = _fw2 if _fw2.lower() in {"yes", "no", "india", "male", "asian"} else (
                     "Mumbai" if "location" in label_text.lower() and "working" not in label_text.lower() else ans[:24]
                 )
-                if _keyboard_pick(cb, page, root, _ts2, ans_low):
+                if _keyboard_pick(cb, page, root, _ts2, ans_low, cb_id=cb_id):
                     filled += 1
                     picked = True
             if not picked:
@@ -1352,7 +1379,7 @@ def fill_form_fields(
                         page.wait_for_timeout(150)
                         cb.fill("Other")
                         page.wait_for_timeout(700)
-                        opts3 = _menu_options(root)
+                        opts3 = _menu_options(root, page=page, cb_id=cb_id)
                         for j, _ot_raw in enumerate(_option_texts(opts3)[:12]):
                             ot = _ot_raw.lower()
                             if ot == "other" or ot.startswith("other ") or ot.startswith("other,") or ot.startswith("other ("):

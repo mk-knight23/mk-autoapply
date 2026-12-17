@@ -22,6 +22,7 @@ from core.common.form_filler import (
 )
 from core.common.lifecycle import capture_submission_baseline, verify_post_submit_outcome
 from core.common.resumes import select_resume_for_job
+from core.profile.payload import build_payload
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +41,28 @@ _LEVER_SUBMIT_SELECTORS = (
 def _extract_company_from_url(job_url: str) -> str:
     parts = [p for p in urlparse(job_url).path.split("/") if p]
     return parts[0].replace("-", " ").title() if parts else ""
+
+
+def _fill_lever_location(page: Page, value: str) -> None:
+    """Type Lever's location query and pick the first autocomplete suggestion if blank."""
+    if not value:
+        return
+    loc = page.locator('input[name="location"]').first
+    try:
+        if not (loc.count() and loc.is_visible()) or (loc.input_value() or "").strip():
+            return
+        loc.click()
+        page.keyboard.type(value, delay=25)
+        sug = page.locator(
+            '.dropdown-results .dropdown-location:visible, .dropdown-results a:visible, .dropdown-container a:visible'
+        ).first
+        for _ in range(4):
+            if sug.count():
+                sug.click()
+                break
+            page.wait_for_timeout(300)
+    except Exception:
+        pass
 
 
 def apply_to_job(
@@ -89,7 +112,18 @@ def apply_to_job(
         except Exception:
             pass
 
+    resume_path = select_resume_for_job(title, profile)
+    file_input = page.locator('input[type="file"]').first
+    if resume_path and Path(resume_path).exists() and file_input.count():
+        try:
+            file_input.set_input_files(str(Path(resume_path).resolve()))
+            page.wait_for_timeout(1200)
+        except (PlaywrightError, OSError) as exc:
+            logger.warning("Lever resume upload failed (%s)", type(exc).__name__)
+            return {"status": "failed", "reason": "resume_upload_failed", "url": job_url}
+
     full_name = str(profile.get("fullName") or f"{profile.get('firstName', '')} {profile.get('lastName', '')}").strip()
+    location_val = str(build_payload(profile).get("location") or "").strip()
     field_map = {
         'input[name="name"]': full_name,
         'input[name="email"]': str(profile.get("email") or ""),
@@ -108,16 +142,7 @@ def apply_to_job(
                 loc.fill(value)
         except Exception:
             pass
-
-    resume_path = select_resume_for_job(title, profile)
-    file_input = page.locator('input[type="file"]').first
-    if resume_path and Path(resume_path).exists() and file_input.count():
-        try:
-            file_input.set_input_files(str(Path(resume_path).resolve()))
-            page.wait_for_timeout(500)
-        except (PlaywrightError, OSError) as exc:
-            logger.warning("Lever resume upload failed (%s)", type(exc).__name__)
-            return {"status": "failed", "reason": "resume_upload_failed", "url": job_url}
+    _fill_lever_location(page, location_val)
 
     ok, filled, skip_reason = fill_form_fields(
         page,
@@ -131,6 +156,9 @@ def apply_to_job(
     )
     if not ok:
         return {"status": "skipped", "reason": skip_reason or "form_incomplete", "url": job_url, "filled": filled}
+
+    # Re-apply location once if Lever's async resume parse cleared it after typing.
+    _fill_lever_location(page, location_val)
 
     if is_visible_captcha(page):
         return {"status": "blocked", "reason": "captcha_challenge", "url": job_url, "filled": filled}

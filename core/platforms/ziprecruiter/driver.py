@@ -18,6 +18,7 @@ from core.common import evidence
 from core.common.answers import lookup, record_unknown
 from core.common.company_guard import claim_for_application as company_claim, guard_reason as company_guard_reason
 from core.common.cover_letters import generate as generate_cover_letter
+from core.common.form_filler import _option_matches, essay_fallback
 from core.common.lifecycle import extract_visible_validation_error
 from core.common.logger import get_logger
 from core.common.resumes import select_resume_for_job
@@ -256,6 +257,20 @@ def zr_seed_matches_answer(seed_val: str, resolved: str) -> bool:
     return a == b or a in b or b in a
 
 
+_ZR_COMBO_PLACEHOLDERS = {
+    "select", "select...", "select one", "select an option",
+    "choose", "choose...", "choose one", "\u00a0",
+}
+
+
+def zr_combobox_selected(button_text: str, ans_low: str) -> bool:
+    """Return True when a ZipRecruiter combobox trigger already shows the target answer."""
+    cleaned = (button_text or "").strip().lower()
+    if not cleaned or cleaned in _ZR_COMBO_PLACEHOLDERS:
+        return False
+    return bool(ans_low and _option_matches(cleaned, ans_low))
+
+
 def _fill_container_questions(
     container: Locator,
     answer_bank: dict[str, str],
@@ -285,8 +300,6 @@ def _fill_container_questions(
             fi.set_input_files(str(Path(resume_path).resolve()))
         elif fi.get_attribute("required") is not None:
             return False, "manual_upload_required"
-
-    from core.common.form_filler import _option_matches, essay_fallback
 
     def _resolve_modal_answer(q_text: str) -> str | None:
         # ZipRecruiter question text arrives with trailing \r, stray asterisks and
@@ -690,7 +703,7 @@ def _fill_container_questions(
             current_btn_txt = (qbtn.inner_text(timeout=1500) or "").strip()
         except Exception:
             continue
-        if current_btn_txt and current_btn_txt.lower() not in {"select", "select...", "select one", "select an option", "choose", "choose...", "choose one", "\u00a0"}:
+        if current_btn_txt and current_btn_txt.lower() not in _ZR_COMBO_PLACEHOLDERS:
             continue
         ans = _resolve_modal_answer(aria)
         if ans and low_aria in {"country", "phone country", "phone country code", "country code"}:
@@ -709,13 +722,15 @@ def _fill_container_questions(
             qbtn.scroll_into_view_if_needed(timeout=2000)
             qbtn.click(timeout=2500, force=True)
             page_ref.wait_for_timeout(400)
-            # A click can land on an overlapping layer without expanding the menu; fall
-            # back to keyboard activation before declaring the question unanswered.
+            # A click can land on an overlapping layer without expanding the menu; try
+            # standard Radix/ARIA combobox trigger keys before falling back.
             try:
-                if (qbtn.get_attribute("aria-expanded", timeout=800) or "") != "true":
+                for _key in ("ArrowDown", "Space", "Enter"):
+                    if (qbtn.get_attribute("aria-expanded", timeout=800) or "") == "true":
+                        break
                     qbtn.focus()
-                    page_ref.keyboard.press("Enter")
-                    page_ref.wait_for_timeout(350)
+                    page_ref.keyboard.press(_key)
+                    page_ref.wait_for_timeout(300)
             except Exception:
                 pass
             opts = page_ref.locator(
@@ -786,6 +801,15 @@ def _fill_container_questions(
                             page_ref.wait_for_timeout(200)
                             chosen = True
                             break
+                except Exception:
+                    pass
+            if not chosen:
+                # Radix/Select triggers often commit closed-trigger typeahead directly
+                # into the button text without opening a [role="listbox"] popover.
+                try:
+                    cur_after = (qbtn.inner_text(timeout=800) or "").strip()
+                    if zr_combobox_selected(cur_after, ans_low):
+                        chosen = True
                 except Exception:
                     pass
             if not chosen:

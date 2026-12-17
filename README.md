@@ -10,17 +10,17 @@ records proof — across job boards and employer ATS platforms.
 [![Playwright](https://img.shields.io/badge/Playwright-CDP-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![Tests](https://img.shields.io/badge/tests-unittest-informational)](tests/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.0.18-success)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.0.19-success)](CHANGELOG.md)
 
-> Reference deployment: **3,000+ confirmed submissions**, 502-rule answer bank, 203-test
-> suite (191 unit + 12 Playwright Chromium integration tests), requisition-level duplicate
+> Reference deployment: **3,000+ confirmed submissions**, 502-rule answer bank, 209-test
+> suite (197 unit + 12 Playwright Chromium integration tests), requisition-level duplicate
 > prevention (platform job id / canonical URL / ATS requisition id / normalised company+title).
 > Every number comes from an append-only ledger, not a marketing page.
 
 **Live showcase:** https://mk-knight23.github.io/mk-autoapply/ — gold & sky-blue telemetry
-console built straight from `applications.csv` (snapshot refreshed 2026-12-17).
+console built straight from `applications.csv` (snapshot refreshed 2026-12-18).
 
-**Version:** `v1.0.18` — Engineering stabilization, confirmation lifecycle, browser CI & benchmarks (2026-12-17). Authoritative source:
+**Version:** `v1.0.19` — MyGreenhouse portaled select, ZipRecruiter combobox, and Lever location fixes (2026-12-18). Authoritative source:
 the repo-root [`VERSION`](VERSION); parity checked by
 `scripts/ops/version_sync.py --check`. Release history: [`CHANGELOG.md`](CHANGELOG.md) ·
 process: [`docs/RELEASE_PROCESS.md`](docs/RELEASE_PROCESS.md).

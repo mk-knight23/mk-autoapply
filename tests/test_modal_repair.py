@@ -126,6 +126,74 @@ class TestFuzzyTopicGuard(unittest.TestCase):
         profile = {"email": "candidate@example.com"}
         self.assertEqual(resolve_field_answer("Email Address", bank, profile), "candidate@example.com")
 
+    def test_right_to_work_in_us_statement_resolves_to_us_auth_answer(self) -> None:
+        bank = {"Are you authorized to work in the US?": "No"}
+        q = "Which of the following statements best describes your right to work in the United States?*"
+        self.assertEqual(lookup(q, bank), "No")
+
+
+class TestComboboxOptionAndPhoneCountryMatching(unittest.TestCase):
+    def test_option_matches_phone_country_with_or_without_dial_code(self) -> None:
+        from core.common.form_filler import _option_matches
+
+        self.assertTrue(_option_matches("united states", "united states (+1)"))
+        self.assertTrue(_option_matches("united states (+1)", "united states"))
+        self.assertFalse(_option_matches("united kingdom (+44)", "united states (+1)"))
+
+    def test_zr_combobox_selected_accepts_closed_typeahead_value(self) -> None:
+        from core.platforms.ziprecruiter.driver import zr_combobox_selected
+
+        self.assertTrue(zr_combobox_selected("United States", "united states (+1)"))
+        self.assertFalse(zr_combobox_selected("Select...", "united states (+1)"))
+        self.assertFalse(zr_combobox_selected("\u00a0", "yes"))
+
+    def test_lever_prefills_location_input_even_if_dropdown_label_is_loading(self) -> None:
+        from unittest.mock import MagicMock, patch
+        from core.platforms.ats.lever import apply_to_job
+
+        filled_selectors: dict[str, str] = {}
+        typed: list[str] = []
+
+        class _Loc:
+            def __init__(self, sel: str) -> None:
+                self._sel = sel
+                self.first = self
+
+            def count(self) -> int:
+                return 1 if self._sel in ('input[name="location"]', '.dropdown-results .dropdown-location:visible, .dropdown-results a:visible, .dropdown-container a:visible') else 0
+
+            def is_visible(self) -> bool:
+                return self._sel == 'input[name="location"]'
+
+            def input_value(self) -> str:
+                return filled_selectors.get(self._sel, "")
+
+            def click(self) -> None:
+                if "dropdown-location" in self._sel:
+                    filled_selectors['input[name="location"]'] = "".join(typed)
+
+            def fill(self, val: str) -> None:
+                filled_selectors[self._sel] = val
+
+            def inner_text(self) -> str:
+                return ""
+
+        page = MagicMock()
+        page.url = "https://jobs.lever.co/acme/1/apply"
+        page.locator.side_effect = lambda sel: _Loc(sel)
+        page.keyboard.type.side_effect = lambda s, **_kw: typed.append(s)
+        with patch("core.platforms.ats.lever.goto_with_retry"), \
+                patch("core.platforms.ats.lever.is_expired_posting", return_value=False), \
+                patch("core.platforms.ats.lever.is_visible_captcha", return_value=False), \
+                patch("core.platforms.ats.lever.eligibility.scan_page", return_value={}), \
+                patch("core.platforms.ats.lever.eligibility.should_skip", return_value=False), \
+                patch("core.platforms.ats.lever.find_visible_submit_button", return_value=_Loc("submit")), \
+                patch("core.platforms.ats.lever.fill_form_fields", return_value=(True, 1, "")), \
+                patch("core.platforms.ats.lever.first_empty_required", return_value=""):
+            res = apply_to_job(page, page.url, {}, {"location": "Pune, Maharashtra, India"}, send=False)
+        self.assertEqual(res["status"], "dry_run")
+        self.assertEqual(filled_selectors.get('input[name="location"]'), "Pune, Maharashtra, India")
+
 
 if __name__ == "__main__":
     unittest.main()

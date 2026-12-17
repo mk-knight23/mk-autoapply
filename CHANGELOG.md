@@ -1,3 +1,34 @@
+## [1.0.19] — 2026-12-18
+
+### Form-filling reliability fixes across MyGreenhouse, ZipRecruiter & Lever
+
+- **Portaled `react-select` menus & MyGreenhouse fixes** (`core/common/form_filler.py`):
+  - Extended `_menu_options(scope, page=None, cb_id="")` to resolve `#<prefix>-listbox` and
+    `.select__menu:visible` portals mounted onto `document.body` outside scoped top-level form
+    locators such as MyGreenhouse's `form#application-form`, while strictly keeping
+    `FrameLocator` iframe embeds isolated.
+  - Guarded file uploads in `fill_form_fields` so `input#cover_letter` / already-populated file
+    inputs never receive duplicate resume uploads.
+  - Added `"state do you live in"` / `"state in which you live"` to the US-state out-of-country
+    guard (`Outside US (India)`).
+- **ZipRecruiter combobox & dial-code matching** (`core/platforms/ziprecruiter/driver.py`,
+  `core/common/form_filler.py`):
+  - Added `zr_combobox_selected` to detect closed-trigger typeahead selections committed directly
+    into `<button role="combobox">` text (fixing false `Phone Country Code` skips), plus
+    `ArrowDown`/`Space`/`Enter` Radix trigger fallbacks.
+  - Normalized parenthesized dial codes (e.g. `(+1)`) bidirectionally inside `_option_matches`.
+- **US right-to-work statement intent rule** (`core/common/answers.py`):
+  - Added `right to work in the (?:united states|usa|us)` to the US work-authorization intent
+    matcher so multi-option statement prompts resolve cleanly from the verified answer bank.
+- **Lever location autocomplete & upload order** (`core/platforms/ats/lever.py`):
+  - Extracted `_fill_lever_location` to type `input[name="location"]` after resume upload and
+    click `.dropdown-results .dropdown-location:visible`, preventing Lever's async resume parser
+    from wiping `Current location ✱`.
+- **Regression tests** (`tests/test_mygreenhouse.py`, `tests/test_modal_repair.py`):
+  - Added 5 unit tests covering portaled `react-select` fallback vs iframe isolation, cover-letter
+    file-input skipping, US-state phrasing, bidirectional phone dial-code matching, closed
+    typeahead combobox detection, US right-to-work phrasing, and Lever location prefill.
+
 ## [1.0.18] — 2026-12-17
 
 ### Engineering stabilization — confirmation lifecycle, silent-failure elimination, browser CI, performance & frontend QA

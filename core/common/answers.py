@@ -83,7 +83,7 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ("Are you a US citizen?",),
     ),
     (
-        re.compile(r"\b(legally authorized to work in the u|authorized to work.*?(?:united states|u s|usa)|permitted to work in the united states|eligible to work in the (?:united states|usa|us)|work authorization in the (?:united states|usa|us)|authorized to work in the location|authorized to work in the city|authorized to work in the country|unrestricted right to work|without current or future sponsorship)\b", re.I),
+        re.compile(r"\b(legally authorized to work in the u|authorized to work.*?(?:united states|u s|usa)|right to work in the (?:united states|usa|us)|permitted to work in the united states|eligible to work in the (?:united states|usa|us)|work authorization in the (?:united states|usa|us)|authorized to work in the location|authorized to work in the city|authorized to work in the country|unrestricted right to work|without current or future sponsorship)\b", re.I),
         ("Are you authorized to work in the US?",),
     ),
     (
