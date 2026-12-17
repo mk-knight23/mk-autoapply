@@ -1,3 +1,18 @@
+## [1.0.13] — 2026-12-17
+
+### Answer-bank fuzzy lookup no longer confuses field topics
+
+- `core/common/answers.py`: fuzzy matching ("email address" ~ "Mailing Address" scored 0.857
+  > 0.85) returned the candidate's location for every Email Address field — including inside
+  ZipRecruiter's saved contact block, which then re-prefilled the wrong value on every modal.
+  `_fuzzy_topic_ok` now requires both question and bank key to name the same topic for
+  distinct fields (email, phone, LinkedIn, GitHub, portfolio/URL, zip/postal, salary,
+  first/last name, city, country, address). `Email Address` now resolves to the profile
+  email.
+- `core/platforms/ziprecruiter/driver.py`: the custom-modal diagnostic now records the job
+  URL alongside the dumped fields.
+- Tests: `tests/test_modal_repair.py` fuzzy-topic guard cases (suite 150 OK).
+
 ## [1.0.12] — 2026-12-17
 
 ### Wellfound block/cap handling + ZipRecruiter start-date & prefill repair

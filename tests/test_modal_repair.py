@@ -18,6 +18,8 @@ from core.platforms.wellfound import apply_to_job as wf_apply_to_job
 from core.platforms.wellfound.driver import is_security_check_body
 from core.platforms.wellfound.graphql import GraphQLHTTPError, GraphQLQueryError
 from core.platforms.ziprecruiter.driver import zr_date_candidates, zr_date_question_kind, zr_seed_matches_answer
+from core.common.answers import lookup
+from core.common.form_filler import resolve_field_answer
 
 _SECURITY_CHECK_HTML = (
     '<!DOCTYPE html>\n<html lang="en"><head><meta charset="UTF-8" />'
@@ -92,6 +94,18 @@ class TestZipRecruiterDateAndSeed(unittest.TestCase):
         self.assertTrue(zr_seed_matches_answer("Kazi", "Kazi"))
         self.assertTrue(zr_seed_matches_answer("Pune, Maharashtra, India", "Pune"))
         self.assertFalse(zr_seed_matches_answer("Pune, Maharashtra, India", "kazimusharraf1234@gmail.com"))
+
+
+class TestFuzzyTopicGuard(unittest.TestCase):
+    def test_email_address_never_fuzzy_matches_mailing_address(self) -> None:
+        bank = {"Mailing Address": "Pune, Maharashtra, India", "Address": "Pune, Maharashtra, India"}
+        self.assertIsNone(lookup("Email Address", bank))
+        self.assertEqual(lookup("Mailing Address", bank), "Pune, Maharashtra, India")
+
+    def test_email_address_resolves_to_profile_email(self) -> None:
+        bank = {"Mailing Address": "Pune, Maharashtra, India"}
+        profile = {"email": "candidate@example.com"}
+        self.assertEqual(resolve_field_answer("Email Address", bank, profile), "candidate@example.com")
 
 
 if __name__ == "__main__":

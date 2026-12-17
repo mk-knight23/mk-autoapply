@@ -7,6 +7,22 @@ import json
 import re
 from pathlib import Path
 
+# Fields whose fuzzy match must stay on-topic (trigger terms → accepted key terms).
+_FUZZY_TOPIC_GUARDS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+    (("email", "e-mail"), ("email", "e-mail")),
+    (("linkedin",), ("linkedin",)),
+    (("github",), ("github",)),
+    (("phone", "telephone", "mobile", "cell"), ("phone", "telephone", "mobile", "cell")),
+    (("portfolio", "website", "url"), ("portfolio", "website", "url", "site")),
+    (("zip", "postal"), ("zip", "postal")),
+    (("salary", "compensation"), ("salary", "compensation", "pay")),
+    (("first name", "given name"), ("first name", "given name")),
+    (("last name", "family name", "surname"), ("last name", "family name", "surname")),
+    (("city", "town"), ("city", "town", "location")),
+    (("country",), ("country", "nationality")),
+    (("address",), ("address",)),
+)
+
 # Semantic intent matchers mapped to canonical keys in answers.json.
 # Only returns a value when the canonical key itself is present and non-empty in `answers`.
 _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
@@ -483,6 +499,26 @@ def normalize(question: str) -> str:
     return cleaned.strip()
 
 
+def _fuzzy_topic_ok(norm_q: str, norm_key: str) -> bool:
+    """Reject fuzzy bank matches whose topic differs from the question's topic.
+
+    SequenceMatcher scored "email address" ~ "Mailing Address" at 0.857 (above the 0.85
+    threshold) and returned the location string for every Email Address input. A field
+    that names a distinct topic (email, phone, LinkedIn, address, salary…) may only
+    fuzzy-match a bank key that names the same topic.
+    """
+    for triggers, accepted in _FUZZY_TOPIC_GUARDS:
+        q_has = any(t in norm_q for t in triggers)
+        k_has = any(t in norm_key for t in triggers)
+        if q_has != k_has:
+            return False
+        if q_has and not any(a in norm_key for a in accepted):
+            return False
+        if k_has and not any(a in norm_q for a in accepted):
+            return False
+    return True
+
+
 def lookup(question: str, answers: dict[str, str], fuzzy_threshold: float = 0.85) -> str | None:
     """Return a non-empty answer by exact normalized match, fuzzy match (>0.85), or intent fallback."""
     norm_q = normalize(question)
@@ -502,6 +538,8 @@ def lookup(question: str, answers: dict[str, str], fuzzy_threshold: float = 0.85
     best_ratio = 0.0
     best_val: str | None = None
     for norm_key, val in normalized_index.items():
+        if not _fuzzy_topic_ok(norm_q, norm_key):
+            continue
         ratio = difflib.SequenceMatcher(None, norm_q, norm_key).ratio()
         if ratio > fuzzy_threshold and ratio > best_ratio:
             best_ratio = ratio

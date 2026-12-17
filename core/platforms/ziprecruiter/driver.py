@@ -968,7 +968,7 @@ def _submit_opened_modal_or_verify(
                     import json as _json, time as _time
                     with open(Path(answers_path).parent / "zr_modal_dump.json", "a", encoding="utf-8") as fh:
                         fh.write(_json.dumps({"at": _time.strftime("%H:%M:%S"), "company": company,
-                                              "title": job_title, "fields": fields}) + "\n")
+                                              "title": job_title, "url": job_url, "fields": fields}) + "\n")
                 except Exception:
                     pass
                 _close_any_modal(page)
