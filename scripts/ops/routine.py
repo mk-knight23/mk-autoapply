@@ -160,6 +160,26 @@ def run_hiringcafe_discovery(timeout: int = 180) -> str:
     return tail[-1] if tail else f"exit={proc.returncode}"
 
 
+def run_thehub_discovery(timeout: int = 180) -> str:
+    """One The Hub discovery pass (Nordic/EU startup jobs) — discovery only, never submits."""
+    script = ROOT / "scripts" / "tools" / "discover_thehub.py"
+    if not script.exists():
+        return "discovery script missing"
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(script), "--posted-within", "14", "--limit", "6"],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except Exception as exc:  # noqa: BLE001 - discovery must never break the routine
+        return f"error: {str(exc)[:80]}"
+    tail = [ln.strip() for ln in (proc.stdout or "").strip().splitlines() if ln.strip()]
+    return tail[-1] if tail else f"exit={proc.returncode}"
+
+
 def exclude_ambiguous() -> str:
     """Mark ambiguous-outcome jobs completed so a restart never duplicates them."""
     proc = subprocess.run(
@@ -355,6 +375,7 @@ def main() -> int:
         exclude_line = ""
 
     hiringcafe_line = "" if args.status else run_hiringcafe_discovery()
+    thehub_line = "" if args.status else run_thehub_discovery()
 
     lines = [f"[routine] {day} {time.strftime('%H:%M')} target={args.target}/platform"]
     for platform, action, remaining in plan:
@@ -376,6 +397,8 @@ def main() -> int:
         lines.append(f"  [{exclude_line}]")
     if hiringcafe_line:
         lines.append(f"  hiringcafe    discovery: {hiringcafe_line}")
+    if thehub_line:
+        lines.append(f"  thehub        discovery: {thehub_line}")
     report = "\n".join(lines)
     print(report)
 

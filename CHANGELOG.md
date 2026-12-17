@@ -1,3 +1,32 @@
+## [1.0.17] — 2026-12-18
+
+### International platform expansion — capability registry + The Hub discovery adapter
+
+- `core/common/platform_registry.py` + `scripts/ops/platform_matrix.py` — researched
+  capability matrix for every URL in the international-expansion brief (20 entries /
+  26 URLs): Glassdoor UK·NZ·FR, Indeed IN·AE·SG·GB, SimplyHired CA·US, NaukriGulf,
+  Jobsora, AllLocalJobs, InfoJobs, Malt, Just Join IT, Useme, Hoofdkraan, Freelancer.nl,
+  Airtasker, SEEK AU, The Hub, Glints, Tech in Asia, 99Freelas, Workana, Clutch.
+  Each entry records category (A–H), countries, languages, auth, workflow, adapter
+  path, verified status (live_discovery_verified / implemented /
+  discovery_adapter_pending / externally_blocked / directory_only) and the dated probe
+  evidence. Freelance/directory platforms carry proposal/prospect targets and are
+  excluded from application counts. Writes `logs/platform_matrix.{md,json}`.
+- **The Hub adapter** (`core/platforms/thehub/client.py`, `scripts/tools/discover_thehub.py`):
+  listing cards parsed from `thehub.io/jobs?search=` (curl_cffi Chrome TLS), detail
+  pages parsed via schema.org JobPosting JSON-LD, target-role filter, cross-source
+  dedupe vs the ledger, queue `queue/portal_thehub.jsonl`. Live-verified 2026-12-18:
+  fetched=13 unique=11 role-matched=2 new=2 queued.
+- Routine runs The Hub discovery alongside HiringCafe each tick
+  (`thehub discovery: queued N -> portal_thehub.jsonl`).
+- Research findings recorded: SEEK 403 + partner-credential API (externally blocked);
+  Glints `/api/graphql` POST reachable unauthenticated (schema pending); Just Join IT
+  API 404, data in Next.js RSC payload (~1330 AI offers); NaukriGulf/InfoJobs JS-rendered
+  listings; Useme/Airtasker Cloudflare 403; Malt/Workana/99Freelas/Clutch/freelancer.nl
+  are freelance/directory surfaces — no auto-proposals or auto-bids.
+- Tests: `tests/test_intl_registry.py` (registry integrity + The Hub parsers); suite
+  178 OK.
+
 ## [1.0.16] — 2026-12-17
 
 ### Requisition-level dedupe, 500-per-platform milestone dashboard, Wellfound review list, HiringCafe discovery
