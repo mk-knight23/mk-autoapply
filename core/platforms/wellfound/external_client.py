@@ -21,7 +21,7 @@ class WellfoundExternalClient:
                 f"{session_json_path} not found. Export authenticated Wellfound cookies + csrf_token first."
             )
         data = json.loads(target.read_text(encoding="utf-8"))
-        self.session = curl_requests.Session(impersonate="chrome124")
+        self.session: Any = curl_requests.Session(impersonate="chrome124")
         self.session.cookies.update(data.get("cookies") or {})
         self.csrf = str(data.get("csrf_token") or "")
         self.url = WELLFOUND_GRAPHQL_URL
