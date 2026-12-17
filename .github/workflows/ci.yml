@@ -18,7 +18,7 @@ jobs:
       matrix:
         python-version: ["3.12"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
@@ -47,7 +47,7 @@ jobs:
     name: Website lint, audit & build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -67,7 +67,7 @@ jobs:
     name: Private files & secret content guard
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Fail if private candidate data is tracked
         run: |
           if git ls-files | grep -vE '^((logs|queue)/\.gitkeep|\.env\.example)$' | grep -E '^(profile\.json|answers\.json|applications\.csv|config\.yaml|queue_state\.json|resume\.pdf)$|^(resumes|user_data|logs|backups)/|\.env'; then
