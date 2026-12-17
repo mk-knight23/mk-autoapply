@@ -236,6 +236,7 @@ def zr_date_question_kind(name_attr: str, label_text: str) -> str:
     if any(k in low_lbl for k in (
         "when can you start", "date available", "earliest start date", "available start date",
         "when are you available", "date you can start", "earliest date you can start",
+        "date would you be available", "date are you available",
     )):
         return "start"
     return ""

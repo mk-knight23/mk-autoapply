@@ -138,6 +138,8 @@ class TestMyGreenhouse(unittest.TestCase):
 
         self.assertEqual(ff.resolve_field_answer("What state do you live in?*", {}, {"country": "India"}), "Outside US (India)")
         self.assertEqual(ff.resolve_field_answer("State of Residence*", {}, {"country": "India"}), "Outside US (India)")
+        self.assertEqual(ff.resolve_field_answer("Residing State*", {}, {"country": "India"}), "Outside US (India)")
+        self.assertEqual(ff.resolve_field_answer("What is your desired compensation? (must be a numerical value)*", {"Desired Salary": "120000"}, {}), "120000")
         self.assertTrue(ff._option_matches("outside of united states and costa rica", "india"))
         self.assertFalse(ff._option_matches("costa rica", "india"))
 

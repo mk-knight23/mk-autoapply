@@ -380,6 +380,7 @@ def _resolve_field_answer(
         or "state do you live in" in low
         or "state in which you live" in low
         or "state of residence" in low
+        or "residing state" in low
         or "province of residence" in low
     ):
         return "Outside US (India)"
@@ -1115,7 +1116,8 @@ def fill_form_fields(
                     from datetime import date as _date
                     fill_val = _date.today().isoformat()
                 elif ftype == "number" or (
-                    any(w in low_lbl for w in ("salary", "compensation", "hourly", "amount", "years")) and "$" in fill_val
+                    any(w in low_lbl for w in ("salary", "compensation", "hourly", "amount", "years"))
+                    and ("$" in fill_val or "numerical" in low_lbl or "numeric" in low_lbl)
                 ):
                     digits = re.findall(r"\d[\d,]*", fill_val)
                     if digits:

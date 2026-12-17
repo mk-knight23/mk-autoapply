@@ -80,6 +80,7 @@ class TestZipRecruiterDateAndSeed(unittest.TestCase):
         self.assertEqual(zr_date_question_kind("available_start_date", "When can you start?"), "start")
         self.assertEqual(zr_date_question_kind("date_available", "Date Available"), "start")
         self.assertEqual(zr_date_question_kind("startDate", "Earliest start date?"), "start")
+        self.assertEqual(zr_date_question_kind("", "On what date would you be available for work?"), "start")
         self.assertEqual(zr_date_question_kind("date10", "Today's Date"), "today")
         # Education start-year fields must stay plain numeric answers (2018).
         self.assertEqual(zr_date_question_kind("start_year", "Start date year"), "")
