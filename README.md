@@ -12,14 +12,15 @@ records proof — across job boards and employer ATS platforms.
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Version](https://img.shields.io/badge/version-1.0.17-success)](CHANGELOG.md)
 
-> Reference deployment: **2,802 confirmed submissions**, 496-rule answer bank, 96-test
-> suite, zero duplicate applications since the atomic run lock landed. Every number comes
-> from an append-only ledger, not a marketing page.
+> Reference deployment: **3,000+ confirmed submissions**, 502-rule answer bank, 178-test
+> suite, requisition-level duplicate prevention (platform job id / canonical URL / ATS
+> requisition id / normalised company+title). Every number comes from an append-only
+> ledger, not a marketing page.
 
 **Live showcase:** https://mk-knight23.github.io/mk-autoapply/ — gold & sky-blue telemetry
-console built straight from `applications.csv` (snapshot refreshed 2026-12-15).
+console built straight from `applications.csv` (snapshot refreshed 2026-12-17).
 
-**Version:** `v1.0.0` — Synchronized Product Baseline (2026-12-15). Authoritative source:
+**Version:** `v1.0.17` — International platform expansion (2026-12-18). Authoritative source:
 the repo-root [`VERSION`](VERSION); parity checked by
 `scripts/ops/version_sync.py --check`. Release history: [`CHANGELOG.md`](CHANGELOG.md) ·
 process: [`docs/RELEASE_PROCESS.md`](docs/RELEASE_PROCESS.md).
@@ -64,7 +65,7 @@ built the other way round:
 | Multi-platform applying | `core/platforms/` — ZipRecruiter, MyGreenhouse, Wellfound, Indeed, Greenhouse, Lever, Ashby, Workable |
 | Screening questions | `core/common/answers.py` — exact → fuzzy (difflib > 0.85) → intent families |
 | Resume selection | `core/common/resumes.py` — per-role variants by job title |
-| Deduplication | `(platform, job_id)` ledger + atomic `.ats_run.lock` |
+| Deduplication | `(platform, job_id)` ledger + requisition-level guard (`core/common/company_guard.py`: canonical URL, ATS requisition id, normalised company+title) + atomic `.ats_run.lock` |
 | Crash recovery | `scripts/ops/supervise.py` — restarts until the target is met |
 | Discovery | Indeed GraphQL, SimplyHired `__NEXT_DATA__`, Greenhouse/Lever/Ashby board APIs |
 | Observability | CSV ledger + gold/sky-blue React showcase with a live API |

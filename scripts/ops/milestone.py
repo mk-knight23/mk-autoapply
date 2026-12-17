@@ -116,7 +116,11 @@ def main() -> int:
     report = enrich_operational(summarize(rows))
     out_json = ROOT / args.out
     out_json.write_text(json.dumps(report, indent=2), encoding="utf-8")
-    (ROOT / "logs" / "milestone.md").write_text(render_markdown(report), encoding="utf-8")
+    md = render_markdown(report)
+    (ROOT / "logs" / "milestone.md").write_text(md, encoding="utf-8")
+    docs_md = ROOT / "docs" / "MILESTONE_REPORT.md"
+    if docs_md.parent.exists():
+        docs_md.write_text(md, encoding="utf-8")
     if args.json:
         print(json.dumps(report, indent=2))
         return 0

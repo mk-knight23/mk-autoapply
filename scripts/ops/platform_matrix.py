@@ -25,6 +25,9 @@ def main() -> int:
     )
     md = render_markdown()
     out_md.write_text(md, encoding="utf-8")
+    docs_md = ROOT / "docs" / "PLATFORM_MATRIX.md"
+    if docs_md.parent.exists():
+        docs_md.write_text(md, encoding="utf-8")
     print(md)
     print(f"Wrote {out_json} and {out_md} ({len(PLATFORMS)} platforms)")
     return 0
