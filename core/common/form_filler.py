@@ -359,6 +359,10 @@ def _resolve_field_answer(
             "non-solicitation",
             "non solicitation",
             "employment agreement",
+            "receiving text messages",
+            "recruiting related text messages",
+            "consent to receive text",
+            "receive text messages",
         )
     ):
         return "No"

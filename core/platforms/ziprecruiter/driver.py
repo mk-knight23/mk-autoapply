@@ -697,7 +697,8 @@ def _fill_container_questions(
         if not aria or low_aria in _skip_aria or low_aria.startswith("clear ") or low_aria.startswith("choose "):
             continue
         if "text messages" in low_aria and "communication policy" not in low_aria:
-            continue
+            if (qbtn.get_attribute("aria-required") or "").lower() != "true":
+                continue
         if "calendar" in low_aria:
             continue
         try:
@@ -867,8 +868,16 @@ def _fill_container_questions(
                 lbl_el = container.locator(f'label[for="{fid}"]')
                 if lbl_el.count() > 0:
                     cb_lbl = (lbl_el.first.inner_text() or "").strip()
-        low = cb_lbl.lower()
-        if any(k in low for k in ("agree", "certify", "affirm", "acknowledge", "confirm", "understand", "truthful", "consent", "allow")):
+        if not cb_lbl:
+            try:
+                cb_lbl = str(cb.evaluate("el => (el.closest('label, div')?.innerText || '').trim()") or "")
+            except Exception:
+                cb_lbl = ""
+        cb_name = (cb.get_attribute("name") or "").lower()
+        low = f"{cb_lbl} {cb_name}".lower()
+        if "optout" in low or "opt-out" in low or "opt out" in low:
+            continue
+        if any(k in low for k in ("agree", "attest", "certify", "affirm", "acknowledge", "confirm", "understand", "truthful", "consent", "allow")):
             try:
                 cb.check(force=True)
             except Exception:

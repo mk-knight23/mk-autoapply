@@ -153,6 +153,11 @@ class TestComboboxOptionAndPhoneCountryMatching(unittest.TestCase):
         self.assertFalse(zr_combobox_selected("Select...", "united states (+1)"))
         self.assertFalse(zr_combobox_selected("\u00a0", "yes"))
 
+    def test_zr_required_text_message_consent_is_answered_no(self) -> None:
+        q = "By selecting Yes, I consent to receive informational recruiting related text messages from Acme"
+        # Optional SMS toggles can be skipped, but required ones resolve cleanly to "No".
+        self.assertEqual(resolve_field_answer(q, {}, {}), "No")
+
     def test_lever_prefills_location_input_even_if_dropdown_label_is_loading(self) -> None:
         from unittest.mock import MagicMock, patch
         from core.platforms.ats.lever import apply_to_job
