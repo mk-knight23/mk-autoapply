@@ -5,10 +5,11 @@ from __future__ import annotations
 import logging
 import re
 import time
+from urllib.parse import urlsplit
 from pathlib import Path
 from typing import Any
 
-from playwright.sync_api import FrameLocator, Page
+from playwright.sync_api import Error as PlaywrightError, FrameLocator, Page
 
 from core.common.browser import goto_with_retry
 from core.common import eligibility, evidence
@@ -116,7 +117,8 @@ def apply_to_job(
             pass
 
     root = _resolve_greenhouse_root(page)
-    _wait_for_form_ready(root, page)
+    if not _wait_for_form_ready(root, page):
+        return {"status": "failed", "reason": "form_not_ready", "url": job_url}
 
     title = job_title
     if not title:
@@ -152,8 +154,9 @@ def apply_to_job(
         try:
             file_input.set_input_files(str(Path(resume_path).resolve()))
             page.wait_for_timeout(500)
-        except Exception:
-            pass
+        except (PlaywrightError, OSError) as exc:
+            logger.warning("Greenhouse resume upload failed (%s)", type(exc).__name__)
+            return {"status": "failed", "reason": "resume_upload_failed", "url": job_url}
 
     ok, filled, skip_reason = fill_form_fields(
         root,
@@ -186,24 +189,33 @@ def apply_to_job(
         return {"status": "dry_run", "reason": "send_disabled", "url": job_url, "filled": filled}
 
     dismiss_cookie_banner(page)
-    submit_btn.click()
-    body_text = ""
+    try:
+        before = root.locator("body").inner_text(timeout=2500)
+    except PlaywrightError:
+        return {"status": "failed", "reason": "confirmation_baseline_unavailable", "url": job_url}
+    previous = {m.casefold() for m in _CONFIRM_RE.findall(before)}
+    old_path = urlsplit(page.url).path.rstrip("/")
+    try:
+        submit_btn.click()
+    except PlaywrightError:
+        logger.warning("Greenhouse click outcome unknown")
+        return {"status": "failed", "reason": "greenhouse_no_confirmation", "url": job_url, "filled": filled}
     for _ in range(4):
         page.wait_for_timeout(1000)
         if is_visible_captcha(page):
             return {"status": "blocked", "reason": "captcha_after_submit", "url": job_url, "filled": filled}
         try:
-            body_text = root.locator("body").inner_text()[:2500]
-        except Exception:
-            try:
-                body_text = page.locator("body").inner_text()[:2500]
-            except Exception:
-                body_text = ""
-        if "confirmation" in page.url.lower() or _CONFIRM_RE.search(body_text):
-            evidence.save_submission_evidence(page, job_url, "greenhouse", "greenhouse_submitted")
-            return {"status": "submitted", "reason": "greenhouse_submitted", "url": job_url, "filled": filled}
+            body_text = root.locator("body").inner_text(timeout=1500)
+        except PlaywrightError:
+            logger.debug("Greenhouse confirmation page unavailable during polling")
+            continue
         if "verification code" in body_text.lower() or "security code" in body_text.lower():
             return {"status": "skipped", "reason": "greenhouse_email_verification_required", "url": job_url, "filled": filled}
+        path = urlsplit(page.url).path.rstrip("/")
+        new_receipt = {m.casefold() for m in _CONFIRM_RE.findall(body_text)} - previous
+        if new_receipt or (path != old_path and path.endswith("/confirmation")):
+            evidence.save_submission_evidence(page, job_url, "greenhouse", "greenhouse_submitted")
+            return {"status": "submitted", "reason": "greenhouse_submitted", "url": job_url, "filled": filled}
 
     err_text = ""
     try:
