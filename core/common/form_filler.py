@@ -379,6 +379,8 @@ def _resolve_field_answer(
         or "state do you currently reside" in low
         or "state do you live in" in low
         or "state in which you live" in low
+        or "state of residence" in low
+        or "province of residence" in low
     ):
         return "Outside US (India)"
     # TS/SCI eligibility requires U.S. citizenship; the candidate holds no clearance.
@@ -768,7 +770,10 @@ def _option_matches(opt_txt: str, ans_low: str) -> bool:
         or yrs_range_match
         or (ans_low not in {"male", "india"} and ans_low in opt_txt)
         or (ans_low == "male" and (re.search(r"\b(male|man)\b", opt_txt) is not None or "decline" in opt_txt or "prefer not" in opt_txt))
-        or (ans_low == "india" and re.search(r"^india(\b|\s|\+)", opt_txt) is not None)
+        or (ans_low == "india" and (
+            re.search(r"^india(\b|\s|\+)", opt_txt) is not None
+            or re.search(r"\boutside (?:of )?(?:the )?(?:u\.?s\.?|united states)\b", opt_txt) is not None
+        ))
         or (first_word in {"yes", "no", "india", "3", "email", "asian", "annually"} and opt_txt.startswith(first_word))
         or (ans_low == "job board" and any(p in opt_txt for p in ("job board", "greenhouse", "career", "online", "other")))
         or ("relocate" in ans_low and ("willing to relocat" in opt_txt or "open to relocat" in opt_txt or opt_txt.startswith("yes")))

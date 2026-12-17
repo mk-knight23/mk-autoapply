@@ -43,7 +43,7 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ("Do you have the right to work in this country without restriction?", "Do you have the right to work in the country you are applying to?", "Are you legally authorized to work in the country in which you are applying?"),
     ),
     (
-        re.compile(r"\b(currently located in the (?:us|u s|usa|united states)|are you located in the (?:us|usa|united states)|currently based in the (?:us|usa|united states))\b", re.I),
+        re.compile(r"\b(currently (?:located|residing|reside|living|based) in the (?:us|u s|usa|united states)|are you (?:located|residing|reside|living|based) in the (?:us|usa|united states)|do you (?:currently )?(?:reside|live) in the (?:us|u s|usa|united states))\b", re.I),
         ("Are you currently located in the US?", "Are you located in the United States?"),
     ),
     (

@@ -127,9 +127,14 @@ class TestFuzzyTopicGuard(unittest.TestCase):
         self.assertEqual(resolve_field_answer("Email Address", bank, profile), "candidate@example.com")
 
     def test_right_to_work_in_us_statement_resolves_to_us_auth_answer(self) -> None:
-        bank = {"Are you authorized to work in the US?": "No"}
+        bank = {
+            "Are you authorized to work in the US?": "No",
+            "Are you currently located in the US?": "No",
+        }
         q = "Which of the following statements best describes your right to work in the United States?*"
         self.assertEqual(lookup(q, bank), "No")
+        q2 = "This role requires residence in the United States. Do you currently reside in the U.S.?*"
+        self.assertEqual(lookup(q2, bank), "No")
 
 
 class TestComboboxOptionAndPhoneCountryMatching(unittest.TestCase):

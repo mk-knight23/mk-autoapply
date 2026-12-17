@@ -137,6 +137,9 @@ class TestMyGreenhouse(unittest.TestCase):
         from core.common import form_filler as ff
 
         self.assertEqual(ff.resolve_field_answer("What state do you live in?*", {}, {"country": "India"}), "Outside US (India)")
+        self.assertEqual(ff.resolve_field_answer("State of Residence*", {}, {"country": "India"}), "Outside US (India)")
+        self.assertTrue(ff._option_matches("outside of united states and costa rica", "india"))
+        self.assertFalse(ff._option_matches("costa rica", "india"))
 
         class _FileLoc:
             def count(self) -> int:

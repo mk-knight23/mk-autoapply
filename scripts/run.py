@@ -676,7 +676,8 @@ def run_ats(
         url = str(item.get("url") or "").strip()
         if not url:
             continue
-        ats_kind = str(item.get("ats") or overflow.classify_ats(url) or "")
+        raw_ats = str(item.get("ats") or "").strip().lower()
+        ats_kind = overflow.classify_ats(url) if raw_ats in ("", "other") else raw_ats
         if ats_kind not in ("greenhouse", "lever", "ashby", "workable"):
             continue
         job_id = str(item.get("id") or hashlib.sha1(url.encode("utf-8")).hexdigest()[:16])
