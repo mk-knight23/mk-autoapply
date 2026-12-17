@@ -23,7 +23,7 @@ if str(Path(__file__).resolve().parent.parent.parent) not in sys.path:
 
 from playwright.sync_api import Page
 
-from core.geo.countries import COUNTRIES, country_from_url
+from core.geo.countries import COUNTRIES
 from core.common.target_roles import title_matches
 
 # Portal entry points. Adding a country is a data change, not a code change.

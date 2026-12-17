@@ -96,8 +96,10 @@ def search(keywords: str, location: str = "", country: str = "US",
     if not match:
         # Silent [] here is what made this look like "no jobs" when the request had
         # actually been served a consent/challenge page. Surface the shape instead.
+        title_m = re.search(r"<title>(.*?)</title>", html, re.S)
+        title_preview = title_m.group(1)[:60] if title_m else "?"
         print(f"[simplyhired] no __NEXT_DATA__ in {len(html)} bytes from {url} "
-              f"(title={re.search(r'<title>(.*?)</title>', html, re.S).group(1)[:60] if re.search(r'<title>(.*?)</title>', html, re.S) else '?'})",
+              f"(title={title_preview})",
               flush=True)
         return []
     data = json.loads(match.group(1))

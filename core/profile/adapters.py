@@ -9,7 +9,6 @@ already saved on a platform are never overwritten.
 from __future__ import annotations
 
 import json
-import time
 from typing import Any
 
 from core.profile.base import ProfileAdapter, ProfileStatus, is_login_wall
@@ -227,7 +226,7 @@ class ZipRecruiterProfileAdapter(ProfileAdapter):
         page.goto(self.edit_url, wait_until="domcontentloaded", timeout=45000)
         page.wait_for_timeout(2800)
         vals = _read_values(page, self._ABOUT_IDS)
-        radios = {}
+        radios: dict[str, bool] = {}
         try:
             radios = page.evaluate(
                 """() => {

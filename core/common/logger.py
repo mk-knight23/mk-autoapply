@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import csv
+import json
 import logging
+import re
 import threading
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -22,8 +25,70 @@ CSV_HEADERS = [
 
 HEALTH_HEADERS = ["timestamp", "platform", "event", "detail"]
 
-VALID_STATUSES = {"submitted", "skipped", "failed", "dry_run", "blocked", "awaiting_submit"}
+VALID_STATUSES = {
+    "submitted",
+    "skipped",
+    "failed",
+    "dry_run",
+    "blocked",
+    "awaiting_submit",
+    "submission_unknown",
+    "needs_review",
+}
 _CSV_LOCK = threading.Lock()
+_EVENT_LOCK = threading.Lock()
+
+_SECRET_RE = re.compile(
+    r"(?i)\b(bearer\s+[A-Za-z0-9._-]+|sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,}|cookie\s*[:=]\s*[^\s;]+|password\s*[:=]\s*[^\s;]+|token\s*[:=]\s*[^\s;]+)"
+)
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+
+def new_run_id() -> str:
+    """Return a short unique identifier for correlating one orchestrator run."""
+    return uuid.uuid4().hex[:12]
+
+
+def sanitize_log_text(text: str) -> str:
+    """Redact potential tokens, cookies, passwords, or email addresses from log messages."""
+    cleaned = _SECRET_RE.sub("[REDACTED]", str(text or ""))
+    cleaned = _EMAIL_RE.sub("[REDACTED_EMAIL]", cleaned)
+    return cleaned
+
+
+def log_event(
+    *,
+    run_id: str,
+    platform: str,
+    job_id: str,
+    stage: str,
+    result: str,
+    failure_category: str = "",
+    retry_count: int = 0,
+    duration_ms: int | float | None = None,
+    detail: str = "",
+    log_dir: str = "logs",
+) -> None:
+    """Append a structured JSONL observability record without sensitive candidate data."""
+    target_dir = Path(log_dir)
+    date_str = datetime.now().strftime("%Y%m%d")
+    target = target_dir / f"events-{date_str}.jsonl"
+    record = {
+        "timestamp": datetime.now().isoformat(timespec="seconds"),
+        "run_id": str(run_id or ""),
+        "platform": str(platform or ""),
+        "job_id": str(job_id or ""),
+        "stage": str(stage or ""),
+        "result": str(result or ""),
+        "failure_category": sanitize_log_text(failure_category)[:120],
+        "retry_count": int(retry_count),
+        "duration_ms": round(float(duration_ms), 1) if duration_ms is not None else None,
+        "detail": sanitize_log_text(detail)[:240],
+    }
+    with _EVENT_LOCK:
+        target_dir.mkdir(parents=True, exist_ok=True)
+        with target.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
 def get_logger(name: str = "mk_auto_apply", log_dir: str = "logs") -> logging.Logger:

@@ -1,4 +1,3 @@
-import React from 'react'
 import { Activity, AlertTriangle, Wrench, Radar, CheckCircle2 } from 'lucide-react'
 
 export default function SessionSection({ report }) {

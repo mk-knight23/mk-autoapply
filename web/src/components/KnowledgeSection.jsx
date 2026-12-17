@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Search, BrainCircuit, FileCheck2, Globe2, Award, HelpCircle } from 'lucide-react'
 
 export default function KnowledgeSection({ answers = [], profile = {}, configHighlights = {}, topUnknown = [] }) {
@@ -140,7 +140,7 @@ export default function KnowledgeSection({ answers = [], profile = {}, configHig
               </div>
             ))}
             {filteredAnswers.length === 0 && (
-              <p className="py-6 text-center text-sm text-slate-400">No Q&amp;A entries match "{qaQuery}".</p>
+              <p className="py-6 text-center text-sm text-slate-400">No Q&amp;A entries match &ldquo;{qaQuery}&rdquo;.</p>
             )}
           </div>
         </div>

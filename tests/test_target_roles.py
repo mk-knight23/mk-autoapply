@@ -77,7 +77,8 @@ class TestPauseSentinel(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             pause = Path(td) / "PAUSE"
             stop = Path(td) / "STOP"
-            pause.write_text("p"); stop.write_text("s")
+            pause.write_text("p")
+            stop.write_text("s")
             th = Throttle(min_delay_sec=0.0, csv_path=str(Path(td) / "none.csv"),
                           stop_file=str(stop), pause_file=str(pause))
             started = time.time()

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import unittest
-from urllib.parse import urlparse
 
 from core.common.platform_registry import (
     CATEGORY_LABELS,

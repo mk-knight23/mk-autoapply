@@ -55,7 +55,7 @@ def main() -> int:
     if not q.exists():
         print(f"no queue {q}")
         return 2
-    records = [json.loads(l) for l in q.read_text(encoding="utf-8").splitlines() if l.strip()]
+    records = [json.loads(line) for line in q.read_text(encoding="utf-8").splitlines() if line.strip()]
     done = load_done()
     pending = [r for r in records if str(r.get("job_id") or "") not in done][: args.limit]
     print(f"{args.portal}/{cc}: {len(records)} queued, {len(done)} known submitted, "
@@ -113,11 +113,6 @@ def main() -> int:
             )
             if status == "blocked" and "rate" in reason:
                 print("\n!! rate limited by Indeed — stopping this batch (all three portals share it)")
-                log_application(
-                    platform=args.portal, job_id=str(rec.get("job_id") or url), title=title,
-                    company=company, url=url, status=status, reason=reason,
-                    application_id="", csv_path=str(ROOT / "applications.csv"),
-                )
                 break
             if status != "awaiting_submit":
                 # Submitted tabs were never closed, so a 24-application run left 24 tabs

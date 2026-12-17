@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import contextmanager
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -711,12 +711,16 @@ class TestFormFillerAndNewPlatforms(unittest.TestCase):
         from unittest.mock import MagicMock, patch
         from core.platforms.ats import ashby, workable
 
+        body_state = {"text": "Application form — fill required details."}
         submit_btn = MagicMock()
         submit_btn.count.return_value = 1
         submit_btn.is_visible.return_value = True
+        submit_btn.click.side_effect = lambda *_a, **_kw: body_state.update(
+            {"text": "Thank you for applying! Your application submitted successfully."}
+        )
 
         body_loc = MagicMock()
-        body_loc.inner_text.return_value = "Thank you for applying! Your application submitted successfully."
+        body_loc.inner_text.side_effect = lambda *_a, **_kw: body_state["text"]
 
         fake_page = MagicMock()
         fake_page.url = "https://jobs.ashbyhq.com/openai/123/application"
@@ -731,7 +735,7 @@ class TestFormFillerAndNewPlatforms(unittest.TestCase):
                 loc.count.return_value = 1
                 loc.nth.return_value = submit_btn
             elif sel == "body":
-                loc.inner_text.return_value = body_loc.inner_text.return_value
+                loc.inner_text.side_effect = body_loc.inner_text.side_effect
                 loc.first = body_loc
             else:
                 first_m = MagicMock()
@@ -751,6 +755,8 @@ class TestFormFillerAndNewPlatforms(unittest.TestCase):
         self.assertEqual(dry["status"], "dry_run")
         self.assertEqual(live["status"], "submitted")
 
+        # Reset body before workable live run; stale pre-submit confirmation text alone must not confirm
+        body_state["text"] = "Application form — fill required details."
         with patch("core.platforms.ats.workable.is_visible_captcha", return_value=True):
             blocked = workable.apply_to_job(fake_page, "https://apply.workable.com/acme/j/123/", {}, {}, send=True)
         self.assertEqual(blocked["status"], "blocked")

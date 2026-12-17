@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { Check, Copy, Terminal, Code2, ArrowUpRight } from 'lucide-react'
 
 export default function PlatformsSection({ platforms = [], atsBreakdown = {} }) {

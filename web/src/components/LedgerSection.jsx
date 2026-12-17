@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Search, Download, ExternalLink, Filter } from 'lucide-react'
 
 const STATUS_BADGE = {
@@ -6,6 +6,8 @@ const STATUS_BADGE = {
   skipped: 'border-slate-700 bg-slate-900 text-slate-300',
   failed: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
   blocked: 'border-rose-500/30 bg-rose-500/10 text-rose-300',
+  submission_unknown: 'border-orange-400/30 bg-orange-400/10 text-orange-300',
+  needs_review: 'border-purple-400/30 bg-purple-400/10 text-purple-300',
   dry_run: 'border-amber-400/30 bg-amber-400/10 text-amber-200',
 }
 
@@ -20,7 +22,6 @@ export default function LedgerSection({ recentApplications = [], liveMode = fals
 
   useEffect(() => {
     if (!liveMode) {
-      setLiveRows(null)
       return
     }
     let cancelled = false
@@ -90,7 +91,7 @@ export default function LedgerSection({ recentApplications = [], liveMode = fals
           <p className="mt-1 text-sm text-slate-400">
             {liveMode
               ? 'Connected directly to live applications.csv via local Python API (real-time full-history search).'
-              : 'Showing recent representative sample from compiled snapshot. Run scripts/web_server.py for full 7,509-row query.'}
+              : 'Showing recent representative sample from compiled snapshot. Run scripts/web/web_server.py for full ledger query.'}
           </p>
         </div>
 
@@ -147,6 +148,8 @@ export default function LedgerSection({ recentApplications = [], liveMode = fals
             <option value="submitted">Submitted</option>
             <option value="skipped">Skipped</option>
             <option value="failed">Failed</option>
+            <option value="submission_unknown">Unknown Outcome</option>
+            <option value="needs_review">Needs Review</option>
             <option value="dry_run">Dry Run</option>
           </select>
         </div>

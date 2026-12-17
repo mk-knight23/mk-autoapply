@@ -12,11 +12,13 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlencode
 
-from playwright.sync_api import Locator, Page
+from playwright.sync_api import Error as PlaywrightError, Locator, Page
 
+from core.common import evidence
 from core.common.answers import lookup, record_unknown
 from core.common.company_guard import claim_for_application as company_claim, guard_reason as company_guard_reason
 from core.common.cover_letters import generate as generate_cover_letter
+from core.common.lifecycle import extract_visible_validation_error
 from core.common.logger import get_logger
 from core.common.resumes import select_resume_for_job
 
@@ -833,14 +835,14 @@ def _fill_container_questions(
         cb = checkboxes.nth(idx)
         if cb.is_checked():
             continue
-        lbl = (cb.get_attribute("aria-label") or "").strip()
-        if not lbl:
+        cb_lbl = (cb.get_attribute("aria-label") or "").strip()
+        if not cb_lbl:
             fid = cb.get_attribute("id") or ""
             if fid:
                 lbl_el = container.locator(f'label[for="{fid}"]')
                 if lbl_el.count() > 0:
-                    lbl = (lbl_el.first.inner_text() or "").strip()
-        low = lbl.lower()
+                    cb_lbl = (lbl_el.first.inner_text() or "").strip()
+        low = cb_lbl.lower()
         if any(k in low for k in ("agree", "certify", "affirm", "acknowledge", "confirm", "understand", "truthful", "consent", "allow")):
             try:
                 cb.check(force=True)
@@ -954,10 +956,28 @@ def _submit_opened_modal_or_verify(
                 submit_btn.click(timeout=4000)
                 submitted_clicked = True
                 page.wait_for_timeout(1300)
-            except Exception:
-                pass
-            if page.locator('[data-testid="bsf-main-entrypoint-skip"]:visible, button:visible:has-text("Skip for Now")').count() > 0:
+            except PlaywrightError as exc:
+                logger.warning("ZipRecruiter submit click failed (%s)", type(exc).__name__)
                 _close_any_modal(page)
+                return {
+                    "status": "submission_unknown",
+                    "reason": "ziprecruiter_no_confirmation",
+                    "application_id": "",
+                    "url": job_url,
+                }
+            if page.locator('[data-testid="bsf-main-entrypoint-skip"]:visible, button:visible:has-text("Skip for Now")').count() > 0:
+                evidence.save_submission_evidence(page, job_url, "ziprecruiter", "ziprecruiter_submitted")
+                _close_any_modal(page)
+                return {"status": "submitted", "reason": "", "application_id": job_id, "url": job_url}
+            modal_err = extract_visible_validation_error(modal)
+            if modal_err:
+                _close_any_modal(page)
+                return {
+                    "status": "failed",
+                    "reason": f"ziprecruiter_validation: {modal_err}",
+                    "application_id": "",
+                    "url": job_url,
+                }
             break
 
         continue_btn = modal.locator(
@@ -990,10 +1010,12 @@ def _submit_opened_modal_or_verify(
                           return out;
                         }"""
                     )
-                    import json as _json, time as _time
-                    with open(Path(answers_path).parent / "zr_modal_dump.json", "a", encoding="utf-8") as fh:
-                        fh.write(_json.dumps({"at": _time.strftime("%H:%M:%S"), "company": company,
-                                              "title": job_title, "url": job_url, "fields": fields}) + "\n")
+                    if answers_path:
+                        dump_path = Path(answers_path).parent / "zr_modal_dump.json"
+                        dump_path.parent.mkdir(parents=True, exist_ok=True)
+                        with open(dump_path, "a", encoding="utf-8") as fh:
+                            fh.write(json.dumps({"at": time.strftime("%H:%M:%S"), "company": company,
+                                                  "title": job_title, "url": job_url, "fields": fields}) + "\n")
                 except Exception:
                     pass
                 _close_any_modal(page)
@@ -1023,6 +1045,7 @@ def _submit_opened_modal_or_verify(
     if apply_now.count() > 0:
         btn_label = f"{apply_now.inner_text() or ''} {apply_now.get_attribute('aria-label') or ''}".lower()
     if "applied" in btn_label:
+        evidence.save_submission_evidence(page, job_url, "ziprecruiter", "ziprecruiter_submitted")
         return {"status": "submitted", "reason": "", "application_id": job_id, "url": job_url}
 
     if not submitted_clicked:
@@ -1034,7 +1057,14 @@ def _submit_opened_modal_or_verify(
             "url": job_url,
         }
 
-    return {"status": "submitted", "reason": "", "application_id": job_id, "url": job_url}
+    # Submit was clicked, but neither the upsell modal, employer-message prompt, nor "Applied"
+    # button state appeared. Never treat an unconfirmed click as a confirmed submission.
+    return {
+        "status": "submission_unknown",
+        "reason": "ziprecruiter_no_confirmation",
+        "application_id": "",
+        "url": job_url,
+    }
 
 
 def apply_to_job(
@@ -1114,7 +1144,7 @@ def apply_from_search_pages(
     target_sent: int | None = None,
     stop_check: Callable[[], bool] | None = None,
     on_result: Callable[[dict[str, Any]], None] | None = None,
-    wait_fn: Callable[[], None] | None = None,
+    wait_fn: Callable[[], Any] | None = None,
 ) -> dict[str, Any]:
     """Run split-pane 1-Click Apply across ZipRecruiter search pages."""
     answer_bank = answer_bank if answer_bank is not None else {}

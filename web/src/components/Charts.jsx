@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 
 export function HourlyVelocityChart({ hourly = [] }) {
   const [hoveredIdx, setHoveredIdx] = useState(null)

@@ -14,6 +14,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from core.common.metrics import compute_operational_metrics
 from core.platforms.ats.overflow import classify_ats
 
 
@@ -43,7 +44,7 @@ def build_summary(csv_path: str = "applications.csv", target_date: str | None = 
             reason = (row.get("reason") or "unspecified").split(":")[0].strip()
             if status == "skipped":
                 skip_reasons[reason] += 1
-            elif status in {"failed", "blocked"}:
+            elif status in {"failed", "blocked", "submission_unknown", "needs_review"}:
                 fail_reasons[reason] += 1
 
     lines = [
@@ -54,11 +55,13 @@ def build_summary(csv_path: str = "applications.csv", target_date: str | None = 
     for plat, counts in sorted(by_platform.items()):
         sub = counts["submitted"]
         total_submitted += sub
-        attempted = sub + counts["skipped"] + counts["failed"] + counts.get("blocked", 0)
+        unk = counts["submission_unknown"] + counts["needs_review"]
+        attempted = sub + counts["skipped"] + counts["failed"] + counts.get("blocked", 0) + unk
         conv = f" | conv={round((sub / attempted) * 100, 1)}%" if (detailed and attempted > 0) else ""
+        unk_str = f", {unk} unknown" if unk else ""
         lines.append(
             f"{plat.capitalize()}: {sub} submitted, {counts['skipped']} skipped, "
-            f"{counts['failed']} failed, {counts['dry_run']} dry_run{conv}"
+            f"{counts['failed']} failed, {counts['dry_run']} dry_run{unk_str}{conv}"
         )
     lines.append(f"Total submitted: {total_submitted}")
     if skip_reasons:
@@ -97,7 +100,11 @@ def main() -> int:
     parser.add_argument("--csv", default="applications.csv", help="Path to applications.csv")
     parser.add_argument("--date", default=None, help="Filter YYYY-MM-DD (default: today)")
     parser.add_argument("--detailed", action="store_true", help="Include conversion rate, failure reasons, and ATS provider breakdown")
+    parser.add_argument("--metrics", action="store_true", help="Print JSON operational metrics from ledger, queues, and event logs")
     args = parser.parse_args()
+    if args.metrics:
+        print(json.dumps(compute_operational_metrics(csv_path=args.csv), indent=2))
+        return 0
     print(build_summary(csv_path=args.csv, target_date=args.date, detailed=args.detailed))
     return 0
 

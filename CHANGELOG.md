@@ -1,3 +1,43 @@
+## [1.0.18] — 2026-12-17
+
+### Engineering stabilization — confirmation lifecycle, silent-failure elimination, browser CI, performance & frontend QA
+
+- **Greenhouse & cross-driver confirmation lifecycle** (`core/common/lifecycle.py`,
+  `core/platforms/ats/{greenhouse,lever,ashby,workable,linkedin}.py`,
+  `core/platforms/mygreenhouse/driver.py`, `core/platforms/ziprecruiter/driver.py`,
+  `core/platforms/indeed/driver.py`, `core/platforms/{builtin,dice}/driver.py`):
+  - Incorporated PR #1 (`fix/greenhouse-confirmation-ci`) Greenhouse form-readiness check,
+    explicit `(PlaywrightError, OSError)` resume-upload failure reporting, differential
+    post-submit confirmation verification, and verification-before-confirmation ordering.
+  - Eliminated blind `"submitted"` returns in `builtin`, `linkedin`, and `ziprecruiter`
+    (`_submit_opened_modal_or_verify` fallback) and added pre-submit baseline diffing
+    across ATS and portal drivers so pre-existing confirmation text and URL query
+    parameters never produce false positives.
+  - Added `submission_unknown` and `needs_review` statuses to `core/common/logger.py`
+    `VALID_STATUSES` and `core/common/company_guard.py` / `core/common/retry_policy.py`
+    so ambiguous outcomes are permanently excluded from automatic retries.
+- **Form filling, orchestrator & observability** (`core/common/form_filler.py`,
+  `core/common/locks.py`, `core/common/retry_policy.py`, `core/common/metrics.py`,
+  `scripts/run.py`, `scripts/ops/summary.py`):
+  - Required file-upload failures and verified-fill failures no longer pass silently.
+  - Extracted lock management (`locks.py`), ATS retry exclusion (`retry_policy.py`), and
+    ledger/event metrics (`metrics.py`, `summary.py --metrics`) from `scripts/run.py`.
+  - Added PII/secret-redacting structured JSONL event logging (`log_event`).
+- **Performance optimizations & benchmarks** (`core/common/answers.py`,
+  `core/common/company_guard.py`, `scripts/ops/benchmark.py`):
+  - Skipped `SequenceMatcher` scanning when `fuzzy_threshold >= 1.0` and added
+    `quick_ratio` pre-filtering (~69× speedup on 50× protected-question lookups).
+  - Replaced linear O(N) scan in `company_guard.find_requisition_match` with cached O(1)
+    indices (~67× speedup on 200 lookups over 10,000 ledger rows).
+- **Playwright Chromium tests, CI & frontend lint** (`tests/test_greenhouse_browser.py`,
+  `tests/test_browser_integration.py`, `tests/test_lifecycle_and_metrics.py`,
+  `.github/workflows/ci.yml`, `web/eslint.config.js`, `docs/SETUP_AND_CONFIG.md`):
+  - Added 11 local HTML fixture Playwright Chromium integration tests and 7 lifecycle/metrics
+    unit tests (196 tests total).
+  - Fixed `secrets-guard` false-positive on `logs/.gitkeep`, added Ruff, Mypy, `pip-audit`,
+    Playwright Chromium tests, `npm run lint`, and secret-literal scanning to CI.
+  - Added `web/eslint.config.js` and resolved all 13 ESLint errors in `web/src/`.
+
 ## [1.0.17] — 2026-12-18
 
 ### International platform expansion — capability registry + The Hub discovery adapter

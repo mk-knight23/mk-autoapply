@@ -15,7 +15,6 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from core.common.answers import normalize
 
 # Category name -> ordered keyword/regex patterns. Order matters: the first match
 # wins, so export-control comes before work authorization ("citizen of Cuba…"),

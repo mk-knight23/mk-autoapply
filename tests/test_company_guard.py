@@ -10,7 +10,6 @@ import json
 import os
 import subprocess
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -166,7 +165,6 @@ class TestRequisitionGuard(unittest.TestCase):
         files = sorted(p.name for p in claims_dir.glob("newco__*.json"))
         self.assertEqual(len(files), 2)
         # another live process holding the same requisition blocks us
-        first = claims_dir / files[0]
         for attempt_title in ("AI Engineer", "Data Engineer"):
             holder = claims_dir / next(
                 p.name for p in claims_dir.glob("newco__*.json")

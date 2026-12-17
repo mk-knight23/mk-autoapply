@@ -8,11 +8,19 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from playwright.sync_api import Page
+from playwright.sync_api import Error as PlaywrightError, Page
 
 from core.common.browser import goto_with_retry
 from core.common import eligibility, evidence
-from core.common.form_filler import fill_form_fields, find_visible_submit_button, is_expired_posting, is_visible_captcha
+from core.common.form_filler import (
+    dismiss_cookie_banner,
+    fill_form_fields,
+    find_visible_submit_button,
+    first_empty_required,
+    is_expired_posting,
+    is_visible_captcha,
+)
+from core.common.lifecycle import capture_submission_baseline, verify_post_submit_outcome
 from core.common.resumes import select_resume_for_job
 
 logger = logging.getLogger(__name__)
@@ -107,8 +115,9 @@ def apply_to_job(
         try:
             file_input.set_input_files(str(Path(resume_path).resolve()))
             page.wait_for_timeout(500)
-        except Exception:
-            pass
+        except (PlaywrightError, OSError) as exc:
+            logger.warning("Lever resume upload failed (%s)", type(exc).__name__)
+            return {"status": "failed", "reason": "resume_upload_failed", "url": job_url}
 
     ok, filled, skip_reason = fill_form_fields(
         page,
@@ -126,6 +135,10 @@ def apply_to_job(
     if is_visible_captcha(page):
         return {"status": "blocked", "reason": "captcha_challenge", "url": job_url, "filled": filled}
 
+    empty_required = first_empty_required(page)
+    if empty_required:
+        return {"status": "skipped", "reason": f"required_field_empty: {empty_required}"[:200], "url": job_url, "filled": filled}
+
     submit_btn = find_visible_submit_button(page, _LEVER_SUBMIT_SELECTORS)
     if submit_btn is None:
         return {"status": "skipped", "reason": "no_submit_button", "url": job_url, "filled": filled}
@@ -133,20 +146,26 @@ def apply_to_job(
     if not send:
         return {"status": "dry_run", "reason": "send_disabled", "url": job_url, "filled": filled}
 
-    submit_btn.click()
-    page.wait_for_timeout(2500)
-
-    if is_visible_captcha(page):
-        return {"status": "blocked", "reason": "captcha_after_submit", "url": job_url, "filled": filled}
-
-    body_text = ""
+    dismiss_cookie_banner(page)
+    baseline = capture_submission_baseline(page, page, confirm_re=_CONFIRM_RE)
+    if not baseline.baseline_available:
+        return {"status": "failed", "reason": "confirmation_baseline_unavailable", "url": job_url, "filled": filled}
     try:
-        body_text = page.locator("body").inner_text()[:2500]
-    except Exception:
-        pass
+        submit_btn.click()
+    except PlaywrightError as exc:
+        logger.warning("Lever submit click outcome unknown (%s)", type(exc).__name__)
+        return {"status": "submission_unknown", "reason": "lever_no_confirmation", "url": job_url, "filled": filled}
 
-    if "/thanks" in page.url.lower() or _CONFIRM_RE.search(body_text):
+    status, reason = verify_post_submit_outcome(
+        page,
+        page,
+        baseline,
+        platform="lever",
+        confirm_re=_CONFIRM_RE,
+        confirm_path_suffixes=("/thanks", "/confirmation"),
+        poll_attempts=3,
+        poll_interval_ms=900,
+    )
+    if status == "submitted":
         evidence.save_submission_evidence(page, job_url, "lever", "lever_submitted")
-        return {"status": "submitted", "reason": "lever_submitted", "url": job_url, "filled": filled}
-
-    return {"status": "failed", "reason": "lever_no_confirmation", "url": job_url, "filled": filled}
+    return {"status": status, "reason": reason, "url": job_url, "filled": filled}

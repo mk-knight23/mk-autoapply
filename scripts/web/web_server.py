@@ -5,17 +5,25 @@ from __future__ import annotations
 import argparse
 import json
 import mimetypes
+import os
+import subprocess
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from dotenv import load_dotenv
+
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from core.common.errors import record_suppressed
+from core.common.milestones import load_ledger, summarize
 from scripts.web.build_web_data import build_overview_payload, query_applications
 from scripts.ops.milestone import enrich_operational
+
+load_dotenv(ROOT_DIR / ".env")
 
 DIST_DIR = ROOT_DIR / "web" / "dist"
 
@@ -77,16 +85,12 @@ load(); setInterval(load, 15000);
 
 
 def _milestone_report() -> dict:
-    from core.common.milestones import load_ledger, summarize
-
     rows = load_ledger(ROOT_DIR / "applications.csv")
     return enrich_operational(summarize(rows))
 
 
 def _control(action: str, platform: str = "") -> dict:
     """Dashboard controls — fixed, safe actions only (no STOP, no withdrawals)."""
-    import subprocess
-
     root = str(ROOT_DIR)
     action = (action or "").strip().lower()
     platform = (platform or "").strip().lower()
@@ -96,8 +100,8 @@ def _control(action: str, platform: str = "") -> dict:
     if action == "resume_all":
         try:
             (ROOT_DIR / "PAUSE").unlink()
-        except FileNotFoundError:
-            pass
+        except FileNotFoundError as _suppressed_exc:
+            record_suppressed("scripts.web.web_server._control", _suppressed_exc)
         return {"ok": True, "message": "PAUSE removed — runners resume on the next tick."}
     if action in ("start_all", "retry_recoverable"):
         subprocess.Popen(
@@ -207,8 +211,9 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run MK AutoApply showcase web server.")
-    parser.add_argument("--host", default="127.0.0.1", help="Bind host")
-    parser.add_argument("--port", type=int, default=8787, help="Bind port (default 8787)")
+    default_port = int(os.environ["PORT"]) if os.environ.get("PORT", "").isdigit() else 8787
+    parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=default_port, help="Bind port (default: PORT or 8787)")
     args = parser.parse_args()
 
     server = ThreadingHTTPServer((args.host, args.port), AutoApplyWebHandler)

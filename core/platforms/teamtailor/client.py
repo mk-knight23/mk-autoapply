@@ -49,8 +49,8 @@ def parse_feed(payload: dict[str, Any]) -> list[dict[str, str]]:
             continue
         org = (jp.get("hiringOrganization") or {}).get("name") or payload.get("title") or ""
         locs = []
-        for l in (jp.get("jobLocation") or []):
-            addr = (l or {}).get("address") or {}
+        for loc in (jp.get("jobLocation") or []):
+            addr = (loc or {}).get("address") or {}
             parts = [addr.get("addressLocality"), addr.get("addressRegion"), addr.get("addressCountry")]
             locs.append(", ".join(p for p in parts if p))
         out.append({

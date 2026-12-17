@@ -6,18 +6,22 @@ import argparse
 import sys
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from core.common.browser import DEFAULT_CDP_PORT, ensure_chrome_open
+from core.common.browser import ensure_chrome_open, resolve_cdp_port
+
+load_dotenv(ROOT_DIR / ".env")
 
 
 def main() -> int:
-    """Start persistent Chrome on port 9222 if not already open."""
+    """Start persistent Chrome on --port, MK_CDP_PORT/PORT, or the 9222 fallback."""
     parser = argparse.ArgumentParser(description="Start the single persistent Chrome window.")
     parser.add_argument("--profile-dir", default="./user_data", help="Chrome user_data directory")
-    parser.add_argument("--port", type=int, default=DEFAULT_CDP_PORT, help="Local CDP port (default: 9222)")
+    parser.add_argument("--port", type=int, default=resolve_cdp_port(), help="Local CDP port (default: MK_CDP_PORT/PORT or 9222)")
     parser.add_argument("--url", default="https://wellfound.com/jobs", help="Initial URL if starting fresh")
     args = parser.parse_args()
 

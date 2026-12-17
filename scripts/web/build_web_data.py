@@ -144,7 +144,7 @@ def build_overview_payload(root: Path = ROOT_DIR, max_recent_rows: int = 350) ->
                     }
                 )
 
-    totals = Counter()
+    totals: Counter[str] = Counter()
     for counts in by_platform.values():
         totals.update(counts)
 
@@ -164,7 +164,7 @@ def build_overview_payload(root: Path = ROOT_DIR, max_recent_rows: int = 350) ->
                 except json.JSONDecodeError:
                     overflow_breakdown["other"] += 1
 
-    queues = {
+    queues: dict[str, Any] = {
         "wellfound": _count_jsonl(root / "queue" / "wellfound.jsonl"),
         "ats_overflow": sum(overflow_breakdown.values()),
         "browser": _count_jsonl(root / "queue" / "browser.jsonl"),
@@ -414,7 +414,7 @@ def build_overview_payload(root: Path = ROOT_DIR, max_recent_rows: int = 350) ->
             "uniqueCompaniesSubmitted": len(submitted_companies),
             "answersCount": len(clean_answers),
             "unknownQuestionsLogged": unknown_count,
-            "totalQueued": queues["wellfound"] + queues["ats_overflow"] + queues["browser"],
+            "totalQueued": int(queues["wellfound"]) + int(queues["ats_overflow"]) + int(queues["browser"]),
             "unitTestsCount": _count_unit_tests(root),
         },
         "daily": [
@@ -469,7 +469,7 @@ def _build_session_report(root: Path) -> dict[str, Any]:
     documentation of work actually performed against this repo, not telemetry.
     """
     today = datetime.now().strftime("%Y-%m-%d")
-    platforms = defaultdict(Counter)
+    platforms: dict[str, Counter[str]] = defaultdict(Counter)
     bank = 0
     try:
         bank = len(json.loads((root / "answers.json").read_text(encoding="utf-8")))
@@ -487,7 +487,7 @@ def _build_session_report(root: Path) -> dict[str, Any]:
     except Exception:
         pass
 
-    rows = []
+    rows: list[dict[str, Any]] = []
     for p, c in sorted(platforms.items(), key=lambda kv: -kv[1]["submitted"]):
         rows.append({
             "platform": p,
@@ -496,7 +496,7 @@ def _build_session_report(root: Path) -> dict[str, Any]:
             "failed": c["failed"],
             "blocked": c["blocked"],
         })
-    total_submitted = sum(r["submitted"] for r in rows)
+    total_submitted = sum(int(r["submitted"]) for r in rows)
 
     return {
         "day": today,

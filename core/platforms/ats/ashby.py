@@ -7,11 +7,19 @@ import re
 from typing import Any
 from urllib.parse import urlparse
 
-from playwright.sync_api import Page
+from playwright.sync_api import Error as PlaywrightError, Page
 
 from core.common.browser import goto_with_retry
 from core.common import eligibility, evidence
-from core.common.form_filler import fill_form_fields, find_visible_submit_button, first_empty_required, is_expired_posting, is_visible_captcha
+from core.common.form_filler import (
+    dismiss_cookie_banner,
+    fill_form_fields,
+    find_visible_submit_button,
+    first_empty_required,
+    is_expired_posting,
+    is_visible_captcha,
+)
+from core.common.lifecycle import capture_submission_baseline, extract_visible_validation_error
 
 logger = logging.getLogger(__name__)
 
@@ -129,7 +137,16 @@ def apply_to_job(
     if not send:
         return {"status": "dry_run", "reason": "send_disabled", "url": job_url, "filled": filled}
 
-    submit_btn.click()
+    dismiss_cookie_banner(page)
+    baseline = capture_submission_baseline(page, page, confirm_re=_CONFIRM_RE)
+    if not baseline.baseline_available:
+        return {"status": "failed", "reason": "confirmation_baseline_unavailable", "url": job_url, "filled": filled}
+    try:
+        submit_btn.click()
+    except PlaywrightError as exc:
+        logger.warning("Ashby submit click outcome unknown (%s)", type(exc).__name__)
+        return {"status": "submission_unknown", "reason": "ashby_unknown_result_after_submit", "url": job_url, "filled": filled}
+
     body_text = ""
     for _ in range(6):
         page.wait_for_timeout(1000)
@@ -137,41 +154,36 @@ def apply_to_job(
             return {"status": "blocked", "reason": "captcha_after_submit", "url": job_url, "filled": filled}
         try:
             body_text = page.locator("body").inner_text()[:4000]
-        except Exception:
+        except PlaywrightError:
             body_text = ""
-        if "/submitted" in page.url.lower() or _CONFIRM_RE.search(body_text):
+        cur_path = (page.url or "").split("?", 1)[0].rstrip("/").lower()
+        path_confirmed = bool(cur_path and cur_path != baseline.old_path and "/submitted" in cur_path)
+        new_receipt = {m.casefold() for m in _CONFIRM_RE.findall(body_text)} - baseline.previous_matches
+        if path_confirmed or new_receipt:
             evidence.save_submission_evidence(page, job_url, "ashby", "ashby_submitted")
             return {"status": "submitted", "reason": "ashby_submitted", "url": job_url, "filled": filled}
         if "problem with the network connection" in body_text.lower():
             return {"status": "blocked", "reason": "ashby_antibot_or_network_block", "url": job_url, "filled": filled}
-        # A disappearing submit button is itself a success signal on Ashby: the
-        # form is replaced by the submitted state.
+        # Only treat a disappearing submit button as submitted when accompanied by NEW
+        # confirmation/receipt wording that was not already on the page before submit.
         try:
-            if find_visible_submit_button(page, _ASHBY_SUBMIT_SELECTORS) is None and any(
-                k in body_text.lower() for k in ("applied", "thank", "received", "in touch", "submitted")
+            if find_visible_submit_button(page, _ASHBY_SUBMIT_SELECTORS) is None and (
+                new_receipt or any(k in body_text.lower() for k in ("application was submitted", "thank you for applying", "we have received your application"))
+                and not baseline.previous_matches
             ):
                 evidence.save_submission_evidence(page, job_url, "ashby", "ashby_submitted_button_gone")
                 return {"status": "submitted", "reason": "ashby_submitted_button_gone", "url": job_url, "filled": filled}
-        except Exception:
+        except PlaywrightError:
             pass
 
-    err_text = ""
-    try:
-        err_el = page.locator('[role="alert"]:visible, [class*="error" i]:visible').first
-        if err_el.count():
-            err_text = (err_el.inner_text() or "").strip().splitlines()[0][:80]
-    except Exception:
-        pass
-
+    err_text = extract_visible_validation_error(page)
     if err_text:
         return {"status": "failed", "reason": f"ashby_validation: {err_text}", "url": job_url, "filled": filled}
 
-    # Submit was clicked but nothing confirmable appeared. Ashby often succeeds
-    # without a detectable message, so this is AMBIGUOUS, not a failure: retrying
-    # it would create a duplicate application. Record it as unknown and let the
-    # run-level guard skip it forever (run.py treats "no_confirmation" as done).
+    # Submit was clicked but nothing confirmable appeared: record as submission_unknown
+    # so the run-level guard excludes it from automatic retries until reconciled.
     return {
-        "status": "skipped",
+        "status": "submission_unknown",
         "reason": "ashby_unknown_result_after_submit",
         "url": job_url,
         "filled": filled,

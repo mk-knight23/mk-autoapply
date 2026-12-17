@@ -2,18 +2,21 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import sys
 from pathlib import Path
 from typing import Any
 
-from playwright.sync_api import FrameLocator, Locator, Page
+from playwright.sync_api import Error as PlaywrightError, FrameLocator, Locator, Page
 
 from core.common import guards
 from core.common.answers import lookup, record_unknown
 from core.common.cover_letters import generate as generate_cover_letter
 from core.common.resumes import select_resume_for_job
+
+logger = logging.getLogger(__name__)
 
 _PROFILE_FIELD_MAP: dict[str, tuple[str, ...]] = {
     "firstName": ("first name", "given name", "fname", "first_name"),
@@ -555,8 +558,6 @@ def _resolve_field_answer(
         return "Remote (Open to Relocation)"
     if any(k in low for k in ("what is your address", "mailing address", "home address", "street address")):
         return "Pune, Maharashtra, India"
-    if "programming languages" in low:
-        return "Python (Expert, 3+ yrs), TypeScript/JavaScript (Advanced, 3+ yrs), SQL (Advanced)"
     if "level of proficiency" in low and ("english" in low or "language" in low):
         return "Professional / Fluent (C1)"
     if "which of these have you used" in low or "ai language/framework" in low:
@@ -931,7 +932,7 @@ def _keyboard_pick(cb, page, root, text: str, ans_low: str) -> bool:
                     match_idx = j
                     break
             if os.environ.get("MK_DEBUG_FILL"):
-                print(f"[DEBUG kbpick] ans_low={ans_low!r} opts={opts.count()} match_idx={match_idx}", flush=True)
+                logger.debug("[DEBUG kbpick] ans_low=%r opts=%d match_idx=%d", ans_low, opts.count(), match_idx)
             if match_idx >= 0:
                 for _ in range(match_idx):
                     page.keyboard.press("ArrowDown")
@@ -955,7 +956,7 @@ def _keyboard_pick(cb, page, root, text: str, ans_low: str) -> bool:
         opts = _menu_options(root)
         texts = _option_texts(opts)[:10]
         if os.environ.get("MK_DEBUG_FILL"):
-            print(f"[DEBUG kbpick-type] text={text!r} opts={texts!r}", flush=True)
+            logger.debug("[DEBUG kbpick-type] text=%r opts=%r", text, texts)
         if texts and _option_matches(texts[0].lower(), ans_low):
             page.keyboard.press("Enter")
             page.wait_for_timeout(200)
@@ -985,7 +986,6 @@ def _commit_dropdown_choice(page: Page, root: Page | FrameLocator | Locator, ans
     if not ans_low:
         return False
 
-    option_sel = '[role="listbox"] [role="option"]:visible, [role="option"]:visible'
     for attempt in range(3):
         try:
             opts = _menu_options(root)
@@ -1046,8 +1046,11 @@ def fill_form_fields(
                 fi.set_input_files(str(Path(resume_path).resolve()))
                 filled += 1
                 page.wait_for_timeout(400)
-            except Exception:
-                pass
+            except (PlaywrightError, OSError) as exc:
+                logger.warning("Form file upload failed (%s)", type(exc).__name__)
+                is_req_file = fi.get_attribute("required") is not None or fi.get_attribute("aria-required") == "true"
+                if require_all_required or is_req_file:
+                    return False, filled, "resume_upload_failed"
         elif fi.get_attribute("required") is not None and require_all_required:
             return False, filled, "manual_upload_required"
 
@@ -1094,11 +1097,17 @@ def fill_form_fields(
                     if verified:
                         filled += 1
                     else:
-                        print(f"[DBG fill-verify] stuck value on {label_text[:60]!r}: wanted {fill_val[:40]!r}", flush=True)
+                        logger.debug("stuck value on %r: wanted %r", label_text[:60], fill_val[:40])
+                        is_req_text = (
+                            field.get_attribute("required", timeout=1500) is not None
+                            or field.get_attribute("aria-required", timeout=1500) == "true"
+                        )
+                        if require_all_required and is_req_text:
+                            return False, filled, f"field_fill_failed: {label_text}"
                     if "pick date" in ph_low:
                         page.keyboard.press("Escape")
-                except Exception:
-                    pass
+                except PlaywrightError as exc:
+                    logger.debug("Text field fill error on %r: %s", label_text[:60], type(exc).__name__)
             else:
                 record_unknown(label_text, answer_bank, path=answers_path)
                 is_required = (
@@ -1113,16 +1122,21 @@ def fill_form_fields(
                         try:
                             field.fill("N/A")
                             filled += 1
-                            print(f"[never-skip] filled N/A: {label_text[:70]!r}", flush=True)
+                            logger.info("[never-skip] filled N/A: %r", label_text[:70])
                             continue
-                        except Exception:
+                        except PlaywrightError:
                             pass
-                    _dbg = f"[DBG text] label={label_text!r} type={field.get_attribute('type', timeout=1500)!r} name={field.get_attribute('name', timeout=1500)!r} id={field.get_attribute('id', timeout=1500)!r}"
-                    print(_dbg, flush=True)
+                    logger.debug(
+                        "unanswered required text label=%r type=%r name=%r id=%r",
+                        label_text,
+                        field.get_attribute("type", timeout=1500),
+                        field.get_attribute("name", timeout=1500),
+                        field.get_attribute("id", timeout=1500),
+                    )
                     return False, filled, f"unanswered_required_question: {label_text}"
-        except Exception as _exc:
+        except PlaywrightError as _exc:
             # Stale/detached locator after DOM re-render — skip this field, keep going.
-            print(f"[DBG text-skip] idx={idx} err={str(_exc).splitlines()[0][:120]}", flush=True)
+            logger.debug("text-skip idx=%d err=%s", idx, str(_exc).splitlines()[0][:120])
             continue
 
     # 3. Native <select> elements
@@ -1138,10 +1152,12 @@ def fill_form_fields(
             continue
         ans = resolve_field_answer(label_text, answer_bank, profile, company=company, job_title=job_title)
         if ans:
+            selected_ok = False
             try:
                 sel.select_option(label=ans)
                 filled += 1
-            except Exception:
+                selected_ok = True
+            except PlaywrightError:
                 opts = sel.locator("option")
                 ans_low = ans.strip().lower()
                 for j in range(opts.count()):
@@ -1150,19 +1166,26 @@ def fill_form_fields(
                         try:
                             sel.select_option(label=opt_txt)
                             filled += 1
-                        except Exception:
+                            selected_ok = True
+                        except PlaywrightError:
                             pass
                         break
+            if not selected_ok and require_all_required and (
+                sel.get_attribute("required") is not None or sel.get_attribute("aria-required") == "true"
+            ):
+                return False, filled, f"unanswered_required_question: {label_text}"
         else:
             record_unknown(label_text, answer_bank, path=answers_path)
-            if require_all_required and sel.get_attribute("required") is not None:
+            if require_all_required and (
+                sel.get_attribute("required") is not None or sel.get_attribute("aria-required") == "true"
+            ):
                 _opts = []
                 try:
                     _o = sel.locator("option")
                     _opts = [(_o.nth(k).inner_text() or "").strip() for k in range(min(_o.count(), 8))]
-                except Exception:
+                except PlaywrightError:
                     pass
-                print(f"[DBG select] label={label_text!r} name={sel.get_attribute('name')!r} id={sel.get_attribute('id')!r} options={_opts}", flush=True)
+                logger.debug("unanswered select label=%r name=%r id=%r options=%r", label_text, sel.get_attribute("name"), sel.get_attribute("id"), _opts)
                 return False, filled, f"unanswered_required_question: {label_text}"
 
     # 4. React-Select / ARIA combobox inputs (input[role="combobox"] / button[role="combobox"])
@@ -1197,7 +1220,7 @@ def fill_form_fields(
                 or "*" in label_text
             )
             if require_all_required and is_req:
-                print(f"[DBG combo] label={label_text!r} id={cb.get_attribute('id')!r} aria-label={cb.get_attribute('aria-label')!r}", flush=True)
+                logger.debug("[DBG combo] label=%r id=%r aria-label=%r", label_text, cb.get_attribute("id"), cb.get_attribute("aria-label"))
                 return False, filled, f"unanswered_required_question: {label_text}"
             continue
         try:
@@ -1229,7 +1252,7 @@ def fill_form_fields(
             ans_low = ans.strip().lower()
             picked = False
             if os.environ.get("MK_DEBUG_FILL"):
-                print(f"[DEBUG combo-open] {label_text[:50]!r} opts={opts.count()} texts={_option_texts(opts)[:5]!r}", flush=True)
+                logger.debug("[DEBUG combo-open] %r opts=%d texts=%r", label_text[:50], opts.count(), _option_texts(opts)[:5])
             if opts.count() == 0:
                 # Long embedded Greenhouse iframes are never "stable" for Playwright's
                 # scroll-into-view check, so pointer clicks time out silently and the
@@ -1350,13 +1373,17 @@ def fill_form_fields(
                 if require_all_required and is_req:
                     return False, filled, f"unanswered_required_question: {label_text}"
             if os.environ.get("MK_DEBUG_FILL"):
-                print(
-                    f"[DEBUG combo] {label_text[:55]!r} ans={ans!r} opts={opts.count()} picked={picked} value={_combo_value_text(cb)!r}",
-                    flush=True,
+                logger.debug(
+                    "[DEBUG combo] %r ans=%r opts=%d picked=%s value=%r",
+                    label_text[:55],
+                    ans,
+                    opts.count(),
+                    picked,
+                    _combo_value_text(cb),
                 )
         except Exception as _combo_exc:
             if os.environ.get("MK_DEBUG_FILL"):
-                print(f"[DEBUG combo-exc] {label_text[:60]!r}: {str(_combo_exc).splitlines()[0][:140]}", flush=True)
+                logger.debug("[DEBUG combo-exc] %r: %s", label_text[:60], str(_combo_exc).splitlines()[0][:140])
             try:
                 page.keyboard.press("Escape")
             except Exception:
@@ -1451,7 +1478,7 @@ def fill_form_fields(
                 )
             except Exception:
                 pass
-            print(f"[DBG radio] q={q_text!r} ans={ans!r} options={_ropts}", flush=True)
+            logger.debug("[DBG radio] q=%r ans=%r options=%r", q_text, ans, _ropts)
             return False, filled, f"unanswered_required_question: {q_text}"
 
     # 5b. Ashby / React Yes-No toggle button groups inside [class*="fieldEntry"]

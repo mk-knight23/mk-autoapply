@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -12,11 +13,24 @@ import urllib.error
 import urllib.request
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator
+from typing import Iterator, Literal
 
 from playwright.sync_api import BrowserContext, Page, sync_playwright
 
+from core.common.errors import record_suppressed
+
 DEFAULT_CDP_PORT = 9222
+
+
+def resolve_cdp_port(default: int = DEFAULT_CDP_PORT) -> int:
+    """Return the CDP port from MK_CDP_PORT, then PORT, falling back to the local default."""
+    for key in ("MK_CDP_PORT", "PORT"):
+        raw = os.environ.get(key, "").strip()
+        if raw.isdigit():
+            port = int(raw)
+            if 0 < port < 65536:
+                return port
+    return default
 _CDP_LOCK = threading.Lock()
 CHROME_ARGS = [
     "--disable-blink-features=AutomationControlled",
@@ -123,8 +137,8 @@ def _ensure_page_target(port: int = DEFAULT_CDP_PORT) -> None:
         req = urllib.request.Request(f"http://127.0.0.1:{port}/json/new?about:blank", method="PUT")
         urllib.request.urlopen(req, timeout=2.0).read()
         time.sleep(0.4)
-    except Exception:
-        pass
+    except Exception as _suppressed_exc:
+        record_suppressed("core.common.browser._ensure_page_target", _suppressed_exc)
 
 
 @contextmanager
@@ -200,7 +214,7 @@ def goto_with_retry(
     url: str,
     attempts: int = 3,
     timeout: int = 30000,
-    wait_until: str = "domcontentloaded",
+    wait_until: Literal["commit", "domcontentloaded", "load", "networkidle"] | None = "domcontentloaded",
 ) -> None:
     """page.goto with backoff, because navigation, not forms, was the top ATS failure.
 

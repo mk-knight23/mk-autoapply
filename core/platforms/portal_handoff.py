@@ -22,9 +22,7 @@ from core.common.logger import get_logger
 from core.common.overlays import dismiss_cookie_consent
 from core.platforms.indeed.driver import (
     _await_apply_tab,
-    _is_submitted_anywhere,
     apply_to_job as indeed_apply,
-    extract_job_id_from_url,
 )
 
 logger = get_logger(__name__)

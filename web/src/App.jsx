@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   LayoutDashboard,
   Layers,
@@ -33,7 +33,7 @@ export default function App() {
   const [liveMode, setLiveMode] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
 
-  const syncFromLiveServer = async () => {
+  const syncFromLiveServer = useCallback(async () => {
     setRefreshing(true)
     try {
       const res = await fetch('/api/overview')
@@ -47,10 +47,24 @@ export default function App() {
     } finally {
       setRefreshing(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
-    syncFromLiveServer()
+    let cancelled = false
+    fetch('/api/overview')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((fresh) => {
+        if (!cancelled && fresh) {
+          setData(fresh)
+          setLiveMode(true)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLiveMode(false)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   return (

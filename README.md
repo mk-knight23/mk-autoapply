@@ -10,17 +10,17 @@ records proof — across job boards and employer ATS platforms.
 [![Playwright](https://img.shields.io/badge/Playwright-CDP-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![Tests](https://img.shields.io/badge/tests-unittest-informational)](tests/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.0.17-success)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.0.18-success)](CHANGELOG.md)
 
-> Reference deployment: **3,000+ confirmed submissions**, 502-rule answer bank, 178-test
-> suite, requisition-level duplicate prevention (platform job id / canonical URL / ATS
-> requisition id / normalised company+title). Every number comes from an append-only
-> ledger, not a marketing page.
+> Reference deployment: **3,000+ confirmed submissions**, 502-rule answer bank, 203-test
+> suite (191 unit + 12 Playwright Chromium integration tests), requisition-level duplicate
+> prevention (platform job id / canonical URL / ATS requisition id / normalised company+title).
+> Every number comes from an append-only ledger, not a marketing page.
 
 **Live showcase:** https://mk-knight23.github.io/mk-autoapply/ — gold & sky-blue telemetry
 console built straight from `applications.csv` (snapshot refreshed 2026-12-17).
 
-**Version:** `v1.0.17` — International platform expansion (2026-12-18). Authoritative source:
+**Version:** `v1.0.18` — Engineering stabilization, confirmation lifecycle, browser CI & benchmarks (2026-12-17). Authoritative source:
 the repo-root [`VERSION`](VERSION); parity checked by
 `scripts/ops/version_sync.py --check`. Release history: [`CHANGELOG.md`](CHANGELOG.md) ·
 process: [`docs/RELEASE_PROCESS.md`](docs/RELEASE_PROCESS.md).
@@ -272,7 +272,7 @@ If a platform rate-limits you, stop — that is a signal, not an obstacle. See [
 core/        drivers, form filler, answer engine, queue, throttle, geo, profile-first gate
 scripts/     run.py, ops/ (profile_setup, supervise, version_sync, answer_gaps), scrapers, setup, web
 web/         React showcase (Vite) + live telemetry API + SEO metadata
-tests/       unittest suite (96 tests)
+tests/       unittest suite (191 unit + 12 Playwright browser integration tests)
 docs/        boundaries, architecture, operations, playbooks, roadmap, release process
 extension/   MV3 helper extension
 assets/      screenshots and media

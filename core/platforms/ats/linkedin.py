@@ -7,9 +7,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
-from playwright.sync_api import Locator, Page
+from playwright.sync_api import Error as PlaywrightError, Locator, Page
 
+from core.common import evidence
 from core.common.answers import lookup, record_unknown
+from core.common.lifecycle import capture_submission_baseline, verify_post_submit_outcome
 from core.common.logger import get_logger, log_health
 
 logger = get_logger(__name__)
@@ -273,12 +275,31 @@ def apply_easy_apply(
                         "application_id": "",
                         "url": job_url,
                     }
-                submit_btn.first.click()
-                time.sleep(1.0)
+                baseline = capture_submission_baseline(page, page)
+                try:
+                    submit_btn.first.click()
+                except PlaywrightError as exc:
+                    logger.warning("LinkedIn submit click outcome unknown (%s)", type(exc).__name__)
+                    return {
+                        "status": "submission_unknown",
+                        "reason": "linkedin_no_confirmation",
+                        "application_id": "",
+                        "url": job_url,
+                    }
+                status, reason = verify_post_submit_outcome(
+                    page,
+                    page,
+                    baseline,
+                    platform="linkedin",
+                    poll_attempts=3,
+                    poll_interval_ms=800,
+                )
+                if status == "submitted":
+                    evidence.save_submission_evidence(page, job_url, "linkedin", "linkedin_submitted")
                 return {
-                    "status": "submitted",
-                    "reason": "",
-                    "application_id": str(job_id),
+                    "status": status,
+                    "reason": "" if status == "submitted" else reason,
+                    "application_id": str(job_id) if status == "submitted" else "",
                     "url": job_url,
                 }
 

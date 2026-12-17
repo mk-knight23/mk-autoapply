@@ -8,8 +8,9 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
-from playwright.sync_api import Locator, Page
+from playwright.sync_api import Error as PlaywrightError, Locator, Page
 
+from core.common import evidence
 from core.common.cover_letters import generate as generate_cover_letter
 from core.common.company_guard import guard_reason as company_guard_reason
 from core.common.form_filler import (
@@ -19,6 +20,7 @@ from core.common.form_filler import (
     find_visible_submit_button,
     is_visible_captcha,
 )
+from core.common.lifecycle import capture_submission_baseline, extract_visible_validation_error
 from core.common.logger import get_logger
 from core.common.resumes import select_resume_for_job
 from core.platforms.ats.overflow import record_overflow_url
@@ -489,19 +491,19 @@ def setup_profile(page: Page, profile: dict[str, Any], resume_path: str = "./res
                     )
                     if val_cur:
                         continue
-                    choice = None
+                    choice_opt: str | None = None
                     if "gender" in lbl:
-                        choice = "Male"
+                        choice_opt = "Male"
                     elif "hispanic" in lbl:
-                        choice = "No"
+                        choice_opt = "No"
                     elif "race" in lbl:
-                        choice = "Asian"
+                        choice_opt = "Asian"
                     elif "veteran" in lbl:
-                        choice = "I am not a protected veteran"
+                        choice_opt = "I am not a protected veteran"
                     elif "disability" in lbl:
-                        choice = "No, I do not have a disability"
-                    if choice:
-                        _fill_react_select(dlg, page, cb, choice)
+                        choice_opt = "No, I do not have a disability"
+                    if choice_opt:
+                        _fill_react_select(dlg, page, cb, choice_opt)
                         page.wait_for_timeout(300)
             if _save_and_close_modal(page, dlg):
                 updated.append("voluntary_self_identification")
@@ -648,8 +650,9 @@ def apply_to_job(
             try:
                 res_input.set_input_files(str(Path(resume_path).resolve()))
                 page.wait_for_timeout(500)
-            except Exception:
-                pass
+            except (PlaywrightError, OSError) as exc:
+                logger.warning("MyGreenhouse resume upload failed (%s)", type(exc).__name__)
+                return {"status": "failed", "reason": "resume_upload_failed", "url": job_url}
 
     # Optionally attach generated cover letter text via Enter manually if button is visible
     manual_cl = form_root.locator('button[aria-label="Enter cover letter manually."]').first
@@ -703,8 +706,16 @@ def apply_to_job(
     if not send:
         return {"status": "dry_run", "reason": "send_disabled", "url": job_url, "filled": filled}
 
+    baseline = capture_submission_baseline(page, page, confirm_re=_CONFIRM_RE)
+    if not baseline.baseline_available:
+        return {"status": "failed", "reason": "confirmation_baseline_unavailable", "url": job_url, "filled": filled}
+
     submit_btn.scroll_into_view_if_needed()
-    submit_btn.click(timeout=5000)
+    try:
+        submit_btn.click(timeout=5000)
+    except PlaywrightError as exc:
+        logger.warning("MyGreenhouse submit click outcome unknown (%s)", type(exc).__name__)
+        return {"status": "submission_unknown", "reason": "mygreenhouse_no_confirmation", "url": job_url, "filled": filled}
 
     body_text = ""
     for _ in range(6):
@@ -713,28 +724,24 @@ def apply_to_job(
             return {"status": "blocked", "reason": "captcha_after_submit", "url": job_url, "filled": filled}
         try:
             body_text = (page.locator("body").inner_text() or "")[:18000]
-        except Exception:
+        except PlaywrightError:
             body_text = ""
-        cur_low = (page.url or "").lower()
+        cur_path = (page.url or "").split("?", 1)[0].rstrip("/").lower()
         body_low = body_text.lower()
         if "verification code" in body_low or "security code" in body_low:
             return {"status": "skipped", "reason": "greenhouse_email_verification_required", "url": job_url, "filled": filled}
         form_gone = page.locator("form#application-form").count() == 0
-        if (
-            "/confirmation" in cur_low
-            or "/applications/" in cur_low
-            or _CONFIRM_RE.search(body_text)
-            or (form_gone and ("applied · just now" in body_low or "applied" in body_low))
-        ):
+        path_confirmed = bool(
+            cur_path
+            and cur_path != baseline.old_path
+            and (cur_path.endswith("/confirmation") or "/applications/" in cur_path)
+        )
+        new_receipt = {m.casefold() for m in _CONFIRM_RE.findall(body_text)} - baseline.previous_matches
+        if path_confirmed or new_receipt or (form_gone and ("applied · just now" in body_low or "you applied" in body_low)):
+            evidence.save_submission_evidence(page, job_url, "mygreenhouse", "mygreenhouse_submitted")
             return {"status": "submitted", "reason": "mygreenhouse_submitted", "url": job_url, "filled": filled}
 
-    err_text = ""
-    try:
-        err_el = form_root.locator('[role="alert"]:visible, [class*="error" i]:visible').first
-        if err_el.count():
-            err_text = (err_el.inner_text() or "").strip().splitlines()[0][:100]
-    except Exception:
-        pass
+    err_text = extract_visible_validation_error(form_root, page)
     if err_text:
-        return {"status": "skipped", "reason": f"unanswered_required_question: {err_text}", "url": job_url, "filled": filled}
-    return {"status": "failed", "reason": "mygreenhouse_no_confirmation", "url": job_url, "filled": filled}
+        return {"status": "failed", "reason": f"mygreenhouse_validation: {err_text}", "url": job_url, "filled": filled}
+    return {"status": "submission_unknown", "reason": "mygreenhouse_no_confirmation", "url": job_url, "filled": filled}

@@ -1,5 +1,5 @@
-import React, { useState } from 'react'
-import { GitBranch, ArrowRight, FolderTree, FileCode2, BookOpen, Puzzle, Terminal } from 'lucide-react'
+import { useState } from 'react'
+import { GitBranch, ArrowRight, FolderTree, FileCode2, BookOpen, Terminal } from 'lucide-react'
 
 const PIPELINE_STEPS = [
   {

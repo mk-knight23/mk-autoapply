@@ -28,7 +28,9 @@ from core.platforms.ats_secondary.client import (  # noqa: E402
 
 
 def seeds() -> tuple[set[str], set[str], set[str]]:
-    sr, bz, bb = set(), set(), set()
+    sr: set[str] = set()
+    bz: set[str] = set()
+    bb: set[str] = set()
     q = ROOT / "queue" / "ats_overflow.jsonl"
     if not q.exists():
         return sr, bz, bb

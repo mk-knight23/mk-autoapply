@@ -535,17 +535,22 @@ def lookup(question: str, answers: dict[str, str], fuzzy_threshold: float = 0.85
             return val
         normalized_index[norm_key] = val
 
-    best_ratio = 0.0
-    best_val: str | None = None
-    for norm_key, val in normalized_index.items():
-        if not _fuzzy_topic_ok(norm_q, norm_key):
-            continue
-        ratio = difflib.SequenceMatcher(None, norm_q, norm_key).ratio()
-        if ratio > fuzzy_threshold and ratio > best_ratio:
-            best_ratio = ratio
-            best_val = val
-    if best_val is not None:
-        return best_val
+    if fuzzy_threshold < 1.0:
+        best_ratio = 0.0
+        best_val: str | None = None
+        matcher = difflib.SequenceMatcher(None, "", norm_q)
+        for norm_key, val in normalized_index.items():
+            if not _fuzzy_topic_ok(norm_q, norm_key):
+                continue
+            matcher.set_seq1(norm_key)
+            if matcher.real_quick_ratio() <= fuzzy_threshold or matcher.quick_ratio() <= fuzzy_threshold:
+                continue
+            ratio = matcher.ratio()
+            if ratio > fuzzy_threshold and ratio > best_ratio:
+                best_ratio = ratio
+                best_val = val
+        if best_val is not None:
+            return best_val
 
     for pattern, canonical_keys in _INTENT_CANONICAL_KEYS:
         if pattern.search(norm_q):

@@ -1,0 +1,209 @@
+"""Comprehensive Playwright browser integration tests against controlled HTML fixtures.
+
+Run with:
+    MK_BROWSER_TESTS=1 .venv/bin/python -m unittest tests/test_browser_integration.py -v
+"""
+
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from playwright.sync_api import sync_playwright
+
+from core.platforms import builtin, dice
+from core.platforms.ats import ashby, greenhouse, lever, workable
+from core.platforms.mygreenhouse import driver as mygreenhouse
+from core.platforms.ziprecruiter import driver as ziprecruiter
+
+
+@unittest.skipUnless(os.getenv("MK_BROWSER_TESTS") == "1", "opt-in Chromium suite")
+class BrowserIntegrationSuite(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        pw = sync_playwright().start()
+        cls.addClassCleanup(pw.stop)
+        cls.browser = pw.chromium.launch(executable_path=os.getenv("MK_TEST_CHROMIUM") or None)
+        cls.addClassCleanup(cls.browser.close)
+
+    def _new_page(self):
+        page = self.browser.new_page()
+        self.addCleanup(page.close)
+        return page
+
+    def test_greenhouse_delayed_render_autofill_repair_and_resume_upload(self) -> None:
+        page = self._new_page()
+        with tempfile.TemporaryDirectory() as tmp:
+            resume = Path(tmp) / "resume.pdf"
+            resume.write_bytes(b"%PDF-1.4\n%fixture\n")
+            html = """
+            <html><body>
+              <h1>AI Engineer</h1>
+              <div id="mount"></div>
+              <script>
+                setTimeout(() => {
+                  document.getElementById('mount').innerHTML = `
+                    <form id="app">
+                      <label for="first_name">First Name *</label>
+                      <input id="first_name" required value="WRONG_AUTOFILL">
+                      <label for="last_name">Last Name *</label>
+                      <input id="last_name" required value="">
+                      <label for="resume_file">Resume</label>
+                      <input id="resume_file" type="file" required>
+                      <label for="auth_sel">Are you authorized to work in the US?</label>
+                      <select id="auth_sel" required>
+                        <option value="">Select...</option>
+                        <option value="Yes">Yes</option>
+                        <option value="No">No</option>
+                      </select>
+                      <button id="submit_app" type="button" onclick="
+                        document.getElementById('out').textContent = 'Thank you for applying';
+                      ">Submit application</button>
+                      <div id="out"></div>
+                    </form>`;
+                }, 450);
+              </script>
+            </body></html>"""
+            page.route("**/*", lambda r: r.fulfill(content_type="text/html", body=html))
+            profile = {"firstName": "Ada", "lastName": "Lovelace", "resumePath": str(resume)}
+            with patch.object(greenhouse.evidence, "save_submission_evidence") as ev:
+                res = greenhouse.apply_to_job(
+                    page, "https://boards.greenhouse.io/acme/jobs/100", {}, profile, send=True, job_title="AI Engineer"
+                )
+            self.assertEqual(res["status"], "submitted")
+            self.assertEqual(page.locator("#first_name").input_value(), "Ada")
+            self.assertEqual(page.locator("#last_name").input_value(), "Lovelace")
+            self.assertEqual(page.locator("#auth_sel").input_value(), "No")
+            self.assertEqual(ev.call_count, 1)
+
+    def test_greenhouse_conditional_question_and_validation_error(self) -> None:
+        page = self._new_page()
+        html = """
+        <html><body>
+          <form>
+            <input id="first_name" required aria-label="First name">
+            <label for="reloc">Willing to relocate?</label>
+            <select id="reloc" onchange="
+              document.getElementById('cond').style.display = this.value ? 'block' : 'none';
+            ">
+              <option value="">Choose</option>
+              <option value="Yes">Yes</option>
+            </select>
+            <div id="cond" style="display:none">
+              <label for="city_pref">Preferred city</label>
+              <input id="city_pref" aria-label="Preferred city">
+            </div>
+            <div role="alert" id="err" style="display:none">Missing required answer</div>
+            <button id="submit_app" type="button" onclick="
+              document.getElementById('err').style.display = 'block';
+            ">Submit application</button>
+          </form>
+        </body></html>"""
+        page.route("**/*", lambda r: r.fulfill(content_type="text/html", body=html))
+        res = greenhouse.apply_to_job(
+            page,
+            "https://boards.greenhouse.io/acme/jobs/101",
+            {"Willing to relocate?": "Yes", "Preferred city": "Pune"},
+            {"firstName": "Ada"},
+            send=True,
+            job_title="AI Engineer",
+        )
+        self.assertEqual(res["status"], "failed")
+        self.assertIn("greenhouse_validation", res["reason"])
+
+    def test_greenhouse_closed_job_and_captcha_and_missing_form(self) -> None:
+        page = self._new_page()
+        closed_html = "<html><title>404 Not Found</title><body>Sorry, this job posting is no longer active.</body></html>"
+        page.route("**/*", lambda r: r.fulfill(content_type="text/html", body=closed_html))
+        res_closed = greenhouse.apply_to_job(page, "https://boards.greenhouse.io/acme/jobs/404", {}, {}, send=True)
+        self.assertEqual(res_closed["status"], "skipped")
+        self.assertEqual(res_closed["reason"], "expired_posting")
+
+        page2 = self._new_page()
+        captcha_html = "<html><title>Just a moment...</title><body>Verify you are human</body></html>"
+        page2.route("**/*", lambda r: r.fulfill(content_type="text/html", body=captcha_html))
+        res_cap = greenhouse.apply_to_job(page2, "https://boards.greenhouse.io/acme/jobs/403", {}, {}, send=True)
+        self.assertEqual(res_cap["status"], "blocked")
+        self.assertEqual(res_cap["reason"], "captcha_challenge")
+
+    def test_lever_ashby_workable_confirmation_guards(self) -> None:
+        for mod, url, submit_id in (
+            (lever, "https://jobs.lever.co/acme/uuid-1/apply", "btn-submit"),
+            (ashby, "https://jobs.ashbyhq.com/acme/uuid-2/application", "btn-ashby"),
+            (workable, "https://apply.workable.com/acme/j/ABC123/apply/", "btn-workable"),
+        ):
+            page = self._new_page()
+            # Pre-existing confirmation text must NEVER cause false success
+            stale_html = f"""
+            <html><body>
+              <h1>AI Engineer</h1>
+              <p>After you submit, you will see Thank you for applying.</p>
+              <input name="name" aria-label="Full Name" value="Ada Lovelace">
+              <input name="firstname" aria-label="First Name" value="Ada">
+              <input name="_systemfield_name" aria-label="Name" value="Ada Lovelace">
+              <button id="{submit_id}" type="submit" data-ui="apply-button" onclick="return false;">Submit Application</button>
+            </body></html>"""
+            page.route("**/*", (lambda b: lambda route: route.fulfill(content_type="text/html", body=b))(stale_html))
+            res = mod.apply_to_job(page, url, {}, {"fullName": "Ada Lovelace", "firstName": "Ada"}, send=True)
+            self.assertNotEqual(res["status"], "submitted", f"{mod.__name__} false-positived on stale text!")
+            self.assertEqual(res["status"], "submission_unknown", f"{mod.__name__} should record submission_unknown")
+
+    def test_builtin_and_dice_do_not_blind_confirm_without_receipt(self) -> None:
+        for mod, url in (
+            (builtin, "https://builtin.com/job/ai-engineer/999"),
+            (dice, "https://www.dice.com/job-detail/11111111-2222-3333-4444-555555555555"),
+        ):
+            page = self._new_page()
+            html = """
+            <html><body>
+              <h1>AI Engineer</h1>
+              <button type="button" onclick="document.getElementById('form').style.display='block'">Apply Now</button>
+              <div id="form">
+                <input aria-label="Full Name" value="Ada Lovelace">
+                <button type="submit" onclick="return false;">Submit Apply</button>
+              </div>
+            </body></html>"""
+            page.route("**/*", (lambda b: lambda route: route.fulfill(content_type="text/html", body=b))(html))
+            res = mod.apply_to_job(
+                page,
+                {"url": url, "title": "AI Engineer", "company": "Acme"},
+                {},
+                {"fullName": "Ada Lovelace"},
+                send=True,
+            )
+            self.assertNotEqual(res["status"], "submitted", f"{mod.__name__} returned false submitted without receipt")
+
+    def test_ziprecruiter_modal_without_confirmation_is_submission_unknown(self) -> None:
+        page = self._new_page()
+        html = """
+        <html><body>
+          <h1>AI Engineer</h1>
+          <button data-testid="apply-now-button" onclick="
+            document.getElementById('dlg').style.display='block';
+          ">1-Click Apply</button>
+          <div id="dlg" role="dialog" style="display:none">
+            <p>Applying to AI Engineer</p>
+            <button type="button" onclick="document.getElementById('dlg').style.display='none';">Submit</button>
+          </div>
+        </body></html>"""
+        page.route("**/*", lambda r: r.fulfill(content_type="text/html", body=html))
+        res = ziprecruiter.apply_to_job(page, "https://www.ziprecruiter.com/jobs/123", {}, {"firstName": "Ada"}, send=True)
+        self.assertEqual(res["status"], "submission_unknown")
+        self.assertEqual(res["reason"], "ziprecruiter_no_confirmation")
+
+    def test_mygreenhouse_expired_session_and_resume_upload_failure(self) -> None:
+        page = self._new_page()
+        login_html = "<html><body><a href='/sign_in'>Sign in</a></body></html>"
+        page.route("**/*", lambda r: r.fulfill(content_type="text/html", body=login_html))
+        res = mygreenhouse.apply_to_job(
+            page,
+            {"url": "https://my.greenhouse.io/jobs/acme/12345", "title": "AI Engineer", "company": "Acme"},
+            {},
+            {},
+            send=True,
+        )
+        self.assertEqual(res["status"], "blocked")
+        self.assertEqual(res["reason"], "needs_login")

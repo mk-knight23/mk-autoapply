@@ -9,12 +9,14 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlencode
 
-from playwright.sync_api import FrameLocator, Locator, Page
+from playwright.sync_api import Error as PlaywrightError, FrameLocator, Locator, Page
 
+from core.common import evidence
 from core.common.answers import record_unknown
 from core.common.company_guard import claim_for_application as company_claim, guard_reason as company_guard_reason
 from core.common.cover_letters import generate as generate_cover_letter
 from core.common.form_filler import _option_matches, resolve_field_answer
+from core.common.lifecycle import SubmissionBaseline, capture_submission_baseline, extract_visible_validation_error
 from core.common.logger import get_logger
 from core.common.overlays import dismiss_cookie_consent
 from core.common.resumes import select_resume_for_job
@@ -397,8 +399,10 @@ def _fill_smartapply_step(
         if resume_path and Path(resume_path).exists():
             try:
                 fi.set_input_files(str(Path(resume_path).resolve()))
-            except Exception:
-                pass
+            except (PlaywrightError, OSError) as exc:
+                logger.warning("Indeed resume upload failed (%s)", type(exc).__name__)
+                if fi.get_attribute("required") is not None:
+                    return False, "resume_upload_failed"
         elif fi.get_attribute("required") is not None:
             return False, "manual_upload_required"
 
@@ -456,10 +460,13 @@ def _fill_smartapply_step(
                 if never_skip and field.evaluate("el => el.tagName === 'TEXTAREA' || el.type === 'text'"):
                     try:
                         field.fill("N/A")
-                        with open(Path(answers_path).parent / "declined_answers.log", "a", encoding="utf-8") as fh:
-                            fh.write(f"{company} | {job_title} | {label_text[:120]}\n")
+                        if answers_path:
+                            declined_path = Path(answers_path).parent / "declined_answers.log"
+                            declined_path.parent.mkdir(parents=True, exist_ok=True)
+                            with open(declined_path, "a", encoding="utf-8") as fh:
+                                fh.write(f"{company} | {job_title} | {label_text[:120]}\n")
                         continue
-                    except Exception:
+                    except (PlaywrightError, OSError):
                         pass
                 return False, f"unanswered_required_question: {label_text}"
 
@@ -581,15 +588,15 @@ def _fill_smartapply_step(
                 r = radios.nth(ri)
                 rid = r.get_attribute("id") or ""
                 txt = ""
-                lbl = None
+                lbl_loc: Locator | None = None
                 if rid:
                     try:
                         cand = root.locator(f'label[for="{rid}"]')
                         if cand.count() > 0:
-                            lbl = cand.first
-                            txt = (lbl.inner_text() or "").strip()
-                    except Exception:
-                        lbl = None
+                            lbl_loc = cand.first
+                            txt = (lbl_loc.inner_text() or "").strip()
+                    except PlaywrightError:
+                        lbl_loc = None
                 if not txt:
                     txt = (r.get_attribute("aria-label") or "").strip()
                 if not txt:
@@ -597,14 +604,14 @@ def _fill_smartapply_step(
                         txt = (r.evaluate(
                             "el => (el.closest('label') ? el.closest('label').innerText : (el.parentElement ? el.parentElement.innerText : '')) || ''"
                         ) or "").strip()
-                    except Exception:
+                    except PlaywrightError:
                         txt = ""
                 option_texts.append(txt)
-                clickers.append(lbl if lbl is not None else r)
-            chosen = pick_option_text(option_texts, str(ans))
-            if chosen is not None:
+                clickers.append(lbl_loc if lbl_loc is not None else r)
+            chosen_opt = pick_option_text(option_texts, str(ans))
+            if chosen_opt is not None:
                 for oi, txt in enumerate(option_texts):
-                    if txt == chosen:
+                    if txt == chosen_opt:
                         try:
                             clickers[oi].click(timeout=3000)
                         except Exception:
@@ -765,7 +772,7 @@ def _await_apply_tab(page: Page, timeout_s: float = 12.0) -> Page:
     return page
 
 
-def _is_submitted_anywhere(page: Page) -> bool:
+def _is_submitted_anywhere(page: Page, baseline: SubmissionBaseline | None = None) -> bool:
     """Check every tab for a confirmation, then the current page.
 
     The wizard can spawn a second tab, so scoping the check to one page object reports
@@ -773,29 +780,29 @@ def _is_submitted_anywhere(page: Page) -> bool:
     """
     try:
         for candidate in page.context.pages:
-            if _is_submitted(candidate):
+            if _is_submitted(candidate, baseline=baseline):
                 return True
     except Exception:
         pass
-    return _is_submitted(page)
+    return _is_submitted(page, baseline=baseline)
 
 
-def _is_submitted(page: Page) -> bool:
+def _is_submitted(page: Page, baseline: SubmissionBaseline | None = None) -> bool:
     """Return True when SmartApply shows the post-application confirmation screen."""
     try:
-        url = (page.url or "").lower()
-        if "/post-apply" in url or "application-submitted" in url:
-            return True
-        txt = (page.evaluate("() => (document.body && document.body.innerText) ? document.body.innerText.slice(0, 2500) : ''") or "").lower()
-        return any(
-            phrase in txt
-            for phrase in (
-                "your application has been submitted",
-                "application submitted",
-                "you've applied to",
-                "you have applied to",
-            )
+        cur_path = (page.url or "").split("?", 1)[0].lower()
+        if "/post-apply" in cur_path or "application-submitted" in cur_path:
+            if baseline is None or cur_path != baseline.old_path:
+                return True
+        txt = (page.evaluate("() => (document.body && document.body.innerText) ? document.body.innerText.slice(0, 2500) : ''") or "")
+        confirm_rx = re.compile(
+            r"(your application has been submitted|application submitted|you've applied to|you have applied to)",
+            re.I,
         )
+        matches = {m.casefold() for m in confirm_rx.findall(txt)}
+        if baseline is not None:
+            return bool(matches - baseline.previous_matches)
+        return bool(matches)
     except Exception:
         return False
 
@@ -886,9 +893,12 @@ def apply_to_job(
     if "secure.indeed.com/auth" in (page.url or "").lower():
         return {"status": "skipped", "reason": "login_required", "url": page.url, "company": company}
 
+    submit_clicked = False
+    submit_baseline: SubmissionBaseline | None = None
     for _step in range(max_steps):
         # Success first: a confirmation page must never be read as "already applied".
-        if _is_submitted_anywhere(page):
+        if submit_clicked and _is_submitted_anywhere(page, baseline=submit_baseline):
+            evidence.save_submission_evidence(page, url, "indeed", "indeed_submitted")
             return {"status": "submitted", "reason": "", "application_id": job_id, "url": url, "company": company}
         if _already_applied(page):
             return {
@@ -933,32 +943,21 @@ def apply_to_job(
             'button[data-testid*="submit-application"], button:has-text("Submit your application"), button:has-text("Submit application")'
         ).first
         if submit_btn.count() > 0 and submit_btn.is_visible():
-            # Assisted mode: the form is complete, but a human presses Submit.
-            # Indeed's terms ban unattended automated applying and their own
-            # "Apply For Me" lost its automatic mode in Aug 2026 for the same
-            # reason — so the engine stops one click short by design.
-            if assisted:
-                return {
-                    "status": "awaiting_submit",
-                    "reason": "form_complete_review_and_submit",
-                    "application_id": job_id,
-                    "url": page.url,
-                    "company": company,
-                }
             dismiss_cookie_consent(page)
+            submit_baseline = capture_submission_baseline(root, page)
             clicked = False
             try:
                 submit_btn.scroll_into_view_if_needed(timeout=2500)
                 submit_btn.click(timeout=6000)
                 clicked = True
-            except Exception:
+            except PlaywrightError:
                 # A pointer-intercepted button (overlay, sticky footer) still accepts a
                 # direct DOM click. Measured on SimplyHired's handed-off review module,
                 # where the normal click timed out on every job.
                 try:
                     submit_btn.evaluate("el => el.click()")
                     clicked = True
-                except Exception:
+                except PlaywrightError:
                     clicked = False
             if not clicked:
                 return {
@@ -967,9 +966,16 @@ def apply_to_job(
                     "url": page.url,
                     "company": company,
                 }
+            submit_clicked = True
             page.wait_for_timeout(2500)
-            if _is_submitted_anywhere(page):
+            if _is_submitted_anywhere(page, baseline=submit_baseline):
+                evidence.save_submission_evidence(page, url, "indeed", "indeed_submitted")
                 return {"status": "submitted", "reason": "", "application_id": job_id, "url": url, "company": company}
+            if is_blocked(page):
+                return {"status": "blocked", "reason": "captcha_after_submit", "url": page.url, "company": company}
+            err_text = extract_visible_validation_error(root, page)
+            if err_text:
+                return {"status": "failed", "reason": f"indeed_validation: {err_text}", "url": page.url, "company": company}
             continue
 
         # One visible Continue among many hidden responsive duplicates: `.first` can be
@@ -1005,8 +1011,11 @@ def apply_to_job(
 
         break
 
-    if _is_submitted_anywhere(page):
+    if submit_clicked and _is_submitted_anywhere(page, baseline=submit_baseline):
+        evidence.save_submission_evidence(page, url, "indeed", "indeed_submitted")
         return {"status": "submitted", "reason": "", "application_id": job_id, "url": url, "company": company}
+    if submit_clicked:
+        return {"status": "submission_unknown", "reason": "modal_incomplete_after_submit", "url": url, "company": company}
     return {"status": "skipped", "reason": "modal_incomplete_after_submit", "url": url, "company": company}
 
 
@@ -1107,17 +1116,21 @@ def apply_from_search_pages(
     bank = answer_bank if answer_bank is not None else {}
     prof = profile or {}
     seen = set(already_ids or set())
-    counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0, "blocked": ""}
+    counts: dict[str, int] = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
+    blocked_reason = ""
     processed = 0
+
+    def _result_payload() -> dict[str, Any]:
+        return {**counts, "blocked": blocked_reason}
 
     for kw in keywords_list:
         for page_num in range(1, max(1, int(max_pages)) + 1):
             if stop_check and stop_check():
-                return counts
+                return _result_payload()
             if limit is not None and processed >= limit:
-                return counts
+                return _result_payload()
             if target_sent is not None and counts["submitted"] >= target_sent:
-                return counts
+                return _result_payload()
 
             search_url = build_search_url(
                 keywords=kw,
@@ -1132,12 +1145,12 @@ def apply_from_search_pages(
             page.wait_for_timeout(1600)
 
             if is_blocked(page):
-                counts["blocked"] = "captcha_or_cloudflare"
-                return counts
+                blocked_reason = "captcha_or_cloudflare"
+                return _result_payload()
 
             if send and not is_logged_in(page):
-                counts["blocked"] = "login_required"
-                return counts
+                blocked_reason = "login_required"
+                return _result_payload()
 
             card_loc = page.locator("[data-jk]")
             card_count = card_loc.count()
@@ -1147,14 +1160,14 @@ def apply_from_search_pages(
 
             for idx in range(card_count):
                 if stop_check and stop_check():
-                    return counts
+                    return _result_payload()
                 if limit is not None and processed >= limit:
-                    return counts
+                    return _result_payload()
                 if target_sent is not None and counts["submitted"] >= target_sent:
-                    return counts
+                    return _result_payload()
                 if is_blocked(page):
-                    counts["blocked"] = "captcha_or_cloudflare"
-                    return counts
+                    blocked_reason = "captcha_or_cloudflare"
+                    return _result_payload()
 
                 card = card_loc.nth(idx)
                 try:
@@ -1184,7 +1197,7 @@ def apply_from_search_pages(
                     view_url = f"{base_url.rstrip('/')}/viewjob?jk={jk}"
                     _gate = company_claim(company, owner="indeed", title=title, job_id=jk, platform="indeed")
                     if _gate:
-                        res = {
+                        res: dict[str, Any] = {
                             "job_id": jk,
                             "title": title,
                             "company": company,
@@ -1204,7 +1217,7 @@ def apply_from_search_pages(
 
                     pane = page.locator("#jobsearch-ViewjobPaneWrapper, main").last
                     if pane.locator('button:has-text("Applied"), span:has-text("Applied")').count() > 0:
-                        res: dict[str, Any] = {
+                        res = {
                             "job_id": jk,
                             "title": title,
                             "company": company,
@@ -1283,8 +1296,8 @@ def apply_from_search_pages(
                                 pass
 
                     if apply_res.get("reason") in ("blocked_captcha", "login_required"):
-                        counts["blocked"] = str(apply_res["reason"])
-                        return counts
+                        blocked_reason = str(apply_res["reason"])
+                        return _result_payload()
 
                     st = str(apply_res.get("status") or "failed")
                     res = {
@@ -1300,12 +1313,8 @@ def apply_from_search_pages(
                     processed += 1
                     if on_result:
                         on_result(res)
-                    if st == "awaiting_submit":
-                        # Fill a batch and leave every completed form open, so one
-                        # review pass submits ten applications instead of one.
-                        counts["awaiting_submit"] = counts.get("awaiting_submit", 0) + 1
-                        if counts["awaiting_submit"] >= int(assisted_batch):
-                            return counts
+                    if st == "awaiting_submit" and counts.get("awaiting_submit", 0) >= int(assisted_batch):
+                        return _result_payload()
                 except Exception as exc:
                     processed += 1
                     counts["failed"] += 1
@@ -1321,4 +1330,4 @@ def apply_from_search_pages(
                             }
                         )
 
-    return counts
+    return _result_payload()

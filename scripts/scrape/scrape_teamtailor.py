@@ -11,6 +11,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 if str(ROOT) not in sys.path:
@@ -28,9 +29,9 @@ def queue_hosts() -> list[str]:
     q = ROOT / "queue" / "ats_overflow.jsonl"
     hosts: set[str] = set()
     if q.exists():
-        for l in q.read_text(encoding="utf-8").splitlines():
+        for line in q.read_text(encoding="utf-8").splitlines():
             try:
-                u = json.loads(l).get("url", "")
+                u = json.loads(line).get("url", "")
             except json.JSONDecodeError:
                 continue
             m = re.search(r"https?://([^/]*teamtailor\.com)", u)
@@ -45,7 +46,7 @@ def main() -> int:
     ap.add_argument("--all-roles", action="store_true")
     args = ap.parse_args()
 
-    cfg = {}
+    cfg: dict[str, Any] = {}
     cpath = ROOT / "config.yaml"
     if cpath.exists():
         try:

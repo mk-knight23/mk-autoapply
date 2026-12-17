@@ -1,0 +1,8 @@
+# Development & QA dependencies (all free, open-source)
+bandit==1.9.4
+coverage==7.18.0
+mypy==2.5.0
+pip-audit==2.10.1
+radon==6.0.1
+ruff==0.17.8
+vulture==2.16

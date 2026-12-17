@@ -3,6 +3,9 @@
 __pycache__/
 *.py[cod]
 *$py.class
+.coverage
+.mypy_cache/
+.ruff_cache/
 
 # Persistent browser profile & local secrets/data
 user_data/

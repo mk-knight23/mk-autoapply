@@ -100,7 +100,41 @@ static bundle, so the site can show a live CSV view or a frozen snapshot.
 
 ---
 
-## 5. Troubleshooting
+## 5. Environment Variables & Runtime Flags
+
+All runtime environment variables are optional and default to safe, dry-run/local behavior:
+
+| Variable | Required | Default | Expected Format | Failure / Behavior |
+|---|---|---|---|---|
+| `MK_CDP_PORT` | Optional | `9222` | Integer (`1–65535`) | Overrides local Chrome DevTools Protocol port (`--port` CLI flag takes precedence, then `MK_CDP_PORT`, then `PORT`, then `9222`). |
+| `PORT` | Optional | `8787` (web) / `9222` (CDP fallback) | Integer (`1–65535`) | Sets default web server port in `scripts/web/web_server.py` and secondary CDP fallback. |
+| `MK_SUPPRESSED_LOG` | Optional | `"logs/suppressed.jsonl"` | Filesystem path | Redirects structured suppressed-exception diagnostic log (`scripts/ops/suppressed_report.py`). |
+| `MK_ELIGIBILITY_SKIP` | Optional | Unset (`0`) | `"1"` to enable | When `"1"`, ATS drivers skip postings whose text indicates no sponsorship or citizenship/clearance requirements. Otherwise report-only to `logs/eligibility_scan.jsonl`. |
+| `MK_EVIDENCE` | Optional | `"1"` | `"0"` to disable | Captures confirmation screenshots and index rows into `logs/evidence/`. Best-effort; never crashes a run on disk errors. |
+| `MK_EVIDENCE_DIR` | Optional | `"logs/evidence"` | Filesystem path | Redirects confirmation screenshot output directory. Created automatically if missing. |
+| `MK_NEVER_SKIP` | Optional | Unset (`0`) | `"1"` to enable | Fills required free-text inputs with `"N/A"` when no answer exists (never applies to yes/no, clearance, degree, salary, or self-ID). |
+| `MK_DEBUG_FILL` | Optional | Unset | Non-empty (`"1"`) | Emits verbose field/combobox fill diagnostics via logger debug output. |
+| `MK_BROWSER_TESTS` | Optional | Unset (`0`) | `"1"` to enable | Enables opt-in Chromium integration tests (`tests/test_greenhouse_browser.py`, `tests/test_browser_integration.py`). |
+| `MK_TEST_CHROMIUM` | Optional | Unset (Playwright default) | Path to Chromium binary | Overrides Chromium executable path for local/CI browser tests. |
+| `VITE_BASE` | Optional | `"/"` | URL base path (e.g. `"/mk-autoapply/"`) | Sets Vite asset base path during `npm run build` for GitHub Pages deployment. |
+
+Local Chrome DevTools Protocol runs on `127.0.0.1:9222` by default and is configurable via `scripts/start_chrome.py --port <PORT>` (never expose this port publicly).
+
+### QA, Lint & Benchmark Commands
+
+```bash
+.venv/bin/python -m unittest discover -s tests
+MK_BROWSER_TESTS=1 .venv/bin/python -m unittest tests/test_greenhouse_browser.py tests/test_browser_integration.py -v
+.venv/bin/ruff check core scripts tests --select F401,F841,E401,E702,E741
+.venv/bin/mypy core scripts --ignore-missing-imports --explicit-package-bases
+.venv/bin/python scripts/ops/benchmark.py
+.venv/bin/python scripts/ops/summary.py --metrics
+(cd web && npm run lint && VITE_BASE=/mk-autoapply/ npm run build)
+```
+
+---
+
+## 6. Troubleshooting
 
 | Issue | Resolution |
 |---|---|

@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import argparse
-import atexit
 import hashlib
 import json
-import os
 import re
 import subprocess
 import sys
@@ -21,13 +19,16 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from core.common import cover_letters, company_guard
+from core.common import company_guard
 from core.platforms import builtin, dice, indeed, mygreenhouse, wellfound, ziprecruiter
 from core.platforms.ats import linkedin, overflow
 from core.common.answers import load_answers
 from core.common.browser import ensure_chrome_open, get_context, session_is_alive
+from core.common.lifecycle import is_ambiguous_outcome
+from core.common.locks import acquire_ats_lock as _acquire_ats_lock, pid_alive as _pid_alive  # noqa: F401
+from core.common.retry_policy import build_ats_exclusion_set
 from core.platforms.wellfound.external_client import WellfoundExternalClient
-from core.common.logger import get_logger, get_submitted_job_ids, log_application, log_health
+from core.common.logger import get_logger, get_submitted_job_ids, log_application, log_event, log_health, new_run_id
 from core.common.queue_state import QueueState
 from core.common.throttle import Throttle
 from core.version import __version__ as MK_VERSION
@@ -179,6 +180,7 @@ def run_wellfound(
     dd_keywords = dd_cfg.get("challenge_keywords")
 
     def _process_items(page: Any, external_client: Any = None) -> None:
+        run_id = new_run_id()
         consec_active_cap = 0
         harvested_after_cap = 0
         harvested_links = 0
@@ -265,6 +267,7 @@ def run_wellfound(
                 continue
 
             cover = _resolve_cover_letter(wf_cfg, company=company, title=title)
+            started_at = time.monotonic()
 
             result = wellfound.apply_to_job(
                 page=page,
@@ -276,10 +279,22 @@ def run_wellfound(
                 external_client=external_client,
                 cover_letter_only=cover_letter_only,
             )
+            elapsed_ms = (time.monotonic() - started_at) * 1000.0
             company = result.get("company") or company
             status = result["status"]
-            if status != "submitted":
+            reason_str = str(result.get("reason") or "")
+            if status != "submitted" and not is_ambiguous_outcome(status, reason_str):
                 company_guard.release_company(_claim_company, csv_path=csv_path, title=title, url=url, job_id=job_id)
+            log_event(
+                run_id=run_id,
+                platform="wellfound",
+                job_id=job_id,
+                stage="apply",
+                result=status,
+                failure_category=reason_str.split(":")[0] if status not in {"submitted", "ready", "dry_run"} else "",
+                duration_ms=elapsed_ms,
+                detail=reason_str,
+            )
 
             if status == "ready":
                 print(f"\n[DRY-RUN] job_id={job_id} ({title} @ {company})")
@@ -579,10 +594,11 @@ def run_ziprecruiter(
                 csv_path=csv_path,
             )
             counts[status] = counts.get(status, 0) + 1
-            if status != "submitted":
+            if status != "submitted" and not is_ambiguous_outcome(status, str(item.get("reason") or "")):
                 company_guard.release_company(company, csv_path=csv_path, title=title, url=str(item.get("url") or ""), job_id=job_id)
-            if status == "submitted":
+            if status == "submitted" or is_ambiguous_outcome(status, str(item.get("reason") or "")):
                 state.mark_completed("ziprecruiter", job_id)
+            if status == "submitted":
                 throttle.record_apply()
             target_str = f"/{target_sent}" if target_sent else ""
             print(
@@ -617,98 +633,6 @@ def run_ziprecruiter(
     return counts
 
 
-def _pid_alive(pid_text: str) -> bool:
-    """True when a recorded lock pid still exists (conservative on ambiguity/reuse)."""
-    try:
-        pid = int((pid_text or "").strip())
-    except (TypeError, ValueError):
-        return False
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-    return True
-
-
-def _acquire_ats_lock(max_age_sec: float = 3 * 3600) -> bool:
-    """One ATS run at a time.
-
-    Two overlapping runs each snapshot "already submitted" when they start, so a
-    job submitted by the first is invisible to the second and gets applied to
-    twice. That is exactly what happened to one Anthropic posting on
-    2026-12-10; a lock file is the cheapest correct fix.
-    """
-    lock = Path(".ats_run.lock")
-
-    def _try_create() -> bool:
-        """Atomically claim the lock. O_EXCL is the whole point.
-
-        Checking `exists()` and then writing is a TOCTOU race: two runs launched in
-        the same second both see no lock and both proceed, which is precisely the
-        duplicate scenario this lock exists to prevent.
-        """
-        try:
-            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
-        except FileExistsError:
-            return False
-        try:
-            os.write(fd, str(os.getpid()).encode())
-        finally:
-            os.close(fd)
-        atexit.register(_release)
-        return True
-
-    def _release() -> None:
-        """Remove the lock only if it still holds *our* pid.
-
-        An unconditional unlink lets any exiting process delete the lock of the run
-        that legitimately owns it, which silently unprotects a live batch.
-        """
-        try:
-            if lock.read_text(encoding="utf-8").strip() == str(os.getpid()):
-                lock.unlink()
-        except OSError:
-            pass
-
-    if _try_create():
-        return True
-
-    try:
-        age = time.time() - lock.stat().st_mtime
-    except OSError:
-        age = max_age_sec + 1
-
-    if age < max_age_sec:
-        try:
-            pid = lock.read_text(encoding="utf-8").strip()
-        except OSError:
-            pid = "?"
-        if not _pid_alive(pid):
-            # The owner was killed / crashed without releasing: clear and retry the claim.
-            try:
-                lock.unlink()
-            except OSError:
-                pass
-            if _try_create():
-                return True
-        print(f"Another ATS run is already active (pid {pid}). Refusing to start.")
-        return False
-
-    # Stale lock from a crashed run: clear it and retry the atomic claim once.
-    try:
-        lock.unlink()
-    except OSError:
-        pass
-    if _try_create():
-        return True
-    print("Another ATS run claimed the lock first. Refusing to start.")
-    return False
-
-
 def run_ats(
     config: dict[str, Any],
     profile: dict[str, Any],
@@ -724,7 +648,8 @@ def run_ats(
     target_sent: int | None = None,
 ) -> dict[str, int]:
     """Process queued offsite Greenhouse/Lever ATS URLs with throttle and CSV logging."""
-    counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
+    counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0, "submission_unknown": 0}
+    run_id = new_run_id()
     if not _acquire_ats_lock():
         return counts
     if Path("STOP").exists():
@@ -740,42 +665,11 @@ def run_ats(
         return counts
 
     state = QueueState(queue_state_path)
-    already = state.completed("ats") | get_submitted_job_ids("ats", csv_path=csv_path)
-    retry_counts: dict[str, int] = {}
-    req_counts: dict[str, int] = {}
-    if Path(csv_path).exists():
-        import csv as _csv
-        with Path(csv_path).open("r", encoding="utf-8", newline="") as _fh:
-            for _row in _csv.DictReader(_fh):
-                if (_row.get("platform") or "").strip().lower() == "ats":
-                    rsn = (_row.get("reason") or "")
-                    _jid = str(_row.get("job_id") or "").strip()
-                    if any(k in rsn for k in ("captcha", "email_verification", "antibot", "no_confirmation", "unknown_result", "expired_posting")):
-                        # Ambiguous, blocked, or dead posting: never retry.
-                        already.add(_jid)
-                    elif "required_field_empty" in rsn:
-                        # A blank required screening question. Retry only once the
-                        # answer bank / rules can actually answer that exact label,
-                        # and at most once — a field that stayed blank twice is not
-                        # going to be fixed by another identical attempt.
-                        req_counts[_jid] = req_counts.get(_jid, 0) + 1
-                        _label = rsn.split("required_field_empty:", 1)[-1].strip()
-                        try:
-                            from core.common.answers import lookup as _bank_lookup
-                            from core.common.form_filler import resolve_field_answer as _resolve
-
-                            _answerable = bool(_bank_lookup(_label, answers) or _resolve(_label, answers, profile))
-                        except Exception:
-                            _answerable = False
-                        if not _answerable or req_counts[_jid] >= 2:
-                            already.add(_jid)
-                    elif any(k in rsn for k in ("validation", "no_submit_button")):
-                        # Definite non-submissions caused by form-fill bugs. Retry after a
-                        # fix, but at most twice so a permanently broken board cannot
-                        # dominate every run.
-                        retry_counts[_jid] = retry_counts.get(_jid, 0) + 1
-                        if retry_counts[_jid] >= 2:
-                            already.add(_jid)
+    already = (
+        state.completed("ats")
+        | get_submitted_job_ids("ats", csv_path=csv_path)
+        | build_ats_exclusion_set(csv_path, answers=answers, profile=profile)
+    )
 
     pending: list[dict[str, Any]] = []
     for item in items:
@@ -856,6 +750,7 @@ def run_ats(
                 continue
 
             throttle.wait()
+            started_at = time.monotonic()
             try:
                 res = overflow.apply_overflow_item(
                     page=ats_page,
@@ -879,6 +774,7 @@ def run_ats(
                     )
                     break
                 res = {"status": "failed", "reason": f"exception:{_msg.splitlines()[0][:120]}", "url": url}
+            elapsed_ms = (time.monotonic() - started_at) * 1000.0
             processed += 1
             status = str(res.get("status") or "failed")
             reason = str(res.get("reason") or "")
@@ -893,18 +789,27 @@ def run_ats(
                 reason=reason,
                 csv_path=csv_path,
             )
+            log_event(
+                run_id=run_id,
+                platform="ats",
+                job_id=job_id,
+                stage="apply",
+                result=status,
+                failure_category=reason.split(":")[0] if status not in {"submitted", "dry_run", "ready"} else "",
+                duration_ms=elapsed_ms,
+                detail=reason,
+            )
             counts[status] = counts.get(status, 0) + 1
-            if status != "submitted":
+            if status != "submitted" and not is_ambiguous_outcome(status, reason):
                 company_guard.release_company(company, csv_path=csv_path, title=title, url=url, job_id=job_id)
             if status == "blocked":
                 log_health("ats", reason, f"Blocked on {url}")
             if status == "submitted":
                 state.mark_completed("ats", job_id)
                 throttle.record_apply()
-            elif reason == "captcha_after_submit":
-                # The submit click may already have landed before the challenge
-                # appeared, so the outcome is unknown. Retrying risks a duplicate
-                # application, which is unrecoverable — exclude it permanently.
+            elif is_ambiguous_outcome(status, reason):
+                # The submit click may already have landed; retrying risks a duplicate
+                # application — exclude permanently until reconciled.
                 state.mark_completed("ats", job_id)
             print(
                 f"[ATS sent={counts['submitted']} skip={counts['skipped']} dry={counts['dry_run']}] "
@@ -981,10 +886,12 @@ def run_indeed(
                 csv_path=csv_path,
             )
             counts[status] = counts.get(status, 0) + 1
-            if status != "submitted":
+            reason_str = str(item.get("reason") or "")
+            if status != "submitted" and not is_ambiguous_outcome(status, reason_str):
                 company_guard.release_company(company, csv_path=csv_path, title=title, url=str(item.get("url") or ""), job_id=job_id)
-            if status == "submitted":
+            if status == "submitted" or is_ambiguous_outcome(status, reason_str):
                 state.mark_completed("indeed", job_id)
+            if status == "submitted":
                 throttle.record_apply()
             target_str = f"/{target_sent}" if target_sent else ""
             print(
@@ -1160,10 +1067,11 @@ def _run_card_board(
                         csv_path=csv_path,
                     )
                     counts[status] = counts.get(status, 0) + 1
-                    if status != "submitted":
+                    if status != "submitted" and not is_ambiguous_outcome(status, reason):
                         company_guard.release_company(company, csv_path=csv_path, title=title, url=job_url, job_id=job_id)
-                    if status == "submitted":
+                    if status == "submitted" or is_ambiguous_outcome(status, reason):
                         state.mark_completed(platform_name, job_id)
+                    if status == "submitted":
                         throttle.record_apply()
                     print(
                         f"[{platform_name.upper()} sent={counts['submitted']} skip={counts['skipped']} dry={counts['dry_run']}] "
@@ -1368,10 +1276,11 @@ def run_mygreenhouse(
                             csv_path=csv_path,
                         )
                         counts[status] = counts.get(status, 0) + 1
-                        if status != "submitted":
+                        if status != "submitted" and not is_ambiguous_outcome(status, reason):
                             company_guard.release_company(company, csv_path=csv_path, title=title, url=job_url, job_id=job_id)
-                        if status == "submitted":
+                        if status == "submitted" or is_ambiguous_outcome(status, reason):
                             state.mark_completed("mygreenhouse", job_id)
+                        if status == "submitted":
                             throttle.record_apply()
                         print(
                             f"[MG sent={counts['submitted']} skip={counts['skipped']} fail={counts['failed']} dry={counts['dry_run']}] "
@@ -1581,78 +1490,37 @@ def main() -> int:
                 return 1
             args.platforms = selected
 
-    wf_t_cfg = config.get("throttle") or {}
-    wf_throttle = Throttle(
-        min_delay_sec=float(wf_t_cfg.get("min_delay_sec", 1.0)),
-        jitter_pct=float(wf_t_cfg.get("jitter_pct", 0.25)),
-        max_per_day=int(wf_t_cfg.get("max_per_day", 1000)),
-        csv_path="applications.csv",
-        platform="wellfound",
-    )
-
-    li_cfg = config.get("linkedin") or {}
-    li_throttle = Throttle(
-        min_delay_sec=float(li_cfg.get("min_delay_between_applies_sec", 45)),
-        jitter_pct=float(li_cfg.get("jitter_pct", 0.3)),
-        max_per_day=int(li_cfg.get("max_per_day", 50)),
-        max_per_hour=int(li_cfg.get("max_per_hour", 15)),
-        csv_path="applications.csv",
-        platform="linkedin",
-    )
-
-    zr_cfg = config.get("ziprecruiter") or {}
-    zr_throttle = Throttle(
-        min_delay_sec=float(zr_cfg.get("min_delay_sec", 3.0)),
-        jitter_pct=float(zr_cfg.get("jitter_pct", 0.25)),
-        max_per_day=int(zr_cfg.get("max_per_day", 100)),
-        csv_path="applications.csv",
-        platform="ziprecruiter",
-    )
-
-    in_cfg = config.get("indeed") or {}
-    in_throttle = Throttle(
-        min_delay_sec=float(in_cfg.get("min_delay_sec", 2.0)),
-        jitter_pct=float(in_cfg.get("jitter_pct", 0.25)),
-        max_per_day=int(in_cfg.get("max_per_day", 250)),
-        csv_path="applications.csv",
-        platform="indeed",
-    )
-
-    ats_cfg = config.get("ats") or {}
-    ats_throttle = Throttle(
-        min_delay_sec=float(ats_cfg.get("min_delay_sec", 2.0)),
-        jitter_pct=float(ats_cfg.get("jitter_pct", 0.25)),
-        max_per_day=int(ats_cfg.get("max_per_day", 250)),
-        csv_path="applications.csv",
-        platform="ats",
-    )
-
-    dice_cfg = config.get("dice") or {}
-    dice_throttle = Throttle(
-        min_delay_sec=float(dice_cfg.get("min_delay_sec", 2.0)),
-        jitter_pct=float(dice_cfg.get("jitter_pct", 0.25)),
-        max_per_day=int(dice_cfg.get("max_per_day", 200)),
-        csv_path="applications.csv",
-        platform="dice",
-    )
-
-    bi_cfg = config.get("builtin") or {}
-    bi_throttle = Throttle(
-        min_delay_sec=float(bi_cfg.get("min_delay_sec", 2.0)),
-        jitter_pct=float(bi_cfg.get("jitter_pct", 0.25)),
-        max_per_day=int(bi_cfg.get("max_per_day", 200)),
-        csv_path="applications.csv",
-        platform="builtin",
-    )
-
-    mg_cfg = config.get("mygreenhouse") or {}
-    mg_throttle = Throttle(
-        min_delay_sec=float(mg_cfg.get("min_delay_sec", 1.5)),
-        jitter_pct=float(mg_cfg.get("jitter_pct", 0.25)),
-        max_per_day=int(mg_cfg.get("max_per_day", 300)),
-        csv_path="applications.csv",
-        platform="mygreenhouse",
-    )
+    throttle_specs: dict[str, tuple[str, str, float, float, int, int | None]] = {
+        "wellfound": ("throttle", "wellfound", 1.0, 0.25, 1000, None),
+        "linkedin": ("linkedin", "linkedin", 45.0, 0.3, 50, 15),
+        "ziprecruiter": ("ziprecruiter", "ziprecruiter", 3.0, 0.25, 100, None),
+        "indeed": ("indeed", "indeed", 2.0, 0.25, 250, None),
+        "ats": ("ats", "ats", 2.0, 0.25, 250, None),
+        "dice": ("dice", "dice", 2.0, 0.25, 200, None),
+        "builtin": ("builtin", "builtin", 2.0, 0.25, 200, None),
+        "mygreenhouse": ("mygreenhouse", "mygreenhouse", 1.5, 0.25, 300, None),
+    }
+    throttles: dict[str, Throttle] = {}
+    for key, (cfg_key, plat, def_delay, def_jitter, def_day, def_hour) in throttle_specs.items():
+        sec_cfg = config.get(cfg_key) or {}
+        delay_key = "min_delay_between_applies_sec" if key == "linkedin" else "min_delay_sec"
+        max_hr = int(sec_cfg.get("max_per_hour", def_hour)) if def_hour is not None else None
+        throttles[key] = Throttle(
+            min_delay_sec=float(sec_cfg.get(delay_key, def_delay)),
+            jitter_pct=float(sec_cfg.get("jitter_pct", def_jitter)),
+            max_per_day=int(sec_cfg.get("max_per_day", def_day)),
+            max_per_hour=max_hr,
+            csv_path="applications.csv",
+            platform=plat,
+        )
+    wf_throttle = throttles["wellfound"]
+    li_throttle = throttles["linkedin"]
+    zr_throttle = throttles["ziprecruiter"]
+    in_throttle = throttles["indeed"]
+    ats_throttle = throttles["ats"]
+    dice_throttle = throttles["dice"]
+    bi_throttle = throttles["builtin"]
+    mg_throttle = throttles["mygreenhouse"]
 
     if getattr(args, "assisted", False):
         mode_label = "ASSISTED (fills forms, stops at Submit for your click)"

@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from playwright.sync_api import FrameLocator, Page
+from playwright.sync_api import Error as PlaywrightError, FrameLocator, Page
 
 from core.common.browser import goto_with_retry
 from core.common import eligibility, evidence
@@ -21,6 +21,7 @@ from core.common.form_filler import (
     is_visible_captcha,
     safe_fill_text,
 )
+from core.common.lifecycle import capture_submission_baseline, verify_post_submit_outcome
 from core.common.resumes import select_resume_for_job
 
 logger = logging.getLogger(__name__)
@@ -116,7 +117,8 @@ def apply_to_job(
             pass
 
     root = _resolve_greenhouse_root(page)
-    _wait_for_form_ready(root, page)
+    if not _wait_for_form_ready(root, page):
+        return {"status": "failed", "reason": "form_not_ready", "url": job_url}
 
     title = job_title
     if not title:
@@ -124,7 +126,7 @@ def apply_to_job(
             h1 = root.locator("h1").first
             if h1.count():
                 title = (h1.inner_text() or "").strip()
-        except Exception:
+        except PlaywrightError:
             pass
 
     # Fill classic Greenhouse IDs if present on classic boards
@@ -143,8 +145,8 @@ def apply_to_job(
                 cur = (loc.input_value() or "").strip()
                 if cur.lower() != value.strip().lower():
                     safe_fill_text(loc, value, page)
-        except Exception:
-            pass
+        except PlaywrightError as exc:
+            logger.debug("Classic Greenhouse field %s skipped: %s", selector, type(exc).__name__)
 
     resume_path = select_resume_for_job(title, profile)
     file_input = root.locator('input[type="file"]').first
@@ -152,8 +154,9 @@ def apply_to_job(
         try:
             file_input.set_input_files(str(Path(resume_path).resolve()))
             page.wait_for_timeout(500)
-        except Exception:
-            pass
+        except (PlaywrightError, OSError) as exc:
+            logger.warning("Greenhouse resume upload failed (%s)", type(exc).__name__)
+            return {"status": "failed", "reason": "resume_upload_failed", "url": job_url}
 
     ok, filled, skip_reason = fill_form_fields(
         root,
@@ -186,31 +189,23 @@ def apply_to_job(
         return {"status": "dry_run", "reason": "send_disabled", "url": job_url, "filled": filled}
 
     dismiss_cookie_banner(page)
-    submit_btn.click()
-    body_text = ""
-    for _ in range(4):
-        page.wait_for_timeout(1000)
-        if is_visible_captcha(page):
-            return {"status": "blocked", "reason": "captcha_after_submit", "url": job_url, "filled": filled}
-        try:
-            body_text = root.locator("body").inner_text()[:2500]
-        except Exception:
-            try:
-                body_text = page.locator("body").inner_text()[:2500]
-            except Exception:
-                body_text = ""
-        if "confirmation" in page.url.lower() or _CONFIRM_RE.search(body_text):
-            evidence.save_submission_evidence(page, job_url, "greenhouse", "greenhouse_submitted")
-            return {"status": "submitted", "reason": "greenhouse_submitted", "url": job_url, "filled": filled}
-        if "verification code" in body_text.lower() or "security code" in body_text.lower():
-            return {"status": "skipped", "reason": "greenhouse_email_verification_required", "url": job_url, "filled": filled}
-
-    err_text = ""
+    baseline = capture_submission_baseline(root, page, confirm_re=_CONFIRM_RE)
+    if not baseline.baseline_available:
+        return {"status": "failed", "reason": "confirmation_baseline_unavailable", "url": job_url, "filled": filled}
     try:
-        err_el = root.locator('[role="alert"]:visible, [class*="error" i]:visible').first
-        if err_el.count():
-            err_text = (err_el.inner_text() or "").strip().splitlines()[0][:80]
-    except Exception:
-        pass
-    reason = f"greenhouse_validation: {err_text}" if err_text else "greenhouse_no_confirmation"
-    return {"status": "failed", "reason": reason, "url": job_url, "filled": filled}
+        submit_btn.click()
+    except PlaywrightError as exc:
+        logger.warning("Greenhouse submit click outcome unknown (%s)", type(exc).__name__)
+        return {"status": "submission_unknown", "reason": "greenhouse_no_confirmation", "url": job_url, "filled": filled}
+
+    status, reason = verify_post_submit_outcome(
+        root,
+        page,
+        baseline,
+        platform="greenhouse",
+        confirm_re=_CONFIRM_RE,
+        confirm_path_suffixes=("/confirmation",),
+    )
+    if status == "submitted":
+        evidence.save_submission_evidence(page, job_url, "greenhouse", "greenhouse_submitted")
+    return {"status": status, "reason": reason, "url": job_url, "filled": filled}

@@ -7,9 +7,11 @@ import re
 from typing import Any
 from urllib.parse import urlencode
 
-from playwright.sync_api import Page
+from playwright.sync_api import Error as PlaywrightError, Page
 
+from core.common import evidence
 from core.common.form_filler import fill_form_fields, is_visible_captcha
+from core.common.lifecycle import capture_submission_baseline, verify_post_submit_outcome
 from core.common.logger import get_logger
 from core.platforms.ats.overflow import classify_ats, record_overflow_url
 
@@ -180,12 +182,26 @@ def apply_to_job(
         if submit_btn.count() and submit_btn.is_visible():
             if not send:
                 return {"status": "dry_run", "reason": "send_disabled", "url": page.url, "filled": total_filled}
-            submit_btn.click()
-            page.wait_for_timeout(2000)
-            body_text = (page.locator("body").inner_text() or "")[:2000]
-            if _CONFIRM_RE.search(body_text):
-                return {"status": "submitted", "reason": "dice_submitted", "url": page.url, "filled": total_filled}
-            return {"status": "failed", "reason": "dice_no_confirmation", "url": page.url, "filled": total_filled}
+            baseline = capture_submission_baseline(page, page, confirm_re=_CONFIRM_RE)
+            if not baseline.baseline_available:
+                return {"status": "failed", "reason": "confirmation_baseline_unavailable", "url": page.url, "filled": total_filled}
+            try:
+                submit_btn.click()
+            except PlaywrightError as exc:
+                logger.warning("Dice submit click outcome unknown (%s)", type(exc).__name__)
+                return {"status": "submission_unknown", "reason": "dice_no_confirmation", "url": page.url, "filled": total_filled}
+            status, reason = verify_post_submit_outcome(
+                page,
+                page,
+                baseline,
+                platform="dice",
+                confirm_re=_CONFIRM_RE,
+                poll_attempts=3,
+                poll_interval_ms=800,
+            )
+            if status == "submitted":
+                evidence.save_submission_evidence(page, page.url, "dice", "dice_submitted")
+            return {"status": status, "reason": reason, "url": page.url, "filled": total_filled}
 
         next_btn = page.locator('button:has-text("Next"), button:has-text("Continue"), button:has-text("Review")').first
         if next_btn.count() and next_btn.is_visible():

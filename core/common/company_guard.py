@@ -37,6 +37,7 @@ import re
 import threading
 import time
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qsl, urlparse, urlencode
 
 BLOCK_REASON = "requisition_already_applied"
@@ -50,6 +51,17 @@ _AMBIGUOUS_REASONS = {
     "ashby_no_confirmation",
     "unknown_result_after_submit",
     "timeout_after_submit",
+    "greenhouse_no_confirmation",
+    "lever_no_confirmation",
+    "workable_no_confirmation",
+    "mygreenhouse_no_confirmation",
+    "ziprecruiter_no_confirmation",
+    "indeed_no_confirmation",
+    "dice_no_confirmation",
+    "builtin_no_confirmation",
+    "linkedin_no_confirmation",
+    "modal_incomplete_after_submit",
+    "submit_click_intercepted",
 }
 
 _LEGAL_SUFFIXES = {
@@ -68,7 +80,7 @@ _UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 _NUMERIC_JOB_PATH_RE = re.compile(r"/(?:jobs?|positions?|openings?)/(?:[a-z0-9-]+/)?(\d{4,})(?:[-/]|$)")
 
 _CACHE_LOCK = threading.Lock()
-_CACHE: dict[str, tuple[int, int, list[dict]]] = {}
+_CACHE: dict[str, tuple[int, int, dict[str, Any]]] = {}
 
 
 def normalize_company(name: str) -> str:
@@ -160,46 +172,86 @@ def requisition_tokens(url: str) -> set[str]:
 def _counts_as_applied(row: dict[str, str]) -> bool:
     status = (row.get("status") or "").strip().lower()
     reason = (row.get("reason") or "").strip().lower()
-    if status == "submitted":
+    if status in {"submitted", "submission_unknown", "needs_review"}:
         return True
-    return reason in _AMBIGUOUS_REASONS
+    return reason in _AMBIGUOUS_REASONS or "no_confirmation" in reason or "unknown_result" in reason
 
 
-def _applied_rows(csv_path: str | Path = "applications.csv") -> list[dict]:
-    """Applied rows with their normalised requisition identity (cached by mtime/size)."""
+def _applied_index(csv_path: str | Path = "applications.csv") -> dict[str, Any]:
+    """Applied rows + O(1) lookup indices (cached by mtime/size)."""
     path = Path(csv_path)
     key = str(path.resolve()) if path.exists() else str(path)
+    empty: dict[str, Any] = {
+        "rows": [],
+        "by_platform_job": {},
+        "by_url": {},
+        "by_token": {},
+        "by_company_title": {},
+    }
     try:
         stat = path.stat()
         stamp = (stat.st_mtime_ns, stat.st_size)
     except OSError:
-        return []
+        return empty
     with _CACHE_LOCK:
         cached = _CACHE.get(key)
         if cached and cached[0] == stamp[0] and cached[1] == stamp[1]:
-            return list(cached[2])
-    rows: list[dict] = []
+            return cached[2]
+
+    rows: list[dict[str, Any]] = []
+    by_platform_job: dict[tuple[str, str], dict[str, Any]] = {}
+    by_url: dict[str, dict[str, Any]] = {}
+    by_token: dict[str, dict[str, Any]] = {}
+    by_company_title: dict[tuple[str, str], dict[str, Any]] = {}
+
     try:
         with path.open("r", encoding="utf-8", newline="") as handle:
-            for row in csv.DictReader(handle):
-                if not _counts_as_applied(row):
+            for raw in csv.DictReader(handle):
+                if not _counts_as_applied(raw):
                     continue
-                url = row.get("url") or ""
-                rows.append(
-                    {
-                        "platform": (row.get("platform") or "").strip().lower(),
-                        "job_id": (row.get("job_id") or "").strip(),
-                        "title": normalize_title(row.get("title") or ""),
-                        "company": normalize_company(row.get("company") or ""),
-                        "url": canonical_url(url),
-                        "tokens": requisition_tokens(url),
-                    }
-                )
+                url = raw.get("url") or ""
+                plat = (raw.get("platform") or "").strip().lower()
+                jid = (raw.get("job_id") or "").strip()
+                title_n = normalize_title(raw.get("title") or "")
+                comp_n = normalize_company(raw.get("company") or "")
+                url_c = canonical_url(url)
+                toks = requisition_tokens(url)
+                entry = {
+                    "platform": plat,
+                    "job_id": jid,
+                    "title": title_n,
+                    "company": comp_n,
+                    "url": url_c,
+                    "tokens": toks,
+                }
+                rows.append(entry)
+                if plat and jid and (plat, jid) not in by_platform_job:
+                    by_platform_job[(plat, jid)] = entry
+                if url_c and url_c not in by_url:
+                    by_url[url_c] = entry
+                for tok in toks:
+                    if tok not in by_token:
+                        by_token[tok] = entry
+                if comp_n and title_n and (comp_n, title_n) not in by_company_title:
+                    by_company_title[(comp_n, title_n)] = entry
     except OSError:
-        return []
+        return empty
+
+    index = {
+        "rows": rows,
+        "by_platform_job": by_platform_job,
+        "by_url": by_url,
+        "by_token": by_token,
+        "by_company_title": by_company_title,
+    }
     with _CACHE_LOCK:
-        _CACHE[key] = (stamp[0], stamp[1], rows)
-    return list(rows)
+        _CACHE[key] = (stamp[0], stamp[1], index)
+    return index
+
+
+def _applied_rows(csv_path: str | Path = "applications.csv") -> list[dict]:
+    """Applied rows with their normalised requisition identity (cached by mtime/size)."""
+    return list(_applied_index(csv_path)["rows"])
 
 
 def clear_company_cache() -> None:
@@ -229,15 +281,25 @@ def find_requisition_match(
     title_n = normalize_title(title)
     if not (job_id_s or url_c or title_n):
         return None
-    for row in _applied_rows(csv_path):
-        if platform_n and job_id_s and row["platform"] == platform_n and row["job_id"] == job_id_s:
-            return row
-        if url_c and row["url"] == url_c:
-            return row
-        if tokens and row["tokens"] and (tokens & row["tokens"]):
-            return row
-        if company_n and title_n and row["company"] == company_n and row["title"] == title_n:
-            return row
+    idx = _applied_index(csv_path)
+    if platform_n and job_id_s:
+        hit = idx["by_platform_job"].get((platform_n, job_id_s))
+        if hit is not None:
+            return hit
+    if url_c:
+        hit = idx["by_url"].get(url_c)
+        if hit is not None:
+            return hit
+    if tokens:
+        by_token = idx["by_token"]
+        for tok in tokens:
+            hit = by_token.get(tok)
+            if hit is not None:
+                return hit
+    if company_n and title_n:
+        hit = idx["by_company_title"].get((company_n, title_n))
+        if hit is not None:
+            return hit
     return None
 
 

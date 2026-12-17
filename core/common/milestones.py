@@ -154,7 +154,7 @@ def summarize(
                 failure_reasons[plat][reason.split(":")[0][:60]] += 1
             else:
                 failure_reasons[plat][reason.split(":")[0][:60]] += 1
-        elif status in ("failed", "blocked"):
+        elif status in ("failed", "blocked", "submission_unknown", "needs_review"):
             s["failed"] += 1
             if any(m.lower() in reason_low for m in recoverable_markers):
                 s["recoverable_failures"] += 1

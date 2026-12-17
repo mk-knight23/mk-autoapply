@@ -146,7 +146,7 @@ def main() -> int:
     if not qpath.exists():
         print(f"no queue at {qpath}")
         return 2
-    records = [json.loads(l) for l in qpath.read_text(encoding="utf-8").splitlines() if l.strip()]
+    records = [json.loads(line) for line in qpath.read_text(encoding="utf-8").splitlines() if line.strip()]
 
     profile = json.loads((ROOT / "profile.json").read_text(encoding="utf-8"))
     answers = load_answers(str(ROOT / "answers.json"))

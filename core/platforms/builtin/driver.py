@@ -7,9 +7,11 @@ import re
 from typing import Any
 from urllib.parse import urlencode
 
-from playwright.sync_api import Page
+from playwright.sync_api import Error as PlaywrightError, Page
 
+from core.common import evidence
 from core.common.form_filler import fill_form_fields, is_visible_captcha
+from core.common.lifecycle import capture_submission_baseline, verify_post_submit_outcome
 from core.common.logger import get_logger
 from core.platforms.ats.overflow import classify_ats, record_overflow_url
 
@@ -168,6 +170,23 @@ def apply_to_job(
     if not send:
         return {"status": "dry_run", "reason": "send_disabled", "url": job_url, "filled": filled}
 
-    submit_btn.click()
-    page.wait_for_timeout(1800)
-    return {"status": "submitted", "reason": "builtin_submitted", "url": job_url, "filled": filled}
+    baseline = capture_submission_baseline(page, page)
+    if not baseline.baseline_available:
+        return {"status": "failed", "reason": "confirmation_baseline_unavailable", "url": job_url, "filled": filled}
+    try:
+        submit_btn.click()
+    except PlaywrightError as exc:
+        logger.warning("BuiltIn submit click outcome unknown (%s)", type(exc).__name__)
+        return {"status": "submission_unknown", "reason": "builtin_no_confirmation", "url": job_url, "filled": filled}
+
+    status, reason = verify_post_submit_outcome(
+        page,
+        page,
+        baseline,
+        platform="builtin",
+        poll_attempts=3,
+        poll_interval_ms=800,
+    )
+    if status == "submitted":
+        evidence.save_submission_evidence(page, job_url, "builtin", "builtin_submitted")
+    return {"status": status, "reason": reason, "url": job_url, "filled": filled}
