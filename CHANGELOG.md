@@ -1,3 +1,13 @@
+## [1.0.15] — 2026-12-17
+
+### Supervisor backs off on platform-level blocks
+
+- `scripts/ops/supervise.py`: when a run submits nothing new and its log shows a
+  platform-level block ("Wellfound active-app cap reached" / "Wellfound security check —
+  pausing" / `security_check`), the supervisor exits and waits for the next routine tick
+  instead of re-launching the runner 15 times in quick succession against the blocked
+  site.
+
 ## [1.0.14] — 2026-12-17
 
 ### Screening rules + ZipRecruiter combobox activation

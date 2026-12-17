@@ -52,6 +52,7 @@ def main() -> int:
     csv_path = ROOT / "applications.csv"
     started = submitted_today(args.platform, csv_path)
     print(f"[supervise:{args.platform}] baseline today={started} target={args.target}", flush=True)
+    prev_done = 0
 
     for attempt in range(1, args.max_attempts + 1):
         if (ROOT / "STOP").exists():
@@ -86,6 +87,20 @@ def main() -> int:
         if done >= args.target:
             print(f"[supervise:{args.platform}] target reached ({done}).", flush=True)
             return 0
+        # A platform-level block (Wellfound active-application cap, DataDome security check)
+        # will not clear within seconds: re-launching immediately only hammers the site.
+        # Back off to the next routine tick instead.
+        try:
+            log_text = log.read_text(encoding="utf-8", errors="replace").lower()
+        except OSError:
+            log_text = ""
+        if done <= prev_done and any(
+            marker in log_text
+            for marker in ("active-app cap reached", "wellfound security check — pausing", "security_check")
+        ):
+            print(f"[supervise:{args.platform}] platform blocked (cap/security check) — backing off to next tick.", flush=True)
+            return 0
+        prev_done = done
         time.sleep(20)
 
     print(f"[supervise:{args.platform}] attempts exhausted.", flush=True)
