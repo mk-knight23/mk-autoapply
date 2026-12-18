@@ -53,7 +53,7 @@ def extract_job_id_from_url(url: str) -> str | None:
 def _job_dedupe_key(title: str, company: str) -> str:
     norm_t = re.sub(r"\s+", " ", (title or "").strip().lower())
     norm_c = re.sub(r"\s+", " ", (company or "").strip().lower())
-    return "mg_dedupe:" + hashlib.sha1(f"{norm_t}|{norm_c}".encode("utf-8")).hexdigest()[:16]
+    return "mg_dedupe:" + hashlib.sha1(f"{norm_t}|{norm_c}".encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
 
 
 def build_search_url(

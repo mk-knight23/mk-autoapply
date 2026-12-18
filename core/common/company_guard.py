@@ -27,7 +27,6 @@ different roles at the same company concurrently. All claimants are company-leve
 from __future__ import annotations
 
 import csv
-import hashlib
 import json
 import os
 import re
@@ -174,6 +173,11 @@ _ATS_EXTRA_HOSTS = (
     "recruitee.com", "jazzhr.com", "applytojob.com", "personio.de", "personio.com",
     "successfactors.com", "sapsf.com", "sapsf.eu", "oraclecloud.com", "grnh.se", "icims.com",
 )
+_PORTAL_HOSTS = (
+    "ziprecruiter.com", "indeed.com", "wellfound.com", "angel.co", "simplyhired.com",
+    "glassdoor.com", "linkedin.com", "dice.com", "builtin.com", "hiring.cafe",
+    "thehub.io", "naukrigulf.com", "remotive.com", "himalayas.app",
+)
 _SECOND_LEVEL_TLDS = {
     "co.uk", "org.uk", "com.au", "net.au", "co.in", "com.br", "co.nz", "co.jp",
     "com.sg", "co.za", "com.mx", "com.hk", "co.kr",
@@ -251,8 +255,11 @@ def company_identifiers(company: str = "", url: str = "", company_domain: str = 
                 ids.add(f"name:{slug_n}")
 
         ats_host = any(h in host for h in _ATS_HOSTS) or any(h in host for h in _ATS_EXTRA_HOSTS)
-        if not ats_host:
+        is_portal_host = any(h in host for h in _PORTAL_HOSTS)
+        if not ats_host and not is_portal_host:
             ids.add(f"dom:{_root_domain(host)}")
+        if dom and dom != host and not (any(h in dom for h in _ATS_HOSTS) or any(h in dom for h in _ATS_EXTRA_HOSTS) or any(h in dom for h in _PORTAL_HOSTS)):
+            ids.add(f"dom:{_root_domain(dom)}")
     return ids
 
 

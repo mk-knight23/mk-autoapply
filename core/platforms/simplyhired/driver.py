@@ -20,6 +20,7 @@ import json
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -85,9 +86,11 @@ def search(keywords: str, location: str = "", country: str = "US",
             raise RuntimeError(f"SimplyHired HTTP {resp.status_code} for {url}")
         html = resp.text
     except ImportError:
+        if urllib.parse.urlparse(url).scheme not in {"http", "https"}:
+            raise ValueError(f"Unsupported URL scheme: {url}")
         req = urllib.request.Request(url, headers=req_headers)
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with urllib.request.urlopen(req, timeout=timeout) as r:  # nosec B310
                 html = r.read().decode("utf-8", "replace")
         except urllib.error.HTTPError as exc:
             raise RuntimeError(f"SimplyHired HTTP {exc.code} for {url}") from exc

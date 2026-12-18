@@ -139,4 +139,4 @@ def fingerprint(payload: dict[str, Any]) -> str:
     added facts (a new link, skill, bio, phone…) are pushed everywhere.
     """
     blob = json.dumps({k: (payload or {}).get(k) for k in _FINGERPRINT_KEYS}, sort_keys=True, ensure_ascii=False, default=str)
-    return hashlib.sha1(blob.encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha1(blob.encode("utf-8"), usedforsecurity=False).hexdigest()[:16]

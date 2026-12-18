@@ -29,6 +29,17 @@ class BrowserIntegrationSuite(unittest.TestCase):
         cls.browser = pw.chromium.launch(executable_path=os.getenv("MK_TEST_CHROMIUM") or None)
         cls.addClassCleanup(cls.browser.close)
 
+    def setUp(self) -> None:
+        from core.common.company_guard import clear_company_cache
+
+        clear_company_cache()
+        prev = os.getcwd()
+        tmp = tempfile.TemporaryDirectory()
+        os.chdir(tmp.name)
+        self.addCleanup(clear_company_cache)
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(os.chdir, prev)
+
     def _new_page(self):
         page = self.browser.new_page()
         self.addCleanup(page.close)

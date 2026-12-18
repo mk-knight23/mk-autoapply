@@ -7,8 +7,6 @@ direct-career engine). It never claims a vendor is *supported* unless a driver i
 
 from __future__ import annotations
 
-import re
-
 # (ats name, URL substrings) — order matters: more specific vendors first.
 _URL_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("mygreenhouse", ("my.greenhouse.io",)),

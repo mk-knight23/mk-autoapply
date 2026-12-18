@@ -256,6 +256,11 @@ class TestCompanyGuard(unittest.TestCase):
         path.write_text(json.dumps(info), encoding="utf-8")
         self.assertTrue(claim_company("DeadCo", self.csv, owner="ats", title="AI Engineer"))
 
+    def test_portal_hosts_never_become_company_domain_keys(self) -> None:
+        self.assertEqual(company_identifiers("", "https://www.ziprecruiter.com/jobs/123"), set())
+        self.assertEqual(company_identifiers("Acme", "https://www.indeed.com/viewjob?jk=1"), {"name:acme"})
+        self.assertNotIn("dom:ziprecruiter.com", company_identifiers("Acme", "https://www.ziprecruiter.com/jobs/123"))
+
 
 if __name__ == "__main__":
     unittest.main()

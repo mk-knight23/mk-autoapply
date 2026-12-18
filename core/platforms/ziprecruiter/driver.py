@@ -92,7 +92,7 @@ def is_cloudflare_challenge(page: Page) -> bool:
 
 def _job_dedupe_key(title: str, company: str) -> str:
     raw = f"{title.strip().lower()}|{company.strip().lower()}"
-    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha1(raw.encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
 
 
 def search_jobs(
@@ -415,9 +415,6 @@ def _fill_container_questions(
     inputs = container.locator(
         'input[type="text"], input[type="email"], input[type="tel"], input[type="number"], textarea'
     )
-
-    def _norm_txt(s: str) -> str:
-        return re.sub(r"\s+", " ", (s or "")).strip().strip("*").strip().lower()
 
     def _seed_matches_answer(seed_val: str, resolved: str) -> bool:
         return zr_seed_matches_answer(seed_val, resolved)

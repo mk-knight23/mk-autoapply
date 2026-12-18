@@ -743,7 +743,7 @@ def run_ats(
         ats_kind = overflow.classify_ats(url) if raw_ats in ("", "other") else raw_ats
         if ats_kind not in ("greenhouse", "lever", "ashby", "workable"):
             continue
-        job_id = str(item.get("id") or hashlib.sha1(url.encode("utf-8")).hexdigest()[:16])
+        job_id = str(item.get("id") or hashlib.sha1(url.encode("utf-8"), usedforsecurity=False).hexdigest()[:16])
         if job_id in already:
             continue
         item_copy = dict(item)

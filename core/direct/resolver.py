@@ -118,9 +118,11 @@ def http_probe(url: str, timeout: float = 30.0) -> dict[str, Any]:
     """Fetch a career-page candidate with urllib; returns final URL, status, html snippet."""
     import urllib.request
 
+    if urlparse(url).scheme.lower() not in {"http", "https"}:
+        return {"ok": False, "status": 0, "url": url, "html": "", "error": "unsupported_url_scheme"}
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (MK AutoApply career probe)"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310
             final = str(getattr(resp, "url", url) or url)
             status = int(getattr(resp, "status", 200) or 200)
             html = resp.read(60000).decode("utf-8", errors="ignore")

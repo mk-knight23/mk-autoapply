@@ -104,7 +104,7 @@ def plan_actions(
 
 def chrome_is_up(timeout: float = 3.0) -> bool:
     try:
-        with urllib.request.urlopen(CDP_VERSION_URL, timeout=timeout) as resp:
+        with urllib.request.urlopen(CDP_VERSION_URL, timeout=timeout) as resp:  # nosec B310
             return resp.status == 200
     except Exception:
         return False

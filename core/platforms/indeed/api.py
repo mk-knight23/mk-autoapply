@@ -150,10 +150,12 @@ def search(keywords: str, location: str = "", country: str = "US",
             cursor=cursor_clause,
             filters=_filters(remote_only, easy_apply, hours_old),
         )
+        if urllib.parse.urlparse(API_URL).scheme not in {"http", "https"}:
+            raise ValueError(f"Unsupported API URL scheme: {API_URL}")
         body = json.dumps({"query": query}).encode("utf-8")
         req = urllib.request.Request(API_URL, data=body, headers=headers, method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310
                 payload = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             raise RuntimeError(f"Indeed API HTTP {exc.code}: {exc.read()[:160]!r}") from exc

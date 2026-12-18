@@ -1,3 +1,28 @@
+## [1.0.25] — 2026-12-18
+
+### Code quality, false-positive prevention, security hardening & workspace hygiene
+
+- **Direct Career Apply confirmation baseline** (`core/direct/generic.py`):
+  - Upgraded `apply_generic_form` to capture pre-submit confirmation baselines via
+    `capture_submission_baseline` and require newly appeared confirmation wording or a
+    thank-you/confirmation URL transition before recording `submitted`, preventing
+    pre-existing page phrases from causing false-positive confirmations.
+- **Static analysis, dead code & security hardening** (`core/common/company_guard.py`,
+  `core/direct/{ats,generic,resolver}.py`, `core/platforms/{builtin,dice,indeed,mygreenhouse,simplyhired,ziprecruiter}`,
+  `core/profile/payload.py`, `scripts/run.py`, `scripts/tools/portal_submit.py`):
+  - Removed unused imports (`F401`) and dead local variables/helpers flagged by Ruff and Vulture.
+  - Enforced explicit `http`/`https` scheme validation before `urllib.request.urlopen` calls
+    and added `usedforsecurity=False` to non-cryptographic SHA-1 dedupe digests (zero Bandit
+    medium/high findings).
+- **Test determinism & workspace cleanup** (`tests/test_core.py`, `tests/test_direct_career.py`,
+  `scripts/ops/cleanup.py`, `tests/test_cleanup.py`, `Makefile`):
+  - Isolated `STOP`-sensitive runner tests into temporary working directories so tests pass
+    reliably even when production automation is paused.
+  - Added `scripts/ops/cleanup.py` (with `make clean` and `--dry-run` default) to safely
+    remove empty directories (`backups/`), Python/tool caches, expired `company_claims`, stale
+    run/probe logs, and oversized debug dumps without touching ledger, profile, answer bank,
+    or screenshot evidence.
+
 ## [1.0.24] — 2026-12-18
 
 - Routine target back to **100/platform** (cron wrapper `MK_ROUTINE_TARGET=100`,

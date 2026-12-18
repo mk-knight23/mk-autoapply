@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -23,6 +24,18 @@ from core.platforms.ats import greenhouse, lever
 from core.platforms.wellfound import external_client
 from scripts import run as run_script
 from scripts.ops import summary as summary_script
+
+
+@contextmanager
+def _isolated_temp_cwd():
+    """Run a test in a temporary working directory so root STOP/locks never interfere."""
+    prev_cwd = os.getcwd()
+    with tempfile.TemporaryDirectory() as tmp:
+        os.chdir(tmp)
+        try:
+            yield Path(tmp)
+        finally:
+            os.chdir(prev_cwd)
 
 
 class TestAnswers(unittest.TestCase):
@@ -317,8 +330,7 @@ class TestWellfoundAndOrchestrator(unittest.TestCase):
             self.assertEqual(res_send["application_id"], "app-999")
 
     def test_run_wellfound_dry_run_end_to_end_mocked_browser(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_dir = Path(tmp)
+        with _isolated_temp_cwd() as tmp_dir:
             queue_path = tmp_dir / "wellfound.jsonl"
             csv_path = tmp_dir / "applications.csv"
             ans_path = tmp_dir / "answers.json"
@@ -503,8 +515,7 @@ class TestAtsOverflow(unittest.TestCase):
         from core.platforms.ats import overflow
         from scripts.run import run_ats
 
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_dir = Path(tmp)
+        with _isolated_temp_cwd() as tmp_dir:
             q_path = tmp_dir / "ats_overflow.jsonl"
             csv_path = tmp_dir / "applications.csv"
             ans_path = tmp_dir / "answers.json"
@@ -600,8 +611,7 @@ class TestIndeed(unittest.TestCase):
         from core.common.throttle import Throttle
         from scripts.run import run_indeed
 
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_dir = Path(tmp)
+        with _isolated_temp_cwd() as tmp_dir:
             csv_path = tmp_dir / "applications.csv"
             state_path = tmp_dir / "queue_state.json"
 
@@ -836,8 +846,7 @@ class TestFormFillerAndNewPlatforms(unittest.TestCase):
         self.assertFalse(scrape_ats_boards.matches_ai_title("Retail Store Lead", ("ai", "ml")))
         self.assertTrue(scrape_ats_boards.matches_ai_title("Staff LLM Systems Engineer", ("ai", "llm")))
 
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_dir = Path(tmp)
+        with _isolated_temp_cwd() as tmp_dir:
             q_path = tmp_dir / "ats_overflow.jsonl"
             record_overflow_url("wellfound", "AI Eng", "Anthropic", "https://boards.greenhouse.io/customco/jobs/1", queue_path=str(q_path))
             record_overflow_url("wellfound", "Agent Eng", "OpenAI", "https://jobs.ashbyhq.com/customashby/2", queue_path=str(q_path))
@@ -907,8 +916,7 @@ class TestFormFillerAndNewPlatforms(unittest.TestCase):
         from core.platforms.ats import overflow
         from scripts.run import run_ats
 
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_dir = Path(tmp)
+        with _isolated_temp_cwd() as tmp_dir:
             q_path = tmp_dir / "ats_overflow.jsonl"
             csv_path = tmp_dir / "applications.csv"
             state_path = tmp_dir / "queue_state.json"
@@ -1093,8 +1101,7 @@ class TestFormFillerAndNewPlatforms(unittest.TestCase):
         from core.platforms.ats import overflow
         from scripts.run import run_ats
 
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_dir = Path(tmp)
+        with _isolated_temp_cwd() as tmp_dir:
             q_path = tmp_dir / "ats_overflow.jsonl"
             csv_path = tmp_dir / "applications.csv"
             state_path = tmp_dir / "queue_state.json"

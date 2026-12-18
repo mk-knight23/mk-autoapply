@@ -9,7 +9,6 @@ guessing.
 from __future__ import annotations
 
 import re
-import time
 from typing import Any
 
 from core.common.form_filler import (
@@ -18,6 +17,7 @@ from core.common.form_filler import (
     find_visible_submit_button,
     is_visible_captcha,
 )
+from core.common.lifecycle import capture_submission_baseline
 
 _SUBMIT_SELECTORS = (
     'button[type="submit"]:has-text("Submit application")',
@@ -91,6 +91,10 @@ def apply_generic_form(
     if not send:
         return {"status": "dry_run", "reason": "send_disabled", "application_id": "", "url": job_url}
 
+    baseline = capture_submission_baseline(page, page, confirm_re=_CONFIRM_RE)
+    if not baseline.baseline_available:
+        return {"status": "needs_review", "reason": "confirmation_baseline_unavailable", "application_id": "", "url": job_url}
+
     try:
         submit_btn.scroll_into_view_if_needed()
         submit_btn.click(timeout=5000)
@@ -102,7 +106,14 @@ def apply_generic_form(
         body = (page.evaluate("() => document.body ? document.body.innerText.slice(0, 6000) : ''") or "")
     except Exception:
         body = ""
-    if is_confirmation_text(body):
+    new_receipts = {m.casefold() for m in _CONFIRM_RE.findall(body)} - baseline.previous_matches
+    cur_path = (str(getattr(page, "url", "") or "")).split("?", 1)[0].rstrip("/").lower()
+    path_confirmed = bool(
+        cur_path
+        and cur_path != baseline.old_path
+        and any(tok in cur_path for tok in ("/thank", "/confirm", "/submitted"))
+    )
+    if new_receipts or path_confirmed:
         return {"status": "submitted", "reason": "", "application_id": "", "url": job_url, "confirmation": body.strip()[:200]}
     if is_visible_captcha(page):
         return {"status": "skipped", "reason": "captcha_after_submit", "application_id": "", "url": job_url}

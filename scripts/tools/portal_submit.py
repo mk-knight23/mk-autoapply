@@ -93,7 +93,7 @@ def walk_to_submit(tab, answers: dict, profile: dict) -> tuple[bool, str]:
             tab.wait_for_selector("form, button", timeout=12000)
         except Exception:
             pass
-        n_radio, unresolved = fill_radio_groups(tab, answers)
+        _, unresolved = fill_radio_groups(tab, answers)
         try:
             _fill_smartapply_step(
                 root=tab, page=tab, answer_bank=answers, profile=profile,

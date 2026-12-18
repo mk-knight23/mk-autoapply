@@ -32,7 +32,7 @@ def save_submission_evidence(page: Any, url: str, platform: str, reason: str = "
     try:
         out_dir = _evidence_dir()
         out_dir.mkdir(parents=True, exist_ok=True)
-        digest = hashlib.sha1((url or "").encode("utf-8")).hexdigest()[:12]
+        digest = hashlib.sha1((url or "").encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
         stamp = time.strftime("%Y%m%d-%H%M%S")
         fname = f"{platform or 'unknown'}-{digest}-{stamp}.png"
         path = out_dir / fname

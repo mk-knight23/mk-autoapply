@@ -1,4 +1,4 @@
-.PHONY: install start dashboard test lint audit suppressed
+.PHONY: install start dashboard test lint audit clean
 
 install:
 	.venv/bin/python -m pip install -r requirements.txt
@@ -19,3 +19,6 @@ lint:
 
 audit:
 	.venv/bin/python scripts/ops/suppressed_report.py
+
+clean:
+	.venv/bin/python scripts/ops/cleanup.py --apply

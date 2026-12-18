@@ -56,7 +56,8 @@ def _find_chrome_binary() -> str:
 def is_chrome_running(port: int = DEFAULT_CDP_PORT) -> bool:
     """Return True if our persistent Chrome instance is listening on the local CDP port."""
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=0.6) as resp:
+        # Local loopback Chrome DevTools Protocol check
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=0.6) as resp:  # nosec B310
             return resp.status == 200
     except (urllib.error.URLError, TimeoutError, OSError):
         return False
@@ -125,7 +126,8 @@ def _ensure_page_target(port: int = DEFAULT_CDP_PORT) -> None:
     makes the attach succeed.
     """
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=1.0) as resp:
+        # Local loopback Chrome DevTools target list
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=1.0) as resp:  # nosec B310
             targets = json.loads(resp.read().decode("utf-8") or "[]")
     except Exception:
         targets = []
@@ -135,7 +137,7 @@ def _ensure_page_target(port: int = DEFAULT_CDP_PORT) -> None:
 
     try:
         req = urllib.request.Request(f"http://127.0.0.1:{port}/json/new?about:blank", method="PUT")
-        urllib.request.urlopen(req, timeout=2.0).read()
+        urllib.request.urlopen(req, timeout=2.0).read()  # nosec B310
         time.sleep(0.4)
     except Exception as _suppressed_exc:
         record_suppressed("core.common.browser._ensure_page_target", _suppressed_exc)

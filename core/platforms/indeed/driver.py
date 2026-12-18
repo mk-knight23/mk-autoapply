@@ -63,7 +63,7 @@ def _job_dedupe_key(title: str, company: str) -> str:
     """Return deterministic SHA-1 dedupe key for normalized title|company."""
     norm_t = re.sub(r"\s+", " ", (title or "").strip().lower())
     norm_c = re.sub(r"\s+", " ", (company or "").strip().lower())
-    return "id_dedupe:" + hashlib.sha1(f"{norm_t}|{norm_c}".encode("utf-8")).hexdigest()[:16]
+    return "id_dedupe:" + hashlib.sha1(f"{norm_t}|{norm_c}".encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
 
 
 def build_search_url(

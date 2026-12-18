@@ -91,7 +91,7 @@ def extract_job_cards(page: Page) -> list[dict[str, str]]:
     out: list[dict[str, str]] = []
     for row in raw or []:
         url = str(row.get("url") or "").strip()
-        jid = extract_job_id_from_url(url) or hashlib.sha1(url.encode("utf-8")).hexdigest()[:16]
+        jid = extract_job_id_from_url(url) or hashlib.sha1(url.encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
         out.append(
             {
                 "id": jid,

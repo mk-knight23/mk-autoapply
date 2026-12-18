@@ -23,7 +23,7 @@ def extract_job_id_from_url(url: str) -> str | None:
     m = re.search(r"/job/[^/]+/([0-9]+)|/job/([A-Za-z0-9_-]+)$", url or "")
     if m:
         return m.group(1) or m.group(2)
-    return hashlib.sha1((url or "").encode("utf-8")).hexdigest()[:16] if url else None
+    return hashlib.sha1((url or "").encode("utf-8"), usedforsecurity=False).hexdigest()[:16] if url else None
 
 
 def build_search_url(keywords: str = "AI Engineer", remote_only: bool = True, page_num: int = 1) -> str:
@@ -79,7 +79,7 @@ def extract_job_cards(page: Page) -> list[dict[str, str]]:
         url = str(row.get("url") or "").strip()
         out.append(
             {
-                "id": extract_job_id_from_url(url) or hashlib.sha1(url.encode("utf-8")).hexdigest()[:16],
+                "id": extract_job_id_from_url(url) or hashlib.sha1(url.encode("utf-8"), usedforsecurity=False).hexdigest()[:16],
                 "title": str(row.get("title") or "").strip(),
                 "company": str(row.get("company") or "").strip(),
                 "url": url,

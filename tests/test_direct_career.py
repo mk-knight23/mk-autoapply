@@ -226,5 +226,28 @@ class TestStatuses(unittest.TestCase):
         self.assertEqual(statuses.to_vocab_status({"status": "skipped", "reason": "company_already_applied"}), statuses.ALREADY_APPLIED)
 
 
+class TestGenericFormConfirmation(unittest.TestCase):
+    def test_stale_confirmation_text_before_submit_is_not_counted_submitted(self) -> None:
+        from unittest.mock import MagicMock, patch
+        from core.direct import generic
+
+        page = MagicMock()
+        page.url = "https://careers.acme.com/apply"
+        body_loc = MagicMock()
+        body_loc.inner_text.return_value = "Thank you for applying with Acme! Complete your application below."
+        page.locator.return_value = body_loc
+        page.evaluate.return_value = "Thank you for applying with Acme! Complete your application below."
+        submit_btn = MagicMock()
+
+        with patch.object(generic, "is_visible_captcha", return_value=False), \
+                patch.object(generic, "dismiss_cookie_banner"), \
+                patch.object(generic, "fill_form_fields", return_value=(True, 2, "")), \
+                patch.object(generic, "find_visible_submit_button", return_value=submit_btn):
+            res = generic.apply_generic_form(page, "https://careers.acme.com/apply", {}, {}, send=True)
+
+        self.assertEqual(res["status"], "needs_review")
+        self.assertEqual(res["reason"], "submission_unverified")
+
+
 if __name__ == "__main__":
     unittest.main()
