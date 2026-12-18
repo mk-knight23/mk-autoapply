@@ -6,6 +6,13 @@ from core.candidates import CandidateRegistry
 
 
 class NonOwnerSubmissionSafetyTests(unittest.TestCase):
+    def test_non_owner_id_cannot_be_registered_as_owner(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            registry = CandidateRegistry(data_dir=root / 'data', repo_root=root)
+            with self.assertRaises(ValueError):
+                registry.create_candidate(candidate_id='MK-0002', is_owner=True, full_name='Synthetic Candidate')
+
     def test_approval_alone_does_not_enable_non_owner_submission(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

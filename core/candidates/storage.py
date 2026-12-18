@@ -284,6 +284,8 @@ class CandidateRegistry:
         cid = validate_candidate_id(candidate_id) if candidate_id else self.next_candidate_id(is_owner=is_owner)
         if cid == OWNER_CANDIDATE_ID and not is_owner:
             raise ValueError("MK-0001 is permanently reserved for the primary owner.")
+        if is_owner and cid != OWNER_CANDIDATE_ID:
+            raise ValueError("Only MK-0001 may be registered as the primary owner.")
         ws = self.workspace_for(cid)
         if is_owner:
             live_allowed = True if live_apply_allowed is None else bool(live_apply_allowed)
