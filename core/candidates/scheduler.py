@@ -39,6 +39,32 @@ def _count_window_submissions(csv_path: Path, now_local: datetime) -> tuple[int,
     return today_cnt, week_cnt
 
 
+def _count_verified_window_submissions(csv_path: Path, now_local: datetime) -> tuple[int, int]:
+    """Count only when every submitted timestamp carries an explicit UTC offset."""
+    if not csv_path.is_file():
+        return 0, 0
+    today = now_local.date()
+    cutoff = today - timedelta(days=6)
+    daily = weekly = 0
+    with csv_path.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        if not reader.fieldnames or not {"timestamp", "status"}.issubset(reader.fieldnames):
+            raise ValueError("invalid application ledger")
+        for row in reader:
+            if (row.get("status") or "").strip().lower() != "submitted":
+                continue
+            try:
+                timestamp = datetime.fromisoformat((row.get("timestamp") or "").replace("Z", "+00:00"))
+                if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+                    raise ValueError("naive timestamp")
+                local_date = timestamp.astimezone(now_local.tzinfo).date()
+            except (ValueError, OverflowError):
+                raise ValueError("unverifiable submission timestamp") from None
+            daily += local_date == today
+            weekly += cutoff <= local_date <= today
+    return daily, weekly
+
+
 def evaluate_schedule_eligibility(
     candidate: dict[str, Any],
     schedule: dict[str, Any],
@@ -71,7 +97,9 @@ def evaluate_schedule_eligibility(
     tz: tzinfo
     try:
         tz = ZoneInfo(tz_name)
-    except ZoneInfoNotFoundError:
+    except (ZoneInfoNotFoundError, ValueError):
+        if mode == "live":
+            return False, "invalid_timezone"
         tz = timezone.utc
 
     utc_now = now_utc or datetime.now(timezone.utc)
@@ -149,12 +177,17 @@ def _run_scheduler_tick_unlocked(
                 continue
             try:
                 tz = ZoneInfo(str(sched.get("timezone") or "UTC"))
-            except ZoneInfoNotFoundError:
-                tz = timezone.utc
+            except (ZoneInfoNotFoundError, ValueError):
+                results.append({"candidate_id": cid, "executed": False, "reason": "invalid_timezone"})
+                continue
             current = now_utc or datetime.now(timezone.utc)
             if current.tzinfo is None:
                 current = current.replace(tzinfo=timezone.utc)
-            today, week = _count_window_submissions(ctx.csv_path, current.astimezone(tz))
+            try:
+                today, week = _count_verified_window_submissions(ctx.csv_path, current.astimezone(tz))
+            except (ValueError, OSError, UnicodeError, csv.Error):
+                results.append({"candidate_id": cid, "executed": False, "reason": "submission_timestamp_unverifiable"})
+                continue
             daily = min(int(sched.get("daily_limit") or 25), int(cand.get("daily_limit") or 25))
             weekly = int(sched.get("weekly_limit") or daily * 5)
             remaining = min(daily - today, weekly - week)

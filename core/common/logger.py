@@ -130,7 +130,7 @@ def log_application(
         raise ValueError(f"Invalid status '{status}'. Expected one of {sorted(VALID_STATUSES)}.")
 
     target = Path(csv_path)
-    timestamp = datetime.now().isoformat(timespec="seconds")
+    timestamp = datetime.now().astimezone().isoformat(timespec="seconds")
     row = [
         timestamp,
         platform,
