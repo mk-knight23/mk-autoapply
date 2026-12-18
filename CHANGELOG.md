@@ -1,3 +1,27 @@
+## [1.0.22] — 2026-12-18
+
+### One attempt per company — never open the same company twice
+
+- `core/common/company_guard.py`: new `company_already_attempted` block. Any row where the
+  application page/form was actually opened burns the company (all applied rows; `failed`
+  rows except browser/tab infrastructure faults; `skipped` rows that reached the form —
+  unanswered required question, validation, no submit button, modal incomplete, captcha,
+  cover-letter-only, already applied). Discovery-level skips (`unavailable_offsite_ats`,
+  `red_qualification_blocker`, `portal_no_apply_control`, `company_in_progress`,
+  `requisition_*`) and `dry_run` do not burn the company. `already_applied` skips now count
+  as applied.
+- Fixes Stripe-style hammering: Stripe had 236 ledger rows (152 failed `form_not_ready`,
+  84 `no_submit_button`), 0 submissions, re-opened every ~30 s by the ATS runner. Stripe and
+  ~1,035 other once-attempted companies are now permanently closed;
+  `guard_reason("Stripe…") == "company_already_attempted"`.
+- New helpers `is_company_attempted` / `find_attempted_match`; `ATTEMPTED_REASON` added to
+  `BLOCK_REASONS` so `run.py` marks those queue items completed.
+- Live ledger after rebuild: 2,169 applied company ids, 3,195 attempted company ids
+  (1,026+ extra companies closed); `ats_overflow` queue 3,021 open → 2,560 now blocked,
+  461 still open. 762 companies had ≥10 attempts before this fix.
+- Docs: `docs/OPERATIONS.md` updated. Tests: `tests/test_company_guard.py` extended for
+  attempted semantics (23 tests); full suite 233 OK.
+
 ## [1.0.21] — 2026-12-18
 
 ### Mandatory one company = one application (hardened)

@@ -210,6 +210,17 @@ per company (`logs/company_claims/<company>.json`), so two runners can never ope
 at the same company concurrently. The set is memoised and refreshes as soon as the ledger
 changes.
 
+**One attempt per company too (2026-12-18).** A company is burned the first time its
+application page/form is actually opened — including attempts that `failed` (e.g. Stripe
+`form_not_ready` repeated 200+ times with zero submissions) or `skipped` at the form
+(unanswered required question, validation error, no submit button, modal incomplete,
+captcha, cover-letter-only). Those companies are skipped with reason
+`company_already_attempted` on every platform, exactly like applied ones ("never open the
+same website twice"). Browser/tab infrastructure faults (Chrome closed, execution context
+destroyed) do **not** burn a company, and discovery-level skips (`unavailable_offsite_ats`,
+`red_qualification_blocker`, `portal_no_apply_control`, dry runs) do not either. A portal
+saying `already_applied` counts as an application.
+
 Then check for duplicates directly:
 
 ```bash

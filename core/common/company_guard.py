@@ -38,8 +38,9 @@ from typing import Any
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse
 
 BLOCK_REASON = "company_already_applied"
+ATTEMPTED_REASON = "company_already_attempted"
 REQUISITION_REASON = "requisition_already_applied"
-BLOCK_REASONS = frozenset({BLOCK_REASON, REQUISITION_REASON})
+BLOCK_REASONS = frozenset({BLOCK_REASON, ATTEMPTED_REASON, REQUISITION_REASON})
 IN_PROGRESS_REASON = "requisition_in_progress"
 CLAIM_TTL_SECONDS = 30 * 60
 
@@ -47,6 +48,36 @@ CLAIM_TTL_SECONDS = 30 * 60
 def is_block_reason(reason: str) -> bool:
     """True when a guard reason is a permanent duplicate block (company or requisition)."""
     return str(reason or "") in BLOCK_REASONS
+
+# Browser/tab infrastructure faults — the page could not be worked, so these failures do
+# NOT count as "company opened" and do not burn the company.
+_INFRA_FAILURE_MARKERS = (
+    "target page, context or browser has been closed",
+    "targetclosederror",
+    "execution context was destroyed",
+    "browsercontext.new_page",
+    "browser has been closed",
+    "page.goto: target page",
+    "page.wait_for_timeout: target page",
+    "locator.count: target page",
+    "locator.get_attribute: target page",
+    "locator.inner_text: target page",
+    "page.evaluate: target page",
+    "page.title: target page",
+    "page.url: target page",
+)
+
+# Discovery-level skips that never opened the employer's application form.
+_NON_ATTEMPT_SKIPS = frozenset({
+    "company_already_applied",
+    "company_already_attempted",
+    "requisition_already_applied",
+    "company_in_progress",
+    "requisition_in_progress",
+    "red_qualification_blocker",
+    "unavailable_offsite_ats",
+    "portal_no_apply_control",
+})
 
 # Same set as scripts/ops/exclude_ambiguous.py — "the submit click probably landed".
 _AMBIGUOUS_REASONS = {
@@ -263,7 +294,37 @@ def _counts_as_applied(row: dict[str, str]) -> bool:
     reason = (row.get("reason") or "").strip().lower()
     if status in {"submitted", "submission_unknown", "needs_review"}:
         return True
+    if status == "skipped" and reason in ("already_applied", "already applied"):
+        return True  # the portal/employer says this profile already applied there
     return reason in _AMBIGUOUS_REASONS or "no_confirmation" in reason or "unknown_result" in reason
+
+
+def _counts_as_attempted(row: dict[str, str]) -> bool:
+    """True when the employer application page/form was actually opened for this row.
+
+    One company = one attempt (user rule, 2026-12-18): a company is burned the first time
+    we open its application (e.g. Stripe ``form_not_ready`` repeated 236 times). Applied
+    rows always count. A ``failed`` row counts unless the browser/tab died before the page
+    could be worked (infrastructure faults do not burn a company). A ``skipped`` row counts
+    when the form was reached (unanswered question, validation, no submit button, modal
+    incomplete, captcha, cover-letter-only, already applied…) but not for discovery-level
+    skips (company/requisition already used, offsite unavailable, no portal apply control).
+    """
+    if _counts_as_applied(row):
+        return True
+    status = (row.get("status") or "").strip().lower()
+    reason = (row.get("reason") or "").strip()
+    low = reason.lower()
+    if status == "skipped":
+        head = low.split(":", 1)[0].strip()
+        if low in _NON_ATTEMPT_SKIPS or head in _NON_ATTEMPT_SKIPS:
+            return False
+        return True
+    if status == "failed":
+        if any(marker in low for marker in _INFRA_FAILURE_MARKERS):
+            return False
+        return True
+    return False
 
 
 def _applied_index(csv_path: str | Path = "applications.csv") -> dict[str, Any]:
@@ -277,6 +338,7 @@ def _applied_index(csv_path: str | Path = "applications.csv") -> dict[str, Any]:
         "by_token": {},
         "by_company_title": {},
         "by_company_id": {},
+        "by_company_attempted": {},
     }
     try:
         stat = path.stat()
@@ -294,11 +356,14 @@ def _applied_index(csv_path: str | Path = "applications.csv") -> dict[str, Any]:
     by_token: dict[str, dict[str, Any]] = {}
     by_company_title: dict[tuple[str, str], dict[str, Any]] = {}
     by_company_id: dict[str, dict[str, Any]] = {}
+    by_company_attempted: dict[str, dict[str, Any]] = {}
 
     try:
         with path.open("r", encoding="utf-8", newline="") as handle:
             for raw in csv.DictReader(handle):
-                if not _counts_as_applied(raw):
+                is_applied = _counts_as_applied(raw)
+                is_attempted = _counts_as_attempted(raw)
+                if not (is_applied or is_attempted):
                     continue
                 url = raw.get("url") or ""
                 plat = (raw.get("platform") or "").strip().lower()
@@ -316,7 +381,14 @@ def _applied_index(csv_path: str | Path = "applications.csv") -> dict[str, Any]:
                     "url": url_c,
                     "tokens": toks,
                     "company_ids": comp_ids,
+                    "status": (raw.get("status") or "").strip().lower(),
+                    "reason": (raw.get("reason") or "").strip(),
                 }
+                for cid in comp_ids:
+                    if cid not in by_company_attempted:
+                        by_company_attempted[cid] = entry
+                if not is_applied:
+                    continue
                 rows.append(entry)
                 if plat and jid and (plat, jid) not in by_platform_job:
                     by_platform_job[(plat, jid)] = entry
@@ -340,6 +412,7 @@ def _applied_index(csv_path: str | Path = "applications.csv") -> dict[str, Any]:
         "by_token": by_token,
         "by_company_title": by_company_title,
         "by_company_id": by_company_id,
+        "by_company_attempted": by_company_attempted,
     }
     with _CACHE_LOCK:
         _CACHE[key] = (stamp[0], stamp[1], index)
@@ -448,6 +521,37 @@ def is_company_applied(
     return find_company_match(company, csv_path, url=url, company_domain=company_domain) is not None
 
 
+def find_attempted_match(
+    company: str,
+    csv_path: str | Path = "applications.csv",
+    *,
+    url: str = "",
+    company_domain: str = "",
+) -> dict | None:
+    """Return the ledger row for an earlier attempt to open this company's application."""
+    ids = company_identifiers(company, url, company_domain)
+    if not ids:
+        return None
+    idx = _applied_index(csv_path)
+    by_attempted = idx["by_company_attempted"]
+    for cid in ids:
+        hit = by_attempted.get(cid)
+        if hit is not None:
+            return hit
+    return None
+
+
+def is_company_attempted(
+    company: str,
+    csv_path: str | Path = "applications.csv",
+    *,
+    url: str = "",
+    company_domain: str = "",
+) -> bool:
+    """True when this company was already opened/attempted (applied or form reached)."""
+    return find_attempted_match(company, csv_path, url=url, company_domain=company_domain) is not None
+
+
 def guard_reason(
     company: str,
     csv_path: str | Path = "applications.csv",
@@ -460,12 +564,16 @@ def guard_reason(
 ) -> str:
     """Return the permanent block reason, or '' when this application may proceed.
 
-    Order (mandatory): one company = one application → ``company_already_applied`` (checked
-    by name, domain and ATS slug, with or without a job identity). Then the requisition
-    checks → ``requisition_already_applied`` for the same opening on another portal.
+    Order (mandatory): one company = one application → ``company_already_applied``
+    (checked by name, domain and ATS slug, with or without a job identity); one company =
+    one attempt → ``company_already_attempted`` (the company page/form was already opened
+    once — never open the same company again, even if that attempt failed/skipped); then
+    the requisition checks → ``requisition_already_applied``.
     """
     if is_company_applied(company, csv_path, url=url, company_domain=company_domain):
         return BLOCK_REASON
+    if is_company_attempted(company, csv_path, url=url, company_domain=company_domain):
+        return ATTEMPTED_REASON
     if (title or url or job_id) and is_requisition_applied(
         company, csv_path, title=title, url=url, job_id=job_id, platform=platform
     ):

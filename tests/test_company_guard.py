@@ -16,6 +16,7 @@ import unittest
 from pathlib import Path
 
 from core.common.company_guard import (
+    ATTEMPTED_REASON,
     BLOCK_REASON,
     IN_PROGRESS_REASON,
     REQUISITION_REASON,
@@ -29,6 +30,7 @@ from core.common.company_guard import (
     guard_reason,
     is_block_reason,
     is_company_applied,
+    is_company_attempted,
     is_requisition_applied,
     normalize_company,
     normalize_title,
@@ -122,11 +124,57 @@ class TestCompanyGuard(unittest.TestCase):
         # A lookalike domain must not match.
         self.assertEqual(guard_reason("Lookalike Co", self.csv, url="https://acme.io.evil.com/jobs/1"), "")
 
-    def test_unsubmitted_companies_are_not_blocked(self) -> None:
-        self.assertFalse(is_company_applied("Beta Corp", self.csv))
+    def test_unattempted_companies_are_not_blocked(self) -> None:
+        # dry_run never opened a form; unavailable_offsite_ats is a discovery-level skip.
+        self.assertFalse(is_company_attempted("Delta Ltd", self.csv))
+        self.assertFalse(is_company_attempted("Epsilon", self.csv))
         self.assertFalse(is_company_applied("Delta Ltd", self.csv))
-        self.assertFalse(is_company_applied("Epsilon", self.csv))
         self.assertEqual(guard_reason("Delta Ltd", self.csv, title="Data Scientist"), "")
+        self.assertEqual(guard_reason("Epsilon", self.csv, title="Platform Eng"), "")
+
+    def test_formed_skip_burns_company_attempt(self) -> None:
+        # Beta reached the Indeed screening form (unanswered question) → one attempt used.
+        self.assertTrue(is_company_attempted("Beta Corp", self.csv))
+        self.assertEqual(guard_reason("Beta Corp", self.csv, title="Another Beta Role"), ATTEMPTED_REASON)
+        self.assertTrue(is_block_reason(ATTEMPTED_REASON))
+
+    def test_failed_attempts_close_company_forever(self) -> None:
+        # Stripe-style hammering: failed form_not_ready rows with zero submissions.
+        fail_csv = Path(self._tmp.name) / "fail.csv"
+        fail_csv.write_text(
+            "timestamp,platform,job_id,title,company,url,status,reason,application_id\n"
+            "2026-12-18T13:07:19,ats,8477558,Engineering Manager,Stripe,https://stripe.com/jobs/search?gh_jid=8477558,failed,form_not_ready,x\n"
+            "2026-12-18T13:08:29,ats,8499408,AI Transformation Lead,Stripe,https://stripe.com/jobs/search?gh_jid=8499408,failed,form_not_ready,x\n"
+            "2026-12-18T13:10:00,ats,9000001,Staff Engineer,Stripe,https://job-boards.greenhouse.io/stripe/jobs/9000001,skipped,no_submit_button,x\n",
+            encoding="utf-8",
+        )
+        self.assertFalse(is_company_applied("Stripe", fail_csv))
+        self.assertTrue(is_company_attempted("Stripe", fail_csv))
+        self.assertEqual(guard_reason("Stripe, Inc.", fail_csv, title="Any Stripe Role"), ATTEMPTED_REASON)
+        self.assertEqual(guard_reason("Stripe Payments", fail_csv, url="https://jobs.lever.co/stripe/abc"), ATTEMPTED_REASON)
+        self.assertEqual(guard_reason("Anything", fail_csv, url="https://stripe.com/careers"), ATTEMPTED_REASON)
+
+    def test_infra_failures_do_not_burn_company(self) -> None:
+        # Chrome dying before the page was worked is not an attempt on the company.
+        infra_csv = Path(self._tmp.name) / "infra.csv"
+        infra_csv.write_text(
+            "timestamp,platform,job_id,title,company,url,status,reason,application_id\n"
+            "2026-12-18T13:06:21,ats,11,AI Engineer,CrashedCo,https://boards.greenhouse.io/crashedco/jobs/11,failed,"
+            "Page.goto: Target page, context or browser has been closed,x\n",
+            encoding="utf-8",
+        )
+        self.assertFalse(is_company_attempted("CrashedCo", infra_csv))
+        self.assertEqual(guard_reason("CrashedCo", infra_csv, title="AI Engineer"), "")
+
+    def test_already_applied_skip_counts_as_applied(self) -> None:
+        seen_csv = Path(self._tmp.name) / "seen.csv"
+        seen_csv.write_text(
+            "timestamp,platform,job_id,title,company,url,status,reason,application_id\n"
+            "2026-12-18T13:00:00,ats,21,AI Engineer,SeenCo,https://boards.greenhouse.io/seencо/jobs/21,skipped,already_applied,x\n",
+            encoding="utf-8",
+        )
+        self.assertTrue(is_company_applied("SeenCo", seen_csv))
+        self.assertEqual(guard_reason("SeenCo", seen_csv, title="Other"), BLOCK_REASON)
 
     def test_ambiguous_submit_counts_as_applied(self) -> None:
         self.assertTrue(is_company_applied("Gamma", self.csv))
