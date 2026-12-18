@@ -66,6 +66,7 @@ def ensure_platform_profile(
     adapters: dict[str, Any] | None = None,
     context_factory: Any = None,
     status_path: str = STATUS_PATH,
+    port: int | None = None,
 ) -> ProfileStatus:
     """Verify a platform profile; populate missing facts when allowed; record the outcome.
 
@@ -87,8 +88,17 @@ def ensure_platform_profile(
 
         ctx_factory = get_context
 
+    ctx_kwargs: dict[str, Any] = {
+        "profile_dir": profile_dir,
+        "headless": False,
+        "keep_open": True,
+        "new_tab": True,
+    }
+    if port is not None:
+        ctx_kwargs["port"] = int(port)
+
     try:
-        with ctx_factory(profile_dir=profile_dir, headless=False, keep_open=True, new_tab=True) as (_ctx, page):
+        with ctx_factory(**ctx_kwargs) as (_ctx, page):
             st = adapter.verify(page, payload)
             needs_populate = st.status == "incomplete" or (st.status == "ready" and facts_changed)
             if needs_populate and allow_populate:

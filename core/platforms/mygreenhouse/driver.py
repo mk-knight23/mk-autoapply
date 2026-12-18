@@ -572,6 +572,7 @@ def apply_to_job(
     profile: dict[str, Any],
     send: bool = False,
     answers_path: str = "logs/unknown_questions.json",
+    csv_path: str | Path = "applications.csv",
 ) -> dict[str, Any]:
     """Open a MyGreenhouse role, activate #application-form, fill all fields, and optionally submit."""
     if isinstance(job, str):
@@ -583,7 +584,7 @@ def apply_to_job(
         title = str(job.get("title") or "")
         company = str(job.get("company") or "")
 
-    _gate = company_guard_reason(company, title=title, url=job_url)
+    _gate = company_guard_reason(company, csv_path, title=title, url=job_url)
     if _gate:
         return {"status": "skipped", "reason": _gate, "url": job_url, "filled": 0}
 

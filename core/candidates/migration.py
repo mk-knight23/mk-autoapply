@@ -167,8 +167,13 @@ def migrate_owner_to_mk0001(
     queues_copied = _copy_dir_contents(root / "queue", ctx.queues_dir)
     claims_copied = _copy_dir_contents(root / "logs" / "company_claims", ctx.claims_dir)
     evidence_copied = _copy_dir_contents(root / "logs" / "evidence", ctx.evidence_dir)
+    cover_letters_copied = _copy_dir_contents(root / "logs" / "cover_letters", ctx.cover_letters_dir)
     if (root / "logs" / "unknown_questions.json").is_file():
         shutil.copy2(root / "logs" / "unknown_questions.json", ctx.unknown_questions_path)
+    if (root / "logs" / "profile_status.json").is_file():
+        shutil.copy2(root / "logs" / "profile_status.json", ctx.logs_dir / "profile_status.json")
+    if (root / "logs" / "career_cache.json").is_file():
+        shutil.copy2(root / "logs" / "career_cache.json", ctx.logs_dir / "career_cache.json")
 
     dst_csv_rows = _count_csv_rows(ctx.csv_path)
     if dst_csv_rows != src_csv_rows:
@@ -189,6 +194,8 @@ def migrate_owner_to_mk0001(
             "queues_files": queues_copied,
             "claims_files": claims_copied,
             "evidence_files": evidence_copied,
+            "cover_letters_files": cover_letters_copied,
+            "profile_status_migrated": (ctx.logs_dir / "profile_status.json").is_file(),
         },
         "checksums": {
             "applications.csv": _sha256_file(ctx.csv_path) if ctx.csv_path.is_file() else "",
@@ -199,6 +206,24 @@ def migrate_owner_to_mk0001(
     manifest_path = ctx.workspace_dir / "migration_manifest.json"
     atomic_write_json(manifest_path, manifest)
     return {"status": "migrated", **manifest, "manifest_path": str(manifest_path)}
+
+
+def preview_owner_migration(repo_root: Path | str = ".", *, data_dir: Path | str | None = None) -> dict[str, Any]:
+    """Inspect source owner artifacts and counts without modifying any files."""
+    root = Path(repo_root).resolve()
+    ddir = Path(data_dir).resolve() if data_dir else default_data_dir(root)
+    return {
+        "candidate_id": OWNER_CANDIDATE_ID,
+        "repo_root": str(root),
+        "target_data_dir": str(ddir),
+        "has_profile": (root / "profile.json").is_file(),
+        "has_answers": (root / "answers.json").is_file(),
+        "has_config": (root / "config.yaml").is_file(),
+        "has_resume": (root / "resume.pdf").is_file(),
+        "has_profile_status": (root / "logs" / "profile_status.json").is_file(),
+        "csv_rows": _count_csv_rows(root / "applications.csv"),
+        "active_lock": (root / ".ats_run.lock").exists(),
+    }
 
 
 def rollback_owner_migration(manifest_path: Path | str) -> dict[str, Any]:

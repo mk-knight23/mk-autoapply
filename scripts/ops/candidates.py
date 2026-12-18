@@ -1,4 +1,4 @@
-"""CLI to manage isolated multi-candidate workspaces, onboarding, readiness, and migration."""
+"""CLI to manage isolated multi-candidate workspaces, onboarding, resumes, schedules, and migration."""
 
 from __future__ import annotations
 
@@ -15,7 +15,10 @@ if str(ROOT_DIR) not in sys.path:
 from core.candidates import (  # noqa: E402
     CandidateRegistry,
     migrate_owner_to_mk0001,
+    parse_resume_file,
+    preview_owner_migration,
     rollback_owner_migration,
+    run_scheduler_tick,
 )
 
 
@@ -41,7 +44,7 @@ def main(argv: list[str] | None = None) -> int:
     p_create.add_argument("--resume", default="", help="Optional path to PDF/DOCX resume.")
     p_create.add_argument("--daily-limit", type=int, default=25, help="Daily application limit.")
 
-    for action in ("show", "readiness", "pause", "resume", "stop", "unstop", "archive"):
+    for action in ("show", "readiness", "pause", "resume", "stop", "unstop", "archive", "restore"):
         p_act = sub.add_parser(action, help=f"{action.capitalize()} candidate by ID.")
         p_act.add_argument("candidate_id", help="Candidate ID (e.g. MK-0001).")
 
@@ -49,14 +52,32 @@ def main(argv: list[str] | None = None) -> int:
     p_del.add_argument("candidate_id", help="Candidate ID.")
     p_del.add_argument("--confirm", action="store_true", help="Confirm irreversible deletion.")
 
-    p_up = sub.add_parser("upload-resume", help="Attach a resume PDF/DOCX into candidate storage.")
+    p_up = sub.add_parser("upload-resume", help="Attach a resume PDF/DOCX into candidate storage and extract fields.")
     p_up.add_argument("candidate_id", help="Candidate ID.")
     p_up.add_argument("file", help="Path to resume PDF/DOCX.")
     p_up.add_argument("--variant", default="default", help="Variant key (default, ai, client, support).")
 
+    p_parse = sub.add_parser("parse-resume", help="Extract structured suggestions from a PDF/DOCX resume without saving.")
+    p_parse.add_argument("file", help="Path to resume PDF/DOCX.")
+
+    p_sched = sub.add_parser("schedule-set", help="Create or update a candidate automation schedule.")
+    p_sched.add_argument("candidate_id", help="Candidate ID.")
+    p_sched.add_argument("--enabled", action="store_true", default=True, help="Enable schedule.")
+    p_sched.add_argument("--disable", action="store_true", help="Disable schedule.")
+    p_sched.add_argument("--platforms", default="ats", help="Comma-separated allowed platforms.")
+    p_sched.add_argument("--timezone", default="UTC", help="IANA timezone (e.g. Asia/Kolkata, America/New_York).")
+    p_sched.add_argument("--start-hour", type=int, default=9, help="Start hour (0-23).")
+    p_sched.add_argument("--end-hour", type=int, default=18, help="End hour (0-23).")
+    p_sched.add_argument("--daily-limit", type=int, default=25, help="Daily cap.")
+    p_sched.add_argument("--mode", choices=["dry_run", "live"], default="dry_run", help="Execution mode.")
+
+    sub.add_parser("schedule-tick", help="Run one fair scheduler evaluation tick across enabled candidates.")
+
     p_exp = sub.add_parser("export", help="Export isolated candidate workspace zip.")
     p_exp.add_argument("candidate_id", help="Candidate ID.")
     p_exp.add_argument("--dest", default=None, help="Output directory.")
+
+    sub.add_parser("preview-migration", help="Preview owner migration source counts without modifying files.")
 
     p_mig = sub.add_parser("migrate-owner", help="Reversibly migrate existing repo-root owner data to MK-0001.")
     p_mig.add_argument("--force", action="store_true", help="Overwrite existing MK-0001 workspace snapshot.")
@@ -86,7 +107,8 @@ def main(argv: list[str] | None = None) -> int:
             daily_limit=args.daily_limit,
         )
         if args.resume:
-            reg.upload_resume(created["candidate_id"], args.resume)
+            raw_bytes = Path(args.resume).read_bytes()
+            reg.upload_resume_bytes(created["candidate_id"], Path(args.resume).name, raw_bytes)
         _print_json(reg.readiness_summary(created["candidate_id"]))
         return 0
     if args.command == "show":
@@ -110,17 +132,44 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "archive":
         _print_json(reg.archive_candidate(args.candidate_id))
         return 0
+    if args.command == "restore":
+        _print_json(reg.restore_candidate(args.candidate_id))
+        return 0
     if args.command == "delete":
         reg.delete_candidate(args.candidate_id, confirm=args.confirm)
         _print_json({"deleted": args.candidate_id})
         return 0
     if args.command == "upload-resume":
-        dest = reg.upload_resume(args.candidate_id, args.file, variant=args.variant)
-        _print_json({"candidate_id": args.candidate_id, "variant": args.variant, "path": str(dest)})
+        raw_bytes = Path(args.file).read_bytes()
+        res = reg.upload_resume_bytes(args.candidate_id, Path(args.file).name, raw_bytes, variant=args.variant)
+        _print_json({"candidate_id": args.candidate_id, **res})
+        return 0
+    if args.command == "parse-resume":
+        _print_json(parse_resume_file(args.file))
+        return 0
+    if args.command == "schedule-set":
+        platforms = [p.strip().lower() for p in args.platforms.split(",") if p.strip()]
+        sched = reg.upsert_schedule(
+            args.candidate_id,
+            enabled=not args.disable,
+            allowed_platforms=platforms,
+            start_hour=args.start_hour,
+            end_hour=args.end_hour,
+            timezone_name=args.timezone,
+            daily_limit=args.daily_limit,
+            mode=args.mode,
+        )
+        _print_json(sched)
+        return 0
+    if args.command == "schedule-tick":
+        _print_json(run_scheduler_tick(reg))
         return 0
     if args.command == "export":
         out = reg.export_candidate(args.candidate_id, dest_dir=args.dest)
         _print_json({"candidate_id": args.candidate_id, "archive": str(out)})
+        return 0
+    if args.command == "preview-migration":
+        _print_json(preview_owner_migration(ROOT_DIR, data_dir=reg.data_dir))
         return 0
     if args.command == "migrate-owner":
         _print_json(migrate_owner_to_mk0001(ROOT_DIR, data_dir=reg.data_dir, force=args.force))

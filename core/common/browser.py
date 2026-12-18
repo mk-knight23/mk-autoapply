@@ -53,23 +53,49 @@ def _find_chrome_binary() -> str:
     raise FileNotFoundError("Google Chrome binary not found. Install Chrome or verify its path.")
 
 
-def is_chrome_running(port: int = DEFAULT_CDP_PORT) -> bool:
-    """Return True if our persistent Chrome instance is listening on the local CDP port."""
+def is_chrome_running(port: int | None = None) -> bool:
+    """Return True if our persistent Chrome instance is listening on the resolved CDP port."""
+    resolved_port = resolve_cdp_port() if port is None else int(port)
     try:
         # Local loopback Chrome DevTools Protocol check
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=0.6) as resp:  # nosec B310
+        with urllib.request.urlopen(f"http://127.0.0.1:{resolved_port}/json/version", timeout=0.6) as resp:  # nosec B310
             return resp.status == 200
     except (urllib.error.URLError, TimeoutError, OSError):
         return False
 
 
+def verify_cdp_profile_ownership(port: int, expected_profile_dir: str | Path) -> tuple[bool, str]:
+    """Verify a running Chrome on `port` was not launched with a different candidate's user_data_dir."""
+    expected = str(Path(expected_profile_dir).resolve())
+    try:
+        out = subprocess.check_output(["ps", "-ax", "-o", "command="], text=True, timeout=2.0)
+    except (OSError, subprocess.SubprocessError):
+        return True, "ps_unavailable"
+    port_flag = f"--remote-debugging-port={int(port)}"
+    for line in out.splitlines():
+        if port_flag not in line:
+            continue
+        if "--user-data-dir=" in line:
+            actual_dir = line.split("--user-data-dir=", 1)[1].split()[0].strip().strip('"').strip("'")
+            try:
+                if Path(actual_dir).resolve() != Path(expected).resolve():
+                    return False, f"cdp_port_{port}_owned_by_other_profile"
+            except OSError:
+                pass
+    return True, "ok"
+
+
 def ensure_chrome_open(
     profile_dir: str = "./user_data",
-    port: int = DEFAULT_CDP_PORT,
+    port: int | None = None,
     initial_url: str | None = None,
 ) -> bool:
     """Launch ONE persistent headed Chrome window if not already running; return True if newly launched."""
-    if is_chrome_running(port):
+    resolved_port = resolve_cdp_port() if port is None else int(port)
+    if is_chrome_running(resolved_port):
+        ok, reason = verify_cdp_profile_ownership(resolved_port, profile_dir)
+        if not ok:
+            raise RuntimeError(f"Refusing cross-candidate browser attach: {reason}")
         return False
 
     profile_path = Path(profile_dir).resolve()
@@ -79,7 +105,7 @@ def ensure_chrome_open(
     cmd = [
         binary,
         f"--user-data-dir={profile_path}",
-        f"--remote-debugging-port={port}",
+        f"--remote-debugging-port={resolved_port}",
         *CHROME_ARGS,
     ]
     if initial_url:
@@ -94,11 +120,11 @@ def ensure_chrome_open(
 
     deadline = time.time() + 12.0
     while time.time() < deadline:
-        if is_chrome_running(port):
+        if is_chrome_running(resolved_port):
             return True
         time.sleep(0.25)
 
-    raise RuntimeError(f"Chrome did not expose CDP port {port} within 12 seconds.")
+    raise RuntimeError(f"Chrome did not expose CDP port {resolved_port} within 12 seconds.")
 
 
 def _pick_or_open_tab(context: BrowserContext, tab_domain: str | None = None, new_tab: bool = False) -> Page:
@@ -117,7 +143,7 @@ def _pick_or_open_tab(context: BrowserContext, tab_domain: str | None = None, ne
     return context.pages[0] if context.pages else context.new_page()
 
 
-def _ensure_page_target(port: int = DEFAULT_CDP_PORT) -> None:
+def _ensure_page_target(port: int | None = None) -> None:
     """Guarantee at least one page target exists before Playwright attaches.
 
     Chrome running with zero open tabs rejects Playwright's browser-context
@@ -125,9 +151,10 @@ def _ensure_page_target(port: int = DEFAULT_CDP_PORT) -> None:
     protocol/version problem but is really an empty browser. Opening about:blank
     makes the attach succeed.
     """
+    resolved_port = resolve_cdp_port() if port is None else int(port)
     try:
         # Local loopback Chrome DevTools target list
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=1.0) as resp:  # nosec B310
+        with urllib.request.urlopen(f"http://127.0.0.1:{resolved_port}/json/list", timeout=1.0) as resp:  # nosec B310
             targets = json.loads(resp.read().decode("utf-8") or "[]")
     except Exception:
         targets = []
@@ -136,7 +163,7 @@ def _ensure_page_target(port: int = DEFAULT_CDP_PORT) -> None:
         return
 
     try:
-        req = urllib.request.Request(f"http://127.0.0.1:{port}/json/new?about:blank", method="PUT")
+        req = urllib.request.Request(f"http://127.0.0.1:{resolved_port}/json/new?about:blank", method="PUT")
         urllib.request.urlopen(req, timeout=2.0).read()  # nosec B310
         time.sleep(0.4)
     except Exception as _suppressed_exc:
@@ -147,7 +174,7 @@ def _ensure_page_target(port: int = DEFAULT_CDP_PORT) -> None:
 def get_context(
     profile_dir: str = "./user_data",
     headless: bool = False,
-    port: int = DEFAULT_CDP_PORT,
+    port: int | None = None,
     keep_open: bool = True,
     tab_domain: str | None = None,
     new_tab: bool = False,
@@ -164,11 +191,12 @@ def get_context(
         )
 
     if keep_open:
+        resolved_port = resolve_cdp_port() if port is None else int(port)
         with _CDP_LOCK:
-            ensure_chrome_open(profile_dir=profile_dir, port=port)
-            _ensure_page_target(port)
+            ensure_chrome_open(profile_dir=profile_dir, port=resolved_port)
+            _ensure_page_target(resolved_port)
         with sync_playwright() as playwright:
-            browser = playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
+            browser = playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{resolved_port}")
             context = browser.contexts[0] if browser.contexts else browser.new_context()
             page = _pick_or_open_tab(context, tab_domain=tab_domain, new_tab=new_tab)
             try:

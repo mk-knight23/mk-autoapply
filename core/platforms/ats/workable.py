@@ -19,12 +19,12 @@ from core.common.form_filler import (
     is_expired_posting,
     is_visible_captcha,
 )
-from core.common.lifecycle import capture_submission_baseline, verify_post_submit_outcome
+from core.common.lifecycle import capture_submission_baseline, extract_visible_validation_error, verify_post_submit_outcome
 
 logger = logging.getLogger(__name__)
 
 _CONFIRM_RE = re.compile(
-    r"(application has been submitted|thank you for applying|your application was sent|received your application|thanks for applying)",
+    r"(application has been submitted|application submitted|your application has been received|thank you for applying|your application was sent|received your application|we've received your application|thanks for applying)",
     re.I,
 )
 _WORKABLE_SUBMIT_SELECTORS = (
@@ -150,10 +150,20 @@ def apply_to_job(
         baseline,
         platform="workable",
         confirm_re=_CONFIRM_RE,
-        confirm_path_suffixes=("/confirmation", "/thanks"),
-        poll_attempts=3,
+        confirm_path_suffixes=("/confirmation", "/thanks", "/submitted", "/success"),
+        poll_attempts=4,
         poll_interval_ms=900,
     )
+    if status == "submission_unknown":
+        err = extract_visible_validation_error(page)
+        if err:
+            return {"status": "failed", "reason": f"workable_validation: {err}", "url": job_url, "filled": filled}
+        try:
+            ui_ok = page.locator('[data-ui="application-success"], [data-ui="thank-you"]').first
+            if ui_ok.count() and ui_ok.is_visible():
+                status, reason = "submitted", "workable_submitted"
+        except PlaywrightError:
+            pass
     if status == "submitted":
         evidence.save_submission_evidence(page, job_url, "workable", "workable_submitted")
     return {"status": status, "reason": reason, "url": job_url, "filled": filled}

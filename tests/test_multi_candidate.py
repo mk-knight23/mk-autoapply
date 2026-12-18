@@ -295,12 +295,14 @@ class TestMultiCandidateFoundation(unittest.TestCase):
                 pass
 
             _ScopedHandler.data_dir = data_dir
+            _ScopedHandler.admin_token = "test-suite-admin-token"
             server = ThreadingHTTPServer(("127.0.0.1", 0), _ScopedHandler)
             port = server.server_address[1]
             t = threading.Thread(target=server.serve_forever, daemon=True)
             t.start()
             try:
                 base = f"http://127.0.0.1:{port}"
+                hdrs = {"Content-Type": "application/json", "Authorization": "Bearer test-suite-admin-token"}
                 req = urllib.request.Request(
                     f"{base}/api/candidates",
                     data=json.dumps(
@@ -313,34 +315,38 @@ class TestMultiCandidateFoundation(unittest.TestCase):
                             "target_roles": "ML Engineer, AI Engineer",
                         }
                     ).encode("utf-8"),
-                    headers={"Content-Type": "application/json"},
+                    headers=hdrs,
                     method="POST",
                 )
                 with urllib.request.urlopen(req, timeout=5) as resp:  # nosec B310
                     self.assertEqual(resp.status, 201)
                     created = json.loads(resp.read().decode("utf-8"))
                 cid = created["candidate"]["candidate_id"]
+                self.assertEqual(cid, "MK-0002")
                 self.assertEqual(created["candidate"]["execution_mode"], "dry_run_only")
 
-                with urllib.request.urlopen(f"{base}/api/candidates", timeout=5) as resp:  # nosec B310
+                list_req = urllib.request.Request(f"{base}/api/candidates", headers={"Authorization": "Bearer test-suite-admin-token"})
+                with urllib.request.urlopen(list_req, timeout=5) as resp:  # nosec B310
                     listing = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(len(listing["candidates"]), 1)
 
                 act_req = urllib.request.Request(
                     f"{base}/api/candidates/{cid}/action",
                     data=json.dumps({"action": "pause"}).encode("utf-8"),
-                    headers={"Content-Type": "application/json"},
+                    headers=hdrs,
                     method="POST",
                 )
                 with urllib.request.urlopen(act_req, timeout=5) as resp:  # nosec B310
                     paused = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(paused["candidate"]["status"], "paused")
 
-                with urllib.request.urlopen(f"{base}/api/candidates/{cid}/report", timeout=5) as resp:  # nosec B310
+                rep_req = urllib.request.Request(f"{base}/api/candidates/{cid}/report", headers={"Authorization": "Bearer test-suite-admin-token"})
+                with urllib.request.urlopen(rep_req, timeout=5) as resp:  # nosec B310
                     rep = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(rep["readiness"]["candidate_id"], cid)
 
-                with urllib.request.urlopen(f"{base}/dashboard", timeout=5) as resp:  # nosec B310
+                dash_req = urllib.request.Request(f"{base}/dashboard", headers={"Authorization": "Bearer test-suite-admin-token"})
+                with urllib.request.urlopen(dash_req, timeout=5) as resp:  # nosec B310
                     html = resp.read().decode("utf-8")
                 self.assertIn("Managed Candidates", html)
             finally:

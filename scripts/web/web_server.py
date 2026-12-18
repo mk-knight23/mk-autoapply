@@ -1,13 +1,19 @@
-"""Serve the compiled MK AutoApply showcase website, live telemetry API, and Private Multi-Candidate Admin Console."""
+"""Serve the compiled MK AutoApply showcase website and Auth-Protected Private Multi-Candidate Console."""
 
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
+import hmac
 import json
 import mimetypes
 import os
+import secrets
 import subprocess
 import sys
+import time
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -28,35 +34,83 @@ from scripts.web.build_web_data import build_overview_payload, query_application
 load_dotenv(ROOT_DIR / ".env")
 
 DIST_DIR = ROOT_DIR / "web" / "dist"
+_COOKIE_NAME = "mk_admin_session"
+_SESSION_TTL_SEC = 8 * 3600
+_STATIC_EXTS = {".js", ".mjs", ".css", ".map", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".json", ".woff", ".woff2", ".mp4"}
+
+_LOGIN_HTML = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MK AutoApply — Private Admin Sign In</title>
+<style>
+ body{font-family:system-ui,-apple-system,sans-serif;background:#060B18;color:#e8ecf4;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px}
+ .box{max-width:380px;width:100%;background:#0b1326;border:1px solid #1e2d4a;border-radius:12px;padding:24px}
+ h1{font-size:18px;margin:0 0 8px;color:#fbbf24}
+ p{font-size:13px;color:#8fa0bd;margin:0 0 16px}
+ input,button{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:8px;font-size:13px;margin-bottom:10px}
+ input{background:#060B18;color:#e8ecf4;border:1px solid #2c4370}
+ button{background:#fbbf24;color:#060B18;border:none;font-weight:700;cursor:pointer}
+ #err{color:#ff7b7b;font-size:12px;min-height:16px}
+</style></head><body>
+<div class="box">
+ <h1>MK AutoApply Admin</h1>
+ <p>Enter your private administrator token (<code>MK_ADMIN_TOKEN</code>) to access candidate operations.</p>
+ <form onsubmit="return doLogin(event)">
+  <input id="tok" type="password" placeholder="Admin token" required autocomplete="current-password">
+  <button type="submit">Sign In</button>
+ </form>
+ <div id="err"></div>
+</div>
+<script>
+async function doLogin(ev){
+  ev.preventDefault();
+  const token = document.getElementById('tok').value;
+  const r = await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})});
+  const d = await r.json();
+  if(d.ok){ location.href='/dashboard'; } else { document.getElementById('err').textContent = d.message || 'Sign in failed'; }
+  return false;
+}
+</script></body></html>"""
 
 _DASHBOARD_HTML = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>MK AutoApply — Private Multi-Candidate Operations Console</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MK AutoApply — Private Multi-Candidate Operations Console</title>
 <style>
- body{font-family:system-ui,-apple-system,sans-serif;margin:24px;background:#060B18;color:#e8ecf4}
- h1{font-size:20px;margin:0 0 4px;color:#fbbf24}
- h2{font-size:15px;margin:22px 0 8px;color:#38bdf8;letter-spacing:.02em}
- .sub{color:#8fa0bd;margin-bottom:14px;font-size:13px}
- table{border-collapse:collapse;width:100%;font-size:13px;margin-top:8px;background:#0b1326;border:1px solid #1e2d4a}
- th,td{padding:8px 10px;border-bottom:1px solid #1e2d4a;text-align:left}
+ *{box-sizing:border-box}
+ body{font-family:system-ui,-apple-system,sans-serif;margin:0;padding:16px;background:#060B18;color:#e8ecf4;overflow-x:hidden}
+ .wrap{max-width:1280px;margin:0 auto}
+ .hdr{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+ h1{font-size:19px;margin:0;color:#fbbf24}
+ h2{font-size:15px;margin:20px 0 8px;color:#38bdf8}
+ .sub{color:#8fa0bd;margin:6px 0 12px;font-size:13px}
+ .tbl-wrap{width:100%;overflow-x:auto;border:1px solid #1e2d4a;border-radius:10px;background:#0b1326}
+ table{border-collapse:collapse;width:100%;min-width:720px;font-size:12px}
+ th,td{padding:8px 10px;border-bottom:1px solid #1e2d4a;text-align:left;vertical-align:top}
  th{color:#8fa0bd;font-weight:600;background:#101a34}
- .bar{height:8px;background:#1c2947;border-radius:4px;overflow:hidden;min-width:90px}
+ .bar{height:8px;background:#1c2947;border-radius:4px;overflow:hidden;min-width:80px}
  .bar>span{display:block;height:100%;background:linear-gradient(90deg,#fbbf24,#38bdf8)}
  .ok{color:#5ddc9a}.warn{color:#ffcf5c}.bad{color:#ff7b7b}.mut{color:#8fa0bd}
- button{background:#162544;color:#e8ecf4;border:1px solid #2c4370;border-radius:6px;padding:6px 11px;cursor:pointer;font-size:12px}
+ button{background:#162544;color:#e8ecf4;border:1px solid #2c4370;border-radius:6px;padding:6px 10px;cursor:pointer;font-size:12px;margin:2px}
  button:hover{background:#213763;border-color:#fbbf24}
- input{background:#0b1326;color:#e8ecf4;border:1px solid #2c4370;border-radius:6px;padding:6px 9px;font-size:12px}
+ button.danger{border-color:#7f1d1d;color:#fca5a5}
+ input,textarea,select{background:#060B18;color:#e8ecf4;border:1px solid #2c4370;border-radius:6px;padding:6px 8px;font-size:12px;max-width:100%}
  .ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+ .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px}
  .card{background:#0b1326;border:1px solid #1e2d4a;border-radius:10px;padding:12px 14px;margin-top:12px}
  #msg{color:#fbbf24;font-size:13px;min-height:18px;margin:8px 0}
-</style></head><body>
-<h1>MK AutoApply — Private Operations &amp; Multi-Candidate Console</h1>
-<div class="sub">Local private admin API backed by registry.sqlite, candidate workspaces, and append-only ledgers.</div>
-<div class="ctl">
- <button onclick="ctl('start_all')">Start all</button>
- <button onclick="ctl('pause_all')">Pause all</button>
- <button onclick="ctl('resume_all')">Resume all</button>
- <button onclick="ctl('retry_recoverable')">Retry recoverable failures</button>
- <span class="mut">Non-owner candidates stay restricted to dry-run until explicitly verified and authorized.</span>
+ pre{background:#060B18;border:1px solid #1e2d4a;border-radius:8px;padding:10px;overflow-x:auto;font-size:11px;max-height:260px}
+</style></head><body><div class="wrap">
+<div class="hdr">
+ <div>
+  <h1>MK AutoApply — Private Multi-Candidate Console</h1>
+  <div class="sub">Local private admin API backed by registry.sqlite, candidate workspaces, and append-only ledgers.</div>
+ </div>
+ <div class="ctl">
+  <label><input id="showArch" type="checkbox" onchange="loadCandidates()"> Archived</label>
+  <button onclick="ctl('start_all')">Start owner routine</button>
+  <button onclick="ctl('pause_all')">Pause all</button>
+  <button onclick="ctl('resume_all')">Resume all</button>
+  <button onclick="logout()">Sign out</button>
+ </div>
 </div>
 <div id="msg"></div>
 
@@ -65,71 +119,212 @@ _DASHBOARD_HTML = """<!doctype html>
  <form id="addForm" class="ctl" onsubmit="return addCandidate(event)">
   <input name="full_name" placeholder="Full Name *" required>
   <input name="email" type="email" placeholder="Email">
-  <input name="country" placeholder="Country (e.g. United States)">
+  <input name="country" placeholder="Country">
   <input name="city" placeholder="City">
-  <input name="years" placeholder="Years Exp" style="width:78px">
-  <input name="roles" placeholder="Target Roles (comma-separated)" style="width:210px">
-  <input name="daily_limit" type="number" value="25" min="1" max="500" style="width:70px">
+  <input name="years" placeholder="Years Exp" style="width:88px">
+  <input name="roles" placeholder="Target Roles (comma-separated)">
+  <input name="daily_limit" type="number" value="25" min="1" max="500" style="width:78px">
   <button type="submit">+ Add Candidate</button>
  </form>
- <table id="ctbl"><thead><tr>
-  <th>ID</th><th>Candidate</th><th>Readiness</th><th>Mode / Auth</th><th>Submitted</th><th>Events</th><th>Status</th><th>CDP</th><th>Actions</th>
- </tr></thead><tbody></tbody></table>
+ <div class="tbl-wrap"><table id="ctbl"><thead><tr>
+  <th>ID</th><th>Candidate</th><th>Readiness</th><th>Mode / Auth</th><th>Apps</th><th>Status</th><th>CDP</th><th>Controls</th>
+ </tr></thead><tbody></tbody></table></div>
 </div>
 
-<h2>500 / Platform Milestone Scoreboard (Owner / Active Scope)</h2>
-<table id="tbl"><thead><tr>
+<div id="inspector" class="card" style="display:none">
+ <h2 id="inspTitle">Candidate Workspace</h2>
+ <div class="grid">
+  <div>
+   <h3>Profile, Preferences &amp; Answers</h3>
+   <form id="editForm" onsubmit="return saveEdit(event)">
+    <div class="ctl"><input id="edName" placeholder="Full Name"><input id="edCountry" placeholder="Country"><input id="edCity" placeholder="City"></div>
+    <div class="ctl"><input id="edYears" placeholder="Years Exp"><input id="edLimit" type="number" placeholder="Daily Limit"><input id="edRoles" placeholder="Target Roles (comma-separated)"></div>
+    <div class="ctl"><input id="edExcl" placeholder="Excluded Employers (comma-separated)" style="width:100%"></div>
+    <div class="ctl"><textarea id="edAnswers" rows="3" style="width:100%" placeholder='{"Question?":"Answer"}'></textarea></div>
+    <button type="submit">Save Profile &amp; Preferences</button>
+   </form>
+  </div>
+  <div>
+   <h3>Resume Upload &amp; Parse</h3>
+   <form onsubmit="return uploadResumeUI(event)">
+    <div class="ctl"><input id="resFile" type="file" accept=".pdf,.docx" required><input id="resVar" value="default" placeholder="Variant" style="width:90px"></div>
+    <button type="submit">Upload &amp; Extract Resume</button>
+   </form>
+   <h3>Automation Schedule</h3>
+   <form onsubmit="return saveSchedule(event)">
+    <div class="ctl">
+     <label><input id="scEn" type="checkbox"> Enabled</label>
+     <input id="scTz" value="UTC" placeholder="Timezone" style="width:120px">
+     <input id="scPlats" value="ats" placeholder="Platforms" style="width:110px">
+     <select id="scMode"><option value="dry_run">dry_run</option><option value="live">live</option></select>
+    </div>
+    <div class="ctl">
+     <input id="scStart" type="number" value="9" min="0" max="23" style="width:70px">
+     <input id="scEnd" type="number" value="18" min="0" max="23" style="width:70px">
+     <input id="scLimit" type="number" value="25" min="1" style="width:75px">
+     <button type="submit">Save Schedule</button>
+    </div>
+   </form>
+  </div>
+ </div>
+ <pre id="inspOutput"></pre>
+</div>
+
+<h2>500 / Platform Milestone Scoreboard</h2>
+<div class="tbl-wrap"><table id="tbl"><thead><tr>
  <th>Platform</th><th>Milestone</th><th>Progress</th><th>Confirmed</th><th>Remaining</th><th>Today</th><th>Week</th>
- <th>Operational</th><th>Duplicates prevented</th><th>Pending / Failed</th><th>Main failure reason</th><th>Blocker</th><th>Last success</th><th></th>
-</tr></thead><tbody></tbody></table>
+ <th>Operational</th><th>Duplicates prevented</th><th>Pending / Failed</th><th>Main failure reason</th><th></th>
+</tr></thead><tbody></tbody></table></div>
 
 <script>
+let selectedCid = '';
 function cls(s){ if(s==='Target Achieved'||s==='Working'||s==='active'||s==='live_capable')return 'ok'; if(s==='Target Blocked'||s==='Externally Blocked'||s==='archived')return 'bad'; return s==='In Progress'||s==='Partially Working'||s==='paused'||s==='dry_run_only'?'warn':'mut'; }
 function esc(s){ return String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+async function api(url, opts){
+  const r = await fetch(url, opts);
+  if(r.status === 401){ location.href='/login'; throw new Error('auth_required'); }
+  return r.json();
+}
+async function logout(){ await fetch('/api/auth/logout',{method:'POST'}); location.href='/login'; }
 async function loadCandidates(){
-  const r = await fetch('/api/candidates'); const d = await r.json();
+  const arch = document.getElementById('showArch').checked ? '1' : '0';
+  const d = await api('/api/candidates?all='+arch);
   const tb = document.querySelector('#ctbl tbody'); tb.innerHTML='';
   if(!d.candidates || !d.candidates.length){
-    tb.innerHTML = '<tr><td colspan="9" class="mut">No candidates in registry.sqlite yet — run candidates.py migrate-owner or add one above.</td></tr>';
+    tb.innerHTML = '<tr><td colspan="8" class="mut">No candidates registered yet — add one above or migrate owner MK-0001.</td></tr>';
     return;
   }
   for(const c of d.candidates){
     const tr = document.createElement('tr');
+    const archBtn = c.status === 'archived'
+      ? `<button onclick="candAct('${esc(c.candidate_id)}','restore')">Restore</button>`
+      : `<button onclick="candAct('${esc(c.candidate_id)}','archive')">Archive</button>`;
     tr.innerHTML = `<td><b>${esc(c.candidate_id)}</b></td><td>${esc(c.full_name)}<br><span class="mut">${esc(c.email)}</span></td>
-     <td><div class="bar"><span style="width:${c.readiness_pct}%"></span></div>${c.readiness_pct}% (resumes:${c.resume_count}, bank:${c.answer_rules_count})</td>
+     <td><div class="bar"><span style="width:${c.readiness_pct}%"></span></div>${c.readiness_pct}% (res:${c.resume_count}, ans:${c.answer_rules_count})</td>
      <td class="${cls(c.execution_mode)}">${esc(c.execution_mode)} · ${esc(c.authorization_status)}</td>
-     <td>${c.submitted_count}</td><td>${c.total_events}</td>
+     <td>${c.submitted_count}/${c.total_events}</td>
      <td class="${cls(c.status)}">${esc(c.status)}${c.stopped?' (STOP)':''}</td>
      <td>:${c.cdp_port}</td>
      <td>
+      <button onclick="openInspector('${esc(c.candidate_id)}')">Manage</button>
+      <button onclick="candAct('${esc(c.candidate_id)}','dry_run')">Dry Run</button>
       <button onclick="candAct('${esc(c.candidate_id)}','pause')">Pause</button>
       <button onclick="candAct('${esc(c.candidate_id)}','resume')">Resume</button>
       <button onclick="candAct('${esc(c.candidate_id)}','stop')">Stop</button>
-      <button onclick="window.open('/api/candidates/${encodeURIComponent(c.candidate_id)}/report','_blank')">Report</button>
+      <button onclick="candAct('${esc(c.candidate_id)}','export')">Export</button>
+      ${archBtn}
+      <button class="danger" onclick="deleteCand('${esc(c.candidate_id)}')">Delete</button>
      </td>`;
     tb.appendChild(tr);
   }
 }
+async function openInspector(cid){
+  selectedCid = cid;
+  const d = await api('/api/candidates/'+encodeURIComponent(cid));
+  document.getElementById('inspector').style.display = 'block';
+  document.getElementById('inspTitle').textContent = `Manage ${cid} — ${d.candidate.full_name}`;
+  document.getElementById('edName').value = d.profile.fullName || d.candidate.full_name || '';
+  document.getElementById('edCountry').value = d.profile.country || '';
+  document.getElementById('edCity').value = d.profile.city || '';
+  document.getElementById('edYears').value = d.profile.yearsOfExperience || '';
+  document.getElementById('edLimit').value = d.candidate.daily_limit || 25;
+  document.getElementById('edRoles').value = (d.preferences.target_roles || d.candidate.target_roles || []).join(', ');
+  document.getElementById('edExcl').value = (d.preferences.excluded_employers || []).join(', ');
+  document.getElementById('edAnswers').value = JSON.stringify(d.answers || {}, null, 2);
+  if(d.schedule){
+    document.getElementById('scEn').checked = !!d.schedule.enabled;
+    document.getElementById('scTz').value = d.schedule.timezone || 'UTC';
+    document.getElementById('scPlats').value = (d.schedule.allowed_platforms || ['ats']).join(',');
+    document.getElementById('scMode').value = d.schedule.mode || 'dry_run';
+    document.getElementById('scStart').value = d.schedule.start_hour ?? 9;
+    document.getElementById('scEnd').value = d.schedule.end_hour ?? 18;
+    document.getElementById('scLimit').value = d.schedule.daily_limit ?? 25;
+  }
+  const rep = await api('/api/candidates/'+encodeURIComponent(cid)+'/report');
+  const apps = await api('/api/applications?candidate='+encodeURIComponent(cid)+'&limit=10');
+  document.getElementById('inspOutput').textContent = JSON.stringify({readiness: d.readiness, report: rep.metrics, recentApps: apps.rows || [], evidenceFiles: d.evidenceFiles}, null, 2);
+}
+async function saveEdit(ev){
+  ev.preventDefault();
+  if(!selectedCid) return false;
+  let answersObj = undefined;
+  try { const raw = document.getElementById('edAnswers').value.trim(); if(raw) answersObj = JSON.parse(raw); } catch { document.getElementById('msg').textContent='Invalid Answers JSON'; return false; }
+  const roles = document.getElementById('edRoles').value.split(',').map(x=>x.trim()).filter(Boolean);
+  const excl = document.getElementById('edExcl').value.split(',').map(x=>x.trim()).filter(Boolean);
+  const d = await api('/api/candidates/'+encodeURIComponent(selectedCid), {
+    method: 'PUT',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      full_name: document.getElementById('edName').value,
+      daily_limit: Number(document.getElementById('edLimit').value || 25),
+      profile: {fullName: document.getElementById('edName').value, country: document.getElementById('edCountry').value, city: document.getElementById('edCity').value, yearsOfExperience: document.getElementById('edYears').value, targetRoles: roles},
+      preferences: {target_roles: roles, excluded_employers: excl, daily_limit: Number(document.getElementById('edLimit').value || 25)},
+      answers: answersObj,
+    }),
+  });
+  document.getElementById('msg').textContent = d.ok ? `Saved ${selectedCid}` : (d.message || 'Save error');
+  loadCandidates(); openInspector(selectedCid);
+  return false;
+}
+async function uploadResumeUI(ev){
+  ev.preventDefault();
+  if(!selectedCid) return false;
+  const f = document.getElementById('resFile').files[0];
+  if(!f) return false;
+  const buf = await f.arrayBuffer();
+  let bin = ''; new Uint8Array(buf).forEach(b => bin += String.fromCharCode(b));
+  const d = await api('/api/candidates/'+encodeURIComponent(selectedCid)+'/resume', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({filename: f.name, variant: document.getElementById('resVar').value || 'default', content_base64: btoa(bin)}),
+  });
+  document.getElementById('msg').textContent = d.ok ? `Uploaded ${f.name}` : (d.message || 'Upload error');
+  loadCandidates(); openInspector(selectedCid);
+  return false;
+}
+async function saveSchedule(ev){
+  ev.preventDefault();
+  if(!selectedCid) return false;
+  const d = await api('/api/candidates/'+encodeURIComponent(selectedCid)+'/schedule', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      enabled: document.getElementById('scEn').checked,
+      timezone: document.getElementById('scTz').value,
+      allowed_platforms: document.getElementById('scPlats').value.split(',').map(x=>x.trim()).filter(Boolean),
+      mode: document.getElementById('scMode').value,
+      start_hour: Number(document.getElementById('scStart').value || 9),
+      end_hour: Number(document.getElementById('scEnd').value || 18),
+      daily_limit: Number(document.getElementById('scLimit').value || 25),
+    }),
+  });
+  document.getElementById('msg').textContent = d.ok ? `Schedule saved for ${selectedCid}` : (d.message || 'Schedule error');
+  openInspector(selectedCid);
+  return false;
+}
 async function addCandidate(ev){
   ev.preventDefault();
-  const fd = new FormData(ev.target);
-  const body = Object.fromEntries(fd.entries());
-  const r = await fetch('/api/candidates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  const d = await r.json();
+  const body = Object.fromEntries(new FormData(ev.target).entries());
+  const d = await api('/api/candidates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   document.getElementById('msg').textContent = d.ok ? `Created candidate ${d.candidate.candidate_id}` : (d.message || 'Error');
   if(d.ok) ev.target.reset();
   loadCandidates();
   return false;
 }
 async function candAct(cid, action){
-  const r = await fetch(`/api/candidates/${encodeURIComponent(cid)}/action`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});
-  const d = await r.json();
+  const d = await api(`/api/candidates/${encodeURIComponent(cid)}/action`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});
   document.getElementById('msg').textContent = d.message || JSON.stringify(d);
   loadCandidates();
 }
+async function deleteCand(cid){
+  if(!window.confirm(`Permanently delete ${cid} and its workspace?`)) return;
+  const d = await api(`/api/candidates/${encodeURIComponent(cid)}?confirm=1`,{method:'DELETE'});
+  document.getElementById('msg').textContent = d.ok ? `Deleted ${cid}` : (d.message || 'Delete error');
+  if(selectedCid === cid) document.getElementById('inspector').style.display='none';
+  loadCandidates();
+}
 async function load(){
-  const r = await fetch('/api/milestone'); const d = await r.json();
-  document.querySelector('.sub').textContent = `Generated ${d.generated_at} · confirmed total ${d.confirmed_total} / ${d.overall_target} · today ${d.confirmed_today}`;
+  const d = await api('/api/milestone');
   const tb = document.querySelector('#tbl tbody'); tb.innerHTML='';
   for(const [name,s] of Object.entries(d.platforms)){
     const tr=document.createElement('tr');
@@ -137,19 +332,18 @@ async function load(){
      <td><div class="bar"><span style="width:${s.pct}%"></span></div>${s.pct}%</td>
      <td>${s.confirmed_total} / ${s.target}</td><td>${s.remaining}</td><td>${s.confirmed_today}</td><td>${s.confirmed_week}</td>
      <td class="${cls(s.operational_status)}">${esc(s.operational_status)}</td><td>${s.duplicates_prevented}</td>
-     <td>${s.pending} / ${s.failed}</td><td class="mut">${esc(s.main_failure_reason)}</td><td class="mut">${esc(s.current_blocker||'')}</td>
-     <td class="mut">${esc(s.last_submitted_at||'—')}</td>
+     <td>${s.pending} / ${s.failed}</td><td class="mut">${esc(s.main_failure_reason)}</td>
      <td><button onclick="ctl('start_platform','${esc(name)}')">Start</button></td>`;
     tb.appendChild(tr);
   }
 }
 async function ctl(action, platform){
-  const r = await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,platform:platform||''})});
-  const d = await r.json(); document.getElementById('msg').textContent = d.message || JSON.stringify(d);
+  const d = await api('/api/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,platform:platform||''})});
+  document.getElementById('msg').textContent = d.message || JSON.stringify(d);
   setTimeout(load, 800);
 }
 loadCandidates(); load(); setInterval(()=>{loadCandidates(); load();}, 15000);
-</script></body></html>"""
+</script></div></body></html>"""
 
 
 def _registry(data_dir: Path | str | None = None) -> CandidateRegistry:
@@ -204,6 +398,8 @@ def _candidate_action(
     reg: CandidateRegistry,
     candidate_id: str,
     action: str,
+    *,
+    platform: str = "ats",
 ) -> dict:
     """Execute a safe per-candidate administrative control operation."""
     act = (action or "").strip().lower()
@@ -222,30 +418,138 @@ def _candidate_action(
     if act == "archive":
         rec = reg.archive_candidate(candidate_id)
         return {"ok": True, "message": f"Archived {rec['candidate_id']}.", "candidate": rec}
-    if act == "verify_readiness":
-        return {"ok": True, "candidate": reg.readiness_summary(candidate_id)}
+    if act == "restore":
+        rec = reg.restore_candidate(candidate_id)
+        return {"ok": True, "message": f"Restored {rec['candidate_id']} (paused).", "candidate": reg.readiness_summary(rec["candidate_id"])}
+    if act in {"verify_readiness", "verify"}:
+        return {"ok": True, "message": "Readiness verified.", "candidate": reg.readiness_summary(candidate_id)}
+    if act == "dry_run":
+        ctx = reg.get_context(candidate_id)
+        subprocess.Popen(
+            [
+                sys.executable,
+                "-u",
+                str(ROOT_DIR / "scripts" / "run.py"),
+                "--candidate",
+                ctx.candidate_id,
+                "--data-dir",
+                str(reg.data_dir),
+                "--platform",
+                platform or "ats",
+                "--limit",
+                "3",
+                "--skip-profile-check",
+            ],
+            cwd=str(ROOT_DIR),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return {"ok": True, "message": f"Dry-run started for {ctx.candidate_id} ({platform or 'ats'})."}
+    if act == "start_authorized":
+        ctx = reg.get_context(candidate_id)
+        ok_live, reason_live = ctx.can_submit(send=True)
+        if not ok_live:
+            return {"ok": False, "message": f"Live apply blocked: {reason_live}"}
+        subprocess.Popen(
+            [
+                sys.executable,
+                "-u",
+                str(ROOT_DIR / "scripts" / "run.py"),
+                "--candidate",
+                ctx.candidate_id,
+                "--data-dir",
+                str(reg.data_dir),
+                "--platform",
+                platform or "ats",
+                "--limit",
+                "3",
+                "--send",
+            ],
+            cwd=str(ROOT_DIR),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return {"ok": True, "message": f"Authorized live run started for {ctx.candidate_id}."}
     if act == "export":
         archive = reg.export_candidate(candidate_id)
         return {"ok": True, "message": f"Exported workspace archive: {archive.name}", "archive_path": str(archive)}
     return {"ok": False, "message": f"unknown candidate action {action!r}"}
 
 
-def _send_dashboard(handler: "AutoApplyWebHandler") -> None:
-    raw = _DASHBOARD_HTML.encode("utf-8")
-    handler.send_response(200)
-    handler.send_header("Content-Type", "text/html; charset=utf-8")
-    handler.send_header("Content-Length", str(len(raw)))
-    handler.end_headers()
-    handler.wfile.write(raw)
+def _sign_session(secret: str, exp: int) -> str:
+    msg = f"{exp}".encode("utf-8")
+    sig = hmac.new(secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
+    return f"{exp}.{sig}"
+
+
+def _verify_session(secret: str, token: str) -> bool:
+    if not token or "." not in token:
+        return False
+    raw_exp, sig = token.split(".", 1)
+    if not raw_exp.isdigit():
+        return False
+    exp = int(raw_exp)
+    if time.time() > exp:
+        return False
+    expected = hmac.new(secret.encode("utf-8"), raw_exp.encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig, expected)
 
 
 class AutoApplyWebHandler(BaseHTTPRequestHandler):
-    """Handle live telemetry JSON endpoints, private candidate admin API, and static web/dist assets."""
+    """Handle showcase static files + auth-protected private Multi-Candidate Admin API."""
 
     data_dir: Path | str | None = None
+    admin_token: str | None = None
 
     def log_message(self, format: str, *args) -> None:  # noqa: A002
         return
+
+    def _effective_admin_token(self) -> str:
+        tok = (self.admin_token or os.environ.get("MK_ADMIN_TOKEN") or "").strip()
+        if tok:
+            return tok
+        reg_dir = Path(self.data_dir) if self.data_dir else (ROOT_DIR.parent / "mk-autoapply-data")
+        tok_file = reg_dir / ".admin_token"
+        if tok_file.is_file():
+            return tok_file.read_text(encoding="utf-8").strip()
+        return ""
+
+    def _is_authenticated(self) -> bool:
+        secret = self._effective_admin_token()
+        if not secret:
+            return False  # Fail closed when unconfigured
+        auth_hdr = (self.headers.get("Authorization") or "").strip()
+        if auth_hdr.lower().startswith("bearer "):
+            if hmac.compare_digest(auth_hdr[7:].strip(), secret):
+                return True
+        x_tok = (self.headers.get("X-Admin-Token") or "").strip()
+        if x_tok and hmac.compare_digest(x_tok, secret):
+            return True
+        raw_cookie = self.headers.get("Cookie") or ""
+        if raw_cookie:
+            cookie: SimpleCookie = SimpleCookie()
+            try:
+                cookie.load(raw_cookie)
+                if _COOKIE_NAME in cookie and _verify_session(secret, cookie[_COOKIE_NAME].value):
+                    return True
+            except Exception:
+                pass
+        return False
+
+    def _require_auth(self, *, html_redirect: bool = False) -> bool:
+        if self._is_authenticated():
+            return True
+        if html_redirect:
+            self.send_response(302)
+            self.send_header("Location", "/login")
+            self.end_headers()
+        else:
+            self._send_json({"ok": False, "message": "admin_auth_required"}, status=401)
+        return False
 
     def _read_json_body(self) -> dict:
         try:
@@ -255,25 +559,50 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
         except Exception:
             return {}
 
-    def _send_json(self, payload: dict, status: int = 200) -> None:
+    def _send_json(self, payload: dict, status: int = 200, extra_headers: dict[str, str] | None = None) -> None:
         raw = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
+        for k, v in (extra_headers or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _send_html(self, html: str, status: int = 200) -> None:
+        raw = html.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(raw)
 
     def _send_static(self, rel_path: str) -> None:
-        clean = rel_path.lstrip("/").split("?")[0] or "index.html"
-        target = (DIST_DIR / clean).resolve()
+        clean = rel_path.split("?", 1)[0]
+        if clean.startswith("/mk-autoapply/"):
+            clean = clean[len("/mk-autoapply/"):]
+        clean = clean.lstrip("/") or "index.html"
         dist_root = DIST_DIR.resolve()
-        if not str(target).startswith(str(dist_root)) or not target.is_file():
+        target = (dist_root / clean).resolve()
+        if not str(target).startswith(str(dist_root)):
+            self.send_error(403, "Forbidden")
+            return
+        if not target.is_file():
+            # Never return index.html (text/html) for missing static assets (.js/.css/etc.).
+            if Path(clean).suffix.lower() in _STATIC_EXTS:
+                self.send_error(404, f"Asset not found: {clean}")
+                return
             target = dist_root / "index.html"
         if not target.is_file():
             self.send_error(404, "web/dist not built yet. Run: cd web && npm run build")
             return
         mime, _ = mimetypes.guess_type(str(target))
+        if target.suffix == ".js" or target.suffix == ".mjs":
+            mime = "application/javascript; charset=utf-8"
+        elif target.suffix == ".css":
+            mime = "text/css; charset=utf-8"
         data = target.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", mime or "application/octet-stream")
@@ -285,6 +614,32 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         qs = parse_qs(parsed.query)
         cand_param = (qs.get("candidate") or [""])[0].strip()
+
+        if parsed.path == "/api/health":
+            self._send_json({"ok": True, "distExists": DIST_DIR.is_dir(), "authConfigured": bool(self._effective_admin_token())})
+            return
+        if parsed.path in ("/login", "/login/"):
+            self._send_html(_LOGIN_HTML)
+            return
+        if parsed.path == "/api/auth/status":
+            self._send_json({"authenticated": self._is_authenticated(), "configured": bool(self._effective_admin_token())})
+            return
+
+        # All private management routes enforce authentication
+        if parsed.path in ("/dashboard", "/dashboard/"):
+            if not self._require_auth(html_redirect=True):
+                return
+            self._send_html(_DASHBOARD_HTML)
+            return
+
+        _is_private_api = (
+            parsed.path.startswith("/api/candidates")
+            or parsed.path in {"/api/control", "/api/milestone"}
+            or bool(cand_param)
+        )
+        if parsed.path.startswith("/api/") and _is_private_api:
+            if not self._require_auth(html_redirect=False):
+                return
 
         if parsed.path == "/api/candidates":
             reg = _registry(self.data_dir)
@@ -302,11 +657,18 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
                 try:
                     reg = _registry(self.data_dir)
                     cid = parts[2]
+                    ctx = reg.get_context(cid)
+                    ev_files = sorted(p.name for p in ctx.evidence_dir.glob("*") if p.is_file()) if ctx.evidence_dir.is_dir() else []
                     self._send_json(
                         {
                             "ok": True,
                             "candidate": reg.get_candidate(cid),
                             "readiness": reg.readiness_summary(cid),
+                            "profile": ctx.load_profile(),
+                            "preferences": ctx.load_preferences(),
+                            "answers": ctx.load_answers(),
+                            "schedule": reg.get_schedule(cid),
+                            "evidenceFiles": ev_files[:50],
                         }
                     )
                 except (KeyError, ValueError) as exc:
@@ -317,18 +679,8 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
                     reg = _registry(self.data_dir)
                     cid = parts[2]
                     ctx = reg.get_context(cid)
-                    metrics = compute_operational_metrics(
-                        csv_path=ctx.csv_path,
-                        queue_dir=ctx.queues_dir,
-                        log_dir=ctx.logs_dir,
-                    )
-                    self._send_json(
-                        {
-                            "ok": True,
-                            "readiness": reg.readiness_summary(cid),
-                            "metrics": metrics,
-                        }
-                    )
+                    metrics = compute_operational_metrics(csv_path=ctx.csv_path, queue_dir=ctx.queues_dir, log_dir=ctx.logs_dir)
+                    self._send_json({"ok": True, "readiness": reg.readiness_summary(cid), "metrics": metrics})
                 except (KeyError, ValueError) as exc:
                     self._send_json({"ok": False, "message": str(exc)}, status=404)
                 return
@@ -366,23 +718,47 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
             )
             self._send_json(res)
             return
-        if parsed.path == "/api/health":
-            self._send_json({"ok": True, "distExists": DIST_DIR.is_dir()})
-            return
         if parsed.path == "/api/milestone":
             try:
                 self._send_json(_milestone_report(cand_param or None, data_dir=self.data_dir))
             except (KeyError, ValueError) as exc:
                 self._send_json({"ok": False, "message": str(exc)}, status=404)
             return
-        if parsed.path in ("/dashboard", "/dashboard/"):
-            _send_dashboard(self)
-            return
+
         self._send_static(parsed.path)
 
     def do_POST(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         body = self._read_json_body()
+
+        if parsed.path == "/api/auth/login":
+            secret = self._effective_admin_token()
+            if not secret:
+                self._send_json({"ok": False, "message": "MK_ADMIN_TOKEN is not configured."}, status=503)
+                return
+            supplied = str(body.get("token") or "").strip()
+            if not supplied or not hmac.compare_digest(supplied, secret):
+                self._send_json({"ok": False, "message": "Invalid administrator token."}, status=401)
+                return
+            exp = int(time.time()) + _SESSION_TTL_SEC
+            sig = _sign_session(secret, exp)
+            self._send_json(
+                {"ok": True, "expiresAt": exp},
+                status=200,
+                extra_headers={"Set-Cookie": f"{_COOKIE_NAME}={sig}; Path=/; HttpOnly; SameSite=Strict; Max-Age={_SESSION_TTL_SEC}"},
+            )
+            return
+
+        if parsed.path == "/api/auth/logout":
+            self._send_json(
+                {"ok": True},
+                status=200,
+                extra_headers={"Set-Cookie": f"{_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"},
+            )
+            return
+
+        if not self._require_auth(html_redirect=False):
+            return
 
         if parsed.path == "/api/candidates":
             try:
@@ -415,15 +791,47 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "message": str(exc)}, status=400)
             return
 
-        if parsed.path.startswith("/api/candidates/") and parsed.path.endswith("/action"):
+        if parsed.path.startswith("/api/candidates/"):
             parts = [p for p in parsed.path.split("/") if p]
-            if len(parts) == 4:
+            if len(parts) == 4 and parts[3] == "action":
                 try:
                     reg = _registry(self.data_dir)
-                    res = _candidate_action(reg, parts[2], str(body.get("action") or ""))
+                    res = _candidate_action(reg, parts[2], str(body.get("action") or ""), platform=str(body.get("platform") or "ats"))
                     self._send_json(res, status=200 if res.get("ok") else 400)
                 except (KeyError, ValueError) as exc:
                     self._send_json({"ok": False, "message": str(exc)}, status=404)
+                return
+            if len(parts) == 4 and parts[3] == "resume":
+                try:
+                    reg = _registry(self.data_dir)
+                    raw_b64 = str(body.get("content_base64") or "").strip()
+                    raw_bytes = base64.b64decode(raw_b64, validate=True)
+                    res = reg.upload_resume_bytes(
+                        parts[2],
+                        str(body.get("filename") or "resume.pdf"),
+                        raw_bytes,
+                        variant=str(body.get("variant") or "default"),
+                    )
+                    self._send_json({"ok": True, "candidate_id": parts[2], **res})
+                except (KeyError, ValueError) as exc:
+                    self._send_json({"ok": False, "message": str(exc)}, status=400)
+                return
+            if len(parts) == 4 and parts[3] == "schedule":
+                try:
+                    reg = _registry(self.data_dir)
+                    sched = reg.upsert_schedule(
+                        parts[2],
+                        enabled=bool(body.get("enabled", True)),
+                        allowed_platforms=list(body.get("allowed_platforms") or ["ats"]),
+                        start_hour=int(body.get("start_hour", 9)),
+                        end_hour=int(body.get("end_hour", 18)),
+                        timezone_name=str(body.get("timezone") or "UTC"),
+                        daily_limit=int(body.get("daily_limit", 25)),
+                        mode=str(body.get("mode") or "dry_run"),
+                    )
+                    self._send_json({"ok": True, "schedule": sched})
+                except (KeyError, ValueError, TypeError) as exc:
+                    self._send_json({"ok": False, "message": str(exc)}, status=400)
                 return
 
         if parsed.path != "/api/control":
@@ -432,16 +840,63 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
         result = _control(str(body.get("action") or ""), str(body.get("platform") or ""))
         self._send_json(result, status=200 if result.get("ok") else 400)
 
+    def do_PUT(self) -> None:  # noqa: N802
+        if not self._require_auth(html_redirect=False):
+            return
+        parsed = urlparse(self.path)
+        body = self._read_json_body()
+        parts = [p for p in parsed.path.split("/") if p]
+        if len(parts) == 3 and parts[0] == "api" and parts[1] == "candidates":
+            try:
+                reg = _registry(self.data_dir)
+                updated = reg.update_candidate(
+                    parts[2],
+                    full_name=body.get("full_name"),
+                    email=body.get("email"),
+                    profile=body.get("profile") if isinstance(body.get("profile"), dict) else None,
+                    preferences=body.get("preferences") if isinstance(body.get("preferences"), dict) else None,
+                    answers=body.get("answers") if isinstance(body.get("answers"), dict) else None,
+                    daily_limit=int(body["daily_limit"]) if body.get("daily_limit") is not None else None,
+                )
+                self._send_json({"ok": True, "candidate": reg.readiness_summary(updated["candidate_id"])})
+            except (KeyError, ValueError, TypeError) as exc:
+                self._send_json({"ok": False, "message": str(exc)}, status=400)
+            return
+        self._send_json({"ok": False, "message": "not found"}, status=404)
+
+    def do_DELETE(self) -> None:  # noqa: N802
+        if not self._require_auth(html_redirect=False):
+            return
+        parsed = urlparse(self.path)
+        qs = parse_qs(parsed.query)
+        parts = [p for p in parsed.path.split("/") if p]
+        if len(parts) == 3 and parts[0] == "api" and parts[1] == "candidates":
+            if (qs.get("confirm") or [""])[0] != "1":
+                self._send_json({"ok": False, "message": "confirm=1 required to delete candidate"}, status=400)
+                return
+            try:
+                reg = _registry(self.data_dir)
+                reg.delete_candidate(parts[2], confirm=True)
+                self._send_json({"ok": True, "deleted": parts[2]})
+            except (KeyError, ValueError) as exc:
+                self._send_json({"ok": False, "message": str(exc)}, status=404)
+            return
+        self._send_json({"ok": False, "message": "not found"}, status=404)
+
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run MK AutoApply showcase web server.")
+    parser = argparse.ArgumentParser(description="Run MK AutoApply showcase web server and private admin console.")
     default_port = int(os.environ["PORT"]) if os.environ.get("PORT", "").isdigit() else 8787
     parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=default_port, help="Bind port (default: PORT or 8787)")
+    parser.add_argument("--generate-token", action="store_true", help="Print a fresh random MK_ADMIN_TOKEN and exit.")
     args = parser.parse_args()
+    if args.generate_token:
+        print(secrets.token_urlsafe(32))
+        return 0
 
     server = ThreadingHTTPServer((args.host, args.port), AutoApplyWebHandler)
-    print(f"MK AutoApply website serving at http://{args.host}:{args.port} (Live API + web/dist)")
+    print(f"MK AutoApply website serving at http://{args.host}:{args.port} (Live API + Private Admin /dashboard)")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -819,6 +819,7 @@ def apply_to_job(
     company: str = "",
     assisted: bool = False,
     never_skip: bool = False,
+    csv_path: str | Path = "applications.csv",
     **_kwargs: Any,
 ) -> dict[str, Any]:
     """Open an Indeed job or SmartApply URL and run dry-run or live multi-step submission."""
@@ -827,7 +828,7 @@ def apply_to_job(
     is_smartapply = "smartapply.indeed.com" in (target or "").lower()
     url = target if (target or "").startswith("http") else f"https://www.indeed.com/viewjob?jk={target}"
 
-    _gate = company_guard_reason(company, title=job_title, url=url)
+    _gate = company_guard_reason(company, csv_path, title=job_title, url=url)
     if _gate:
         return {"status": "skipped", "reason": _gate, "application_id": "", "url": url, "company": company}
 
@@ -1111,6 +1112,7 @@ def apply_from_search_pages(
     stop_check: Callable[[], bool] | None = None,
     on_result: Callable[[dict[str, Any]], None] | None = None,
     wait_fn: Callable[[], float] | None = None,
+    csv_path: str | Path = "applications.csv",
 ) -> dict[str, Any]:
     """Traverse Indeed split-pane search cards and run dry-run or live SmartApply submissions."""
     bank = answer_bank if answer_bank is not None else {}
@@ -1195,7 +1197,7 @@ def apply_from_search_pages(
                     seen.add(jk)
                     seen.add(dedupe_key)
                     view_url = f"{base_url.rstrip('/')}/viewjob?jk={jk}"
-                    _gate = company_claim(company, owner="indeed", title=title, url=view_url, job_id=jk, platform="indeed")
+                    _gate = company_claim(company, csv_path=csv_path, owner="indeed", title=title, url=view_url, job_id=jk, platform="indeed")
                     if _gate:
                         res: dict[str, Any] = {
                             "job_id": jk,

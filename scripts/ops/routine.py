@@ -301,11 +301,21 @@ def main() -> int:
     parser.add_argument("--recheck-profiles", action="store_true",
                         help="Force the profile check even for platforms with a recorded status.")
     parser.add_argument("--no-never-skip", action="store_true", help="Do not pass --never-skip to supervisors.")
+    parser.add_argument("--multi-candidate", action="store_true", help="Evaluate enabled candidate_schedules cleanly via core.candidates.scheduler.")
+    parser.add_argument("--data-dir", default=None, help="Private multi-candidate data directory (default: MK_DATA_DIR or ../mk-autoapply-data).")
     args = parser.parse_args()
 
     day = date.today().isoformat()
     if (ROOT / "STOP").exists():
         print(f"[routine] {day} — STOP file present, routine idle.")
+        return 0
+
+    if getattr(args, "multi_candidate", False):
+        from core.candidates import CandidateRegistry, run_scheduler_tick
+
+        reg = CandidateRegistry(data_dir=args.data_dir, repo_root=ROOT)
+        tick_res = run_scheduler_tick(reg)
+        print(json.dumps({"day": day, "scheduler_tick": tick_res}, indent=2))
         return 0
 
     if args.platforms.strip().lower() == "all":

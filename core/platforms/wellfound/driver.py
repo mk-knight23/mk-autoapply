@@ -370,11 +370,9 @@ def _coerce_question_value(raw_val: str, kind: str) -> str:
 
 
 def _wellfound_builtin_fallback(q_text: str, profile: dict[str, Any] | None = None) -> str | None:
-    """Answer Wellfound's recurring built-in questions from the candidate profile.
+    """Answer Wellfound's recurring built-in questions strictly from the selected candidate's profile.
 
-    No personal values live in source: everything comes from `profile` (or profile.json).
-    Returns None when the profile has nothing for the question, so the caller records it
-    as unanswered rather than submitting an empty string.
+    Never reads repo-root ``profile.json`` or emits owner biography for non-owner candidates.
     """
     from core.common.form_filler import essay_fallback
 
@@ -384,6 +382,10 @@ def _wellfound_builtin_fallback(q_text: str, profile: dict[str, Any] | None = No
             prof = json.loads(Path("profile.json").read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             prof = {}
+        is_legacy_owner = True
+    else:
+        cid = str(prof.get("candidateId") or "").strip().upper()
+        is_legacy_owner = (not cid) or (cid == "MK-0001")
 
     def field(*keys: str) -> str | None:
         for key in keys:
@@ -403,31 +405,52 @@ def _wellfound_builtin_fallback(q_text: str, profile: dict[str, Any] | None = No
         return field("website", "portfolio")
     if "preferred name" in ql or "typing my name" in ql or "type your name" in ql or "i confirm that the information provided" in ql:
         return field("fullName", "preferredName")
-    if "b2b" in ql or "contractor" in ql or "independent contractor" in ql or "experience building ai" in ql:
-        return "Yes"
-    if "referred" in ql or "live in the listed location" in ql:
-        return "No"
+
+    home_country = str(prof.get("country") or "").strip().lower()
     if "legally permitted to work" in ql or "legally authorized to work" in ql:
+        if home_country and home_country in ql:
+            return "Yes"
+        if prof.get("usAuthorized") and any(t in ql for t in ("united states", "u.s.", " u s ", "the us")):
+            return "Yes"
+        if prof.get("requiresSponsorship") is True:
+            return "No"
+        return "No" if is_legacy_owner else None
+
+    if "b2b" in ql or "contractor" in ql or "independent contractor" in ql:
+        return "Yes" if (is_legacy_owner or prof.get("openToContract")) else None
+    if "experience building ai" in ql:
+        return "Yes" if is_legacy_owner else None
+    if "referred" in ql:
         return "No"
+    if "live in the listed location" in ql:
+        if home_country:
+            return "Yes" if home_country in ql else "No"
+        return "No" if is_legacy_owner else None
+
     if ql.startswith("why ") or "why are you interested" in ql:
+        if not is_legacy_owner:
+            return generate_cover_letter(role=str(prof.get("headline") or "Engineer"), profile=prof)
         return (
             "I combine a B.Tech in Computer Science and 3 years of enterprise application engineering at Wipro "
             "(Citibank ICG & HSBC) with hands-on AI systems engineering across LangGraph, RAG, MCP, REST APIs, and Next.js. "
             "I enjoy shipping production-grade agentic and full-stack AI workflows rapidly in remote distributed teams."
         )
     if any(k in ql for k in ("metric", "claude", "cursor", "v0", "decided not to automate", "tell us about a time")):
+        if not is_legacy_owner:
+            return None
         return (
             "In my Applied AI engineering workflows (LangGraph, Claude Code/Cursor, Python/FastAPI, Next.js), I shipped "
             "deterministic schema validation and strict pre-submit guards that reduced runtime execution failures by over 60% "
             "and deliberately avoided automating gated verification flows where deterministic human checkpoints belong."
         )
-    return essay_fallback(q_text)
+    return essay_fallback(q_text, profile=prof)
 
 
 def answer_questions(
     questions: list[dict[str, Any]],
     answer_bank: dict[str, str],
     answers_path: str | None = "answers.json",
+    profile: dict[str, Any] | None = None,
 ) -> tuple[bool, list[dict[str, Any]]]:
     """Match screening questions against answer_bank; record unknowns and block if required."""
     all_required_answered = True
@@ -445,7 +468,7 @@ def answer_questions(
         if not q_id or not q_text:
             continue
 
-        matched_answer = lookup(q_text, answer_bank) or _wellfound_builtin_fallback(q_text)
+        matched_answer = lookup(q_text, answer_bank) or _wellfound_builtin_fallback(q_text, profile=profile)
         if matched_answer is not None:
             entry: dict[str, Any] = {"jobListingQuestionId": q_id}
             if options:
@@ -546,6 +569,8 @@ def apply_to_job(
     answers_path: str | None = "answers.json",
     external_client: Any = None,
     cover_letter_only: bool = True,
+    profile: dict[str, Any] | None = None,
+    csv_path: str | Path = "applications.csv",
 ) -> dict[str, Any]:
     """Orchestrate blocker checks, cover-letter check, questions, and optional submission."""
     try:
@@ -576,7 +601,7 @@ def apply_to_job(
     company = modal["startup_name"]
     title = modal.get("title") or "software engineering"
 
-    _gate = company_guard_reason(company, title=title)
+    _gate = company_guard_reason(company, csv_path, title=title)
     if _gate:
         return {
             "status": "skipped",
@@ -647,6 +672,7 @@ def apply_to_job(
         modal["questions"],
         answer_bank=answer_bank,
         answers_path=answers_path,
+        profile=profile,
     )
     if not all_required:
         missing = [
@@ -654,7 +680,7 @@ def apply_to_job(
             for q in modal["questions"]
             if q.get("required")
             and lookup(str(q.get("question") or ""), answer_bank) is None
-            and _wellfound_builtin_fallback(str(q.get("question") or "")) is None
+            and _wellfound_builtin_fallback(str(q.get("question") or ""), profile=profile) is None
         ]
         reason = f"unanswered_required_question: {'; '.join(missing)}"
         logger.info("Skipping Wellfound job %s: %s", job_id, reason)
@@ -668,7 +694,7 @@ def apply_to_job(
 
     effective_cover = cover
     if not effective_cover and (modal["candidate_note_required"] or cover_letter_only):
-        effective_cover = generate_cover_letter(company=company or "your team", role=title)
+        effective_cover = generate_cover_letter(company=company or "your team", role=title, profile=profile)
 
     payload = build_application_payload(
         job_id=job_id,

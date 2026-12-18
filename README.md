@@ -10,17 +10,17 @@ records proof — across job boards and employer ATS platforms.
 [![Playwright](https://img.shields.io/badge/Playwright-CDP-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![Tests](https://img.shields.io/badge/tests-unittest-informational)](tests/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.0.26-success)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.0.27-success)](CHANGELOG.md)
 
-> Reference deployment: **3,180+ confirmed submissions**, 502-rule answer bank, 247-test
-> suite (235 unit + 12 Playwright Chromium integration tests), mandatory one-company = one-application
+> Reference deployment: **3,180+ confirmed submissions**, 502-rule answer bank, 260-test
+> suite (245 unit + 15 Playwright Chromium integration tests), mandatory one-company = one-application
 > guard + requisition-level duplicate prevention.
 > Every number comes from an append-only ledger, not a marketing page.
 
 **Live showcase:** https://mk-knight23.github.io/mk-autoapply/ — gold & sky-blue telemetry
 console built straight from `applications.csv` (snapshot refreshed 2026-12-18).
 
-**Version:** `v1.0.26` — Multi-candidate architecture (`MK-XXXX`), strict isolation, performance optimization & private admin console (2026-12-18). Authoritative source:
+**Version:** `v1.0.27` — P0 multi-candidate isolation, admin authentication, PDF/DOCX onboarding, independent scheduling & Teamtailor/Workable ATS (2026-12-18). Authoritative source:
 the repo-root [`VERSION`](VERSION); parity checked by
 `scripts/ops/version_sync.py --check`. Release history: [`CHANGELOG.md`](CHANGELOG.md) ·
 process: [`docs/RELEASE_PROCESS.md`](docs/RELEASE_PROCESS.md).
@@ -146,7 +146,7 @@ Full guide: **[docs/SETUP_AND_CONFIG.md](docs/SETUP_AND_CONFIG.md)** · Runbook:
 | Glassdoor | ✅ Production | 24 of 25 in GB, zero failures — ten markets configured |
 | Indeed | ✅ Production | wizard fully drivable; **on-platform inventory exhausted** (offsite-only) |
 | Lever / Ashby | ⚠️ Partial | submits, confirmation text inconsistent |
-| Workable | ⚠️ Partial | no reliable confirmation signal |
+| Workable / Teamtailor | ⚠️ Partial | form prep, validation & confirmation baseline wired; live portals pending |
 | Wellfound | ⛔ Capped | 275 active applications per account |
 | SimplyHired | ⚠️ Duplicate | listings resolve to Indeed jobs already submitted |
 | Dice / Built In | ⛔ Not started | login required |
@@ -274,7 +274,7 @@ If a platform rate-limits you, stop — that is a signal, not an obstacle. See [
 core/        drivers, form filler, answer engine, queue, throttle, geo, profile-first gate
 scripts/     run.py, ops/ (profile_setup, supervise, version_sync, answer_gaps), scrapers, setup, web
 web/         React showcase (Vite) + live telemetry API + SEO metadata
-tests/       unittest suite (235 unit + 12 Playwright browser integration tests)
+tests/       unittest suite (245 unit + 15 Playwright browser integration tests)
 docs/        boundaries, architecture, operations, playbooks, roadmap, release process
 extension/   MV3 helper extension
 assets/      screenshots and media

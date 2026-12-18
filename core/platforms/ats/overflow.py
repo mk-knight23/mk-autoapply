@@ -12,7 +12,7 @@ from core.common.logger import get_logger
 from core.common.resumes import select_resume_for_job
 from core.direct.ats import detect_ats
 from core.direct.engine import apply_direct_job
-from core.platforms.ats import ashby, greenhouse, lever, workable
+from core.platforms.ats import ashby, greenhouse, lever, teamtailor, workable
 
 logger = get_logger(__name__)
 _OVERFLOW_LOCK = threading.Lock()
@@ -21,6 +21,7 @@ _ATS_DRIVERS = {
     "lever": lever,
     "ashby": ashby,
     "workable": workable,
+    "teamtailor": teamtailor,
 }
 
 
@@ -90,6 +91,7 @@ def apply_overflow_item(
     profile: dict[str, Any],
     send: bool = False,
     answers_path: str = "logs/unknown_questions.json",
+    csv_path: str | Path = "applications.csv",
 ) -> dict[str, Any]:
     """Route a supported Greenhouse, Lever, Ashby, or Workable overflow item to its ATS driver."""
     url = str(item.get("url") or "").strip()
@@ -98,7 +100,7 @@ def apply_overflow_item(
         ats_type = "greenhouse"
     title = str(item.get("title") or "")
     company = str(item.get("company") or "")
-    _gate = company_guard_reason(company, title=title, url=url)
+    _gate = company_guard_reason(company, csv_path, title=title, url=url)
     if _gate:
         return {"status": "skipped", "reason": _gate, "url": url}
     job_profile = dict(profile or {})

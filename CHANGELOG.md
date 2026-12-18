@@ -1,3 +1,25 @@
+## [1.0.27] — 2026-12-18
+
+### P0 isolation remediation, admin auth, resume onboarding, scheduling & Teamtailor/Workable ATS
+
+- **P0 Browser CDP & Profile-Gate Isolation (`core/common/browser.py`, `core/profile/gate.py`, `scripts/run.py`)**:
+  - Updated `get_context()`, `ensure_chrome_open()`, `_ensure_page_target()`, and `is_chrome_running()` to resolve `MK_CDP_PORT` via `resolve_cdp_port()` cleanly instead of defaulting to `9222`, plus added `verify_cdp_profile_ownership()` to block accidental cross-candidate attachment on POSIX.
+  - Threaded candidate `profile_dir`, `cdp_port`, and isolated `logs/profile_status.json` cleanly from `scripts/run.py` into `ensure_platform_profile()` and every platform runner (`wellfound`, `ziprecruiter`, `indeed`, `mygreenhouse`, `ats`, `dice`, `builtin`, `linkedin`, `aggregator`), plus isolated `ats_overflow.jsonl` paths.
+- **P0 Driver-Level Company Guard & Wellfound Bio Isolation**:
+  - Added explicit `csv_path` parameter propagation to `apply_to_job()` / `apply_from_search_pages()` / `apply_overflow_item()` across `wellfound`, `indeed`, `ziprecruiter`, `mygreenhouse`, and `ats/overflow` so Candidate B is never blocked by Candidate A's ledger.
+  - Removed owner biography hardcoding (`Wipro`, `Citibank`, `HSBC`) from `_wellfound_builtin_fallback()` for non-owner candidates and forwarded candidate `profile` into `answer_questions()` and `generate_cover_letter()`.
+- **P0 Candidate ID Ownership (`core/candidates/storage.py`, `migration.py`)**:
+  - Permanently reserved `MK-0001` for `is_owner=True`; non-owner onboarding starts at `MK-0002` even before owner migration. Added `preview_owner_migration()` and migrated `logs/profile_status.json`, `logs/career_cache.json`, and `logs/cover_letters/`.
+- **P0 Private Admin Authentication, Vite Subpath Fix & Responsive Dashboard (`scripts/web/web_server.py`)**:
+  - Private routes (`/dashboard`, `/api/candidates*`, `/api/control`, `/api/milestone`, `/api/overview`, `/api/applications`) now fail closed (`401` / `/login` redirect) unless authenticated via `MK_ADMIN_TOKEN` / `$MK_DATA_DIR/.admin_token` (`Bearer`, `X-Admin-Token`, or 8h HMAC `HttpOnly; SameSite=Strict` cookie).
+  - Stripped `/mk-autoapply/` asset prefix in `_send_static()` with explicit `404` for missing static files (fixing local blank React showcase rendering).
+  - Completed `/dashboard` UI (Add, Edit Profile/Preferences/Answers, Upload & Extract Resume, Schedule Editor, Dry Run, Start Authorized, Pause/Resume/Stop, Archive/Restore, Delete with confirm, Reports/Export) with `0px` horizontal overflow across `390px–1440px`.
+- **Preferences, Resume Parsing, Multi-Candidate Scheduler & Teamtailor/Workable ATS**:
+  - Connected `preferences.json` (`target_roles`, `daily_limit`, `excluded_employers`, `allowed_platforms`, `target_countries`, `remote_only`) into `scripts/run.py` via `apply_candidate_preferences()`.
+  - Added pure-Python PDF/DOCX onboarding extractor (`core/candidates/resume_parser.py`) with untrusted directive sanitization.
+  - Added SQLite-persisted `candidate_schedules` and fair timezone/cap scheduler (`core/candidates/scheduler.py`, `scripts/ops/routine.py --multi-candidate`).
+  - Implemented `core/platforms/ats/teamtailor.py` (`SUPPORTED_ATS` + `overflow.py` + Direct Career Apply wiring) and strengthened `core/platforms/ats/workable.py` validation & `[data-ui="application-success"]` detection.
+
 ## [1.0.26] — 2026-12-18
 
 ### Multi-candidate architecture, isolation, performance & Ashby reliability

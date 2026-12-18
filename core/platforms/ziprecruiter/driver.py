@@ -946,9 +946,10 @@ def _submit_opened_modal_or_verify(
     answers_path: str | None,
     job_title: str = "",
     company: str = "",
+    csv_path: str | Path = "applications.csv",
 ) -> dict[str, Any]:
     """Complete a multi-step 1-Click Apply modal and confirm Applied status."""
-    _gate = company_guard_reason(company, title=job_title, url=job_url)
+    _gate = company_guard_reason(company, csv_path, title=job_title, url=job_url)
     if _gate:
         return {"status": "skipped", "reason": _gate, "application_id": "", "url": job_url}
     submitted_clicked = False
@@ -1122,6 +1123,7 @@ def apply_to_job(
     profile: dict[str, Any] | None = None,
     send: bool = False,
     answers_path: str | None = "answers.json",
+    csv_path: str | Path = "applications.csv",
 ) -> dict[str, Any]:
     """Open a ZipRecruiter job, check 1-Click Apply eligibility, fill questions, and submit."""
     profile = profile or {}
@@ -1170,6 +1172,7 @@ def apply_to_job(
             answer_bank=answer_bank,
             profile=profile,
             answers_path=answers_path,
+            csv_path=csv_path,
         )
     except Exception as exc:
         logger.error("ZipRecruiter apply failed for %s: %s", job_url, exc)
@@ -1193,6 +1196,7 @@ def apply_from_search_pages(
     stop_check: Callable[[], bool] | None = None,
     on_result: Callable[[dict[str, Any]], None] | None = None,
     wait_fn: Callable[[], Any] | None = None,
+    csv_path: str | Path = "applications.csv",
 ) -> dict[str, Any]:
     """Run split-pane 1-Click Apply across ZipRecruiter search pages."""
     answer_bank = answer_bank if answer_bank is not None else {}
@@ -1312,7 +1316,7 @@ def apply_from_search_pages(
                 if dedupe_key in already:
                     continue
 
-                _gate = company_claim(company, owner="ziprecruiter", title=title, job_id=dedupe_key, platform="ziprecruiter")
+                _gate = company_claim(company, csv_path=csv_path, owner="ziprecruiter", title=title, job_id=dedupe_key, platform="ziprecruiter")
                 if _gate:
                     already.add(dedupe_key)
                     counts["skipped"] += 1
@@ -1432,6 +1436,7 @@ def apply_from_search_pages(
                                 answers_path=answers_path,
                                 job_title=title,
                                 company=company,
+                                csv_path=csv_path,
                             )
                         except Exception as exc:
                             _close_any_modal(page)

@@ -249,3 +249,77 @@ class CandidateContext:
         if self.preferences_path.suffix == ".json":
             return _read_json_dict(self.preferences_path)
         return {}
+
+
+def apply_candidate_preferences(
+    base_config: dict[str, Any],
+    preferences: dict[str, Any] | None,
+    selected_platforms: list[str] | None = None,
+) -> tuple[dict[str, Any], list[str], set[str]]:
+    """Merge candidate preferences onto base config cleanly without leaking owner queries or caps.
+
+    Returns ``(effective_config, effective_platforms, excluded_employers_lower)``.
+    """
+    import copy
+
+    cfg = copy.deepcopy(base_config or {})
+    prefs = dict(preferences or {})
+    excluded_employers = {
+        str(e).strip().lower() for e in (prefs.get("excluded_employers") or []) if str(e).strip()
+    }
+    if not prefs:
+        return cfg, list(selected_platforms or []), excluded_employers
+
+    for k, v in prefs.items():
+        if isinstance(v, dict) and isinstance(cfg.get(k), dict):
+            cfg[k] = {**cfg[k], **v}
+        else:
+            cfg[k] = v
+
+    raw_roles = prefs.get("target_roles") or prefs.get("targetRoles") or []
+    roles = [str(r).strip() for r in raw_roles if str(r).strip()]
+    if roles:
+        for plat_key in ("ziprecruiter", "indeed", "mygreenhouse", "dice", "builtin"):
+            cfg.setdefault(plat_key, {})
+            if not (isinstance(prefs.get(plat_key), dict) and prefs[plat_key].get("queries")):
+                cfg[plat_key]["queries"] = list(roles)
+                cfg[plat_key]["keywords"] = roles[0]
+        cfg.setdefault("wellfound", {})
+        if not (isinstance(prefs.get("wellfound"), dict) and prefs["wellfound"].get("title_must_contain")):
+            cfg["wellfound"]["title_must_contain"] = list(roles)
+
+    raw_countries = prefs.get("target_countries") or []
+    if isinstance(raw_countries, list) and raw_countries:
+        first_loc = str(raw_countries[0]).strip()
+        if first_loc:
+            for plat_key in ("ziprecruiter", "indeed", "mygreenhouse"):
+                cfg.setdefault(plat_key, {})
+                if not (isinstance(prefs.get(plat_key), dict) and prefs[plat_key].get("location")):
+                    cfg[plat_key]["location"] = first_loc
+
+    if "remote_only" in prefs:
+        rem = bool(prefs["remote_only"])
+        for plat_key in ("ziprecruiter", "dice", "builtin"):
+            cfg.setdefault(plat_key, {})["remote_only"] = rem
+        if rem:
+            cfg.setdefault("mygreenhouse", {})["work_type"] = "remote"
+
+    daily_limit = prefs.get("daily_limit")
+    if daily_limit is not None:
+        try:
+            cap = max(1, int(daily_limit))
+            cfg.setdefault("throttle", {})["max_per_day"] = cap
+            for plat_key in ("ziprecruiter", "indeed", "mygreenhouse", "ats", "dice", "builtin"):
+                if isinstance(cfg.get(plat_key), dict):
+                    cfg[plat_key]["max_per_day"] = min(int(cfg[plat_key].get("max_per_day", cap)), cap)
+        except (TypeError, ValueError):
+            pass
+
+    eff_platforms = list(selected_platforms or [])
+    allowed_raw = prefs.get("allowed_platforms") or prefs.get("preferred_platforms")
+    if isinstance(allowed_raw, list) and allowed_raw and eff_platforms:
+        allowed_set = {str(p).strip().lower() for p in allowed_raw if str(p).strip()}
+        if "all" not in allowed_set:
+            eff_platforms = [p for p in eff_platforms if p in allowed_set]
+
+    return cfg, eff_platforms, excluded_employers

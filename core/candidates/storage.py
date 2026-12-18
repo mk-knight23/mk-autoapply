@@ -173,6 +173,26 @@ class CandidateRegistry:
                 """
             )
             conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS candidate_schedules (
+                    candidate_id TEXT PRIMARY KEY,
+                    enabled INTEGER NOT NULL DEFAULT 0,
+                    allowed_platforms_json TEXT NOT NULL DEFAULT '["ats"]',
+                    working_days_json TEXT NOT NULL DEFAULT '["mon","tue","wed","thu","fri"]',
+                    start_hour INTEGER NOT NULL DEFAULT 9,
+                    end_hour INTEGER NOT NULL DEFAULT 18,
+                    timezone TEXT NOT NULL DEFAULT 'UTC',
+                    daily_limit INTEGER NOT NULL DEFAULT 25,
+                    weekly_limit INTEGER NOT NULL DEFAULT 100,
+                    mode TEXT NOT NULL DEFAULT 'dry_run',
+                    last_run_at TEXT DEFAULT NULL,
+                    last_result_json TEXT DEFAULT '{}',
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY (candidate_id) REFERENCES candidates(candidate_id) ON DELETE CASCADE
+                )
+                """
+            )
+            conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_candidate_events_cid ON candidate_events(candidate_id, created_at)"
             )
             conn.execute(
@@ -209,11 +229,13 @@ class CandidateRegistry:
         d["is_owner"] = bool(d.get("is_owner"))
         return d
 
-    def next_candidate_id(self) -> str:
-        """Allocate next deterministic MK-XXXX identifier."""
+    def next_candidate_id(self, *, is_owner: bool = False) -> str:
+        """Allocate next deterministic MK-XXXX identifier (MK-0001 permanently reserved for owner)."""
+        if is_owner:
+            return OWNER_CANDIDATE_ID
         with self._connect() as conn:
             rows = conn.execute("SELECT candidate_id FROM candidates").fetchall()
-        highest = 0
+        highest = 1
         for row in rows:
             cid = str(row["candidate_id"])
             if cid.startswith("MK-") and cid[3:].isdigit():
@@ -259,13 +281,9 @@ class CandidateRegistry:
         clean_name = str(full_name or "").strip()
         if not clean_name:
             raise ValueError("Candidate full_name is required.")
-        cid = validate_candidate_id(candidate_id) if candidate_id else self.next_candidate_id()
-        if cid == OWNER_CANDIDATE_ID and candidate_id is None and not is_owner:
-            # Reserve MK-0001 for the primary owner unless explicitly specified.
-            with self._connect() as conn:
-                exists = conn.execute("SELECT 1 FROM candidates WHERE candidate_id = ?", (cid,)).fetchone()
-            if exists:
-                cid = self.next_candidate_id()
+        cid = validate_candidate_id(candidate_id) if candidate_id else self.next_candidate_id(is_owner=is_owner)
+        if cid == OWNER_CANDIDATE_ID and not is_owner:
+            raise ValueError("MK-0001 is permanently reserved for the primary owner.")
         ws = self.workspace_for(cid)
         if is_owner:
             live_allowed = True if live_apply_allowed is None else bool(live_apply_allowed)
@@ -500,6 +518,175 @@ class CandidateRegistry:
                 prof["resumePath"] = str(dest)
         atomic_write_json(ctx.profile_path, prof)
         return dest
+
+    def upload_resume_bytes(
+        self,
+        candidate_id: str,
+        filename: str,
+        data: bytes,
+        *,
+        variant: str = "default",
+    ) -> dict[str, Any]:
+        """Validate, store, and extract unconfirmed profile facts from uploaded PDF/DOCX bytes."""
+        from core.candidates.resume_parser import parse_resume_file
+
+        if not data:
+            raise ValueError("Empty resume file.")
+        if len(data) > 10 * 1024 * 1024:
+            raise ValueError("Resume exceeds 10 MB limit.")
+        ext = Path(str(filename or "")).suffix.lower()
+        if ext not in _ALLOWED_RESUME_EXTS:
+            raise ValueError(f"Unsupported resume extension {ext!r}; allowed: {sorted(_ALLOWED_RESUME_EXTS)}")
+        if not _RESUME_VARIANT_RE.match(variant):
+            raise ValueError(f"Invalid resume variant name {variant!r}")
+        ctx = self.get_context(candidate_id)
+        ctx.ensure_directories()
+        dest = safe_resolve_under(ctx.resumes_dir, f"{variant}{ext}")
+        with tempfile.NamedTemporaryFile(prefix=".res_", suffix=ext, dir=str(ctx.resumes_dir), delete=False) as tf:
+            tf.write(data)
+            tmp_path = Path(tf.name)
+        try:
+            parsed = parse_resume_file(tmp_path)
+            if os.name == "posix":
+                try:
+                    os.chmod(tmp_path, 0o600)
+                except OSError:
+                    pass
+            os.replace(tmp_path, dest)
+        except Exception:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
+        prof = ctx.load_profile()
+        variants = dict(prof.get("resumeVariants") or {}) if isinstance(prof.get("resumeVariants"), dict) else {}
+        if variant == "default":
+            prof["resumePath"] = str(dest)
+        else:
+            variants[variant] = str(dest)
+            prof["resumeVariants"] = variants
+            if not prof.get("resumePath"):
+                prof["resumePath"] = str(dest)
+        prof["lastParsedResume"] = {
+            "file_name": dest.name,
+            "variant": variant,
+            "extracted": parsed["extracted"],
+            "missing_fields": parsed["missing_fields"],
+            "verified": False,
+        }
+        atomic_write_json(ctx.profile_path, prof)
+        return {"path": str(dest), "variant": variant, "parsed": parsed}
+
+    def restore_candidate(self, candidate_id: str) -> dict[str, Any]:
+        """Restore an archived candidate back to paused state (never silently approves auth)."""
+        ctx = self.get_context(candidate_id)
+        if ctx.stop_file.exists():
+            ctx.stop_file.unlink()
+        return self.update_candidate(candidate_id, status="paused", authorization_status="pending", live_apply_allowed=False)
+
+    def _schedule_row_to_dict(self, row: sqlite3.Row) -> dict[str, Any]:
+        d = dict(row)
+        d["enabled"] = bool(d.get("enabled"))
+        try:
+            d["allowed_platforms"] = json.loads(d.pop("allowed_platforms_json") or '["ats"]')
+        except json.JSONDecodeError:
+            d["allowed_platforms"] = ["ats"]
+        try:
+            d["working_days"] = json.loads(d.pop("working_days_json") or '["mon","tue","wed","thu","fri"]')
+        except json.JSONDecodeError:
+            d["working_days"] = ["mon", "tue", "wed", "thu", "fri"]
+        try:
+            d["last_result"] = json.loads(d.pop("last_result_json") or "{}")
+        except json.JSONDecodeError:
+            d["last_result"] = {}
+        return d
+
+    def get_schedule(self, candidate_id: str) -> dict[str, Any] | None:
+        cid = validate_candidate_id(candidate_id)
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM candidate_schedules WHERE candidate_id = ?", (cid,)).fetchone()
+        return self._schedule_row_to_dict(row) if row else None
+
+    def upsert_schedule(
+        self,
+        candidate_id: str,
+        *,
+        enabled: bool = True,
+        allowed_platforms: list[str] | None = None,
+        working_days: list[str] | None = None,
+        start_hour: int = 9,
+        end_hour: int = 18,
+        timezone_name: str = "UTC",
+        daily_limit: int = 25,
+        weekly_limit: int = 100,
+        mode: str = "dry_run",
+    ) -> dict[str, Any]:
+        cid = validate_candidate_id(candidate_id)
+        self.get_candidate(cid)
+        platforms = [str(p).strip().lower() for p in (allowed_platforms or ["ats"]) if str(p).strip()] or ["ats"]
+        days = [str(d).strip().lower()[:3] for d in (working_days or ["mon", "tue", "wed", "thu", "fri"]) if str(d).strip()]
+        clean_mode = "live" if str(mode or "").strip().lower() == "live" else "dry_run"
+        now = _utc_now_iso()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO candidate_schedules (
+                    candidate_id, enabled, allowed_platforms_json, working_days_json,
+                    start_hour, end_hour, timezone, daily_limit, weekly_limit, mode, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(candidate_id) DO UPDATE SET
+                    enabled = excluded.enabled,
+                    allowed_platforms_json = excluded.allowed_platforms_json,
+                    working_days_json = excluded.working_days_json,
+                    start_hour = excluded.start_hour,
+                    end_hour = excluded.end_hour,
+                    timezone = excluded.timezone,
+                    daily_limit = excluded.daily_limit,
+                    weekly_limit = excluded.weekly_limit,
+                    mode = excluded.mode,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    cid,
+                    1 if enabled else 0,
+                    json.dumps(platforms),
+                    json.dumps(days),
+                    max(0, min(23, int(start_hour))),
+                    max(0, min(23, int(end_hour))),
+                    str(timezone_name or "UTC").strip(),
+                    max(1, int(daily_limit)),
+                    max(1, int(weekly_limit)),
+                    clean_mode,
+                    now,
+                ),
+            )
+            self._log_event(conn, cid, "schedule_updated", {"enabled": enabled, "mode": clean_mode})
+        out = self.get_schedule(cid)
+        assert out is not None
+        return out
+
+    def delete_schedule(self, candidate_id: str) -> None:
+        cid = validate_candidate_id(candidate_id)
+        with self._connect() as conn:
+            conn.execute("DELETE FROM candidate_schedules WHERE candidate_id = ?", (cid,))
+
+    def list_schedules(self, *, enabled_only: bool = False) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            if enabled_only:
+                rows = conn.execute("SELECT * FROM candidate_schedules WHERE enabled = 1 ORDER BY candidate_id ASC").fetchall()
+            else:
+                rows = conn.execute("SELECT * FROM candidate_schedules ORDER BY candidate_id ASC").fetchall()
+        return [self._schedule_row_to_dict(r) for r in rows]
+
+    def mark_schedule_ran(self, candidate_id: str, *, result_json: str = "{}") -> None:
+        cid = validate_candidate_id(candidate_id)
+        now = _utc_now_iso()
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE candidate_schedules SET last_run_at = ?, last_result_json = ?, updated_at = ? WHERE candidate_id = ?",
+                (now, result_json, now, cid),
+            )
 
     def pause_candidate(self, candidate_id: str) -> dict[str, Any]:
         return self.update_candidate(candidate_id, status="paused")

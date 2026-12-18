@@ -21,6 +21,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from core.candidates import CandidateContext, resolve_candidate_context
+from core.candidates.context import apply_candidate_preferences
 from core.common import company_guard
 from core.platforms import builtin, dice, indeed, mygreenhouse, wellfound, ziprecruiter
 from core.platforms.ats import linkedin, overflow
@@ -99,11 +100,14 @@ def run_wellfound(
     queue_state_path: str = "queue_state.json",
     target_sent: int | None = None,
     profile: dict[str, Any] | None = None,
+    cdp_port: int | None = None,
+    stop_file: Path | str | None = None,
 ) -> dict[str, int]:
     """Process Wellfound queue using persistent Chrome or external curl_cffi client."""
     counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
+    _stop = Path(stop_file) if stop_file else None
 
-    if Path("STOP").exists():
+    if Path("STOP").exists() or (_stop and _stop.exists()):
         logger.warning("STOP file detected — halting Wellfound runner.")
         print("STOP file detected — halting")
         return counts
@@ -155,9 +159,13 @@ def run_wellfound(
                     prev_cap_failed.add(_jid)
                 elif _st == "skipped" and "active_application_cap" in _reason.lower():
                     prev_cap_failed.add(_jid)
+    excluded_set = {str(e).strip().lower() for e in (config.get("_excluded_employers") or []) if str(e).strip()}
     fresh_pending = []
     retry_pending = []
     for item in queue_items:
+        _comp_low = str(item.get("company") or "").strip().lower()
+        if excluded_set and _comp_low and any(ex in _comp_low for ex in excluded_set):
+            continue
         jid = str(item.get("id") or "") or (wellfound.extract_job_id_from_url(str(item.get("url") or "")) or "")
         if not jid or jid in completed_ids:
             continue
@@ -280,6 +288,8 @@ def run_wellfound(
                 answers_path=answers_path,
                 external_client=external_client,
                 cover_letter_only=cover_letter_only,
+                profile=profile,
+                csv_path=csv_path,
             )
             elapsed_ms = (time.monotonic() - started_at) * 1000.0
             company = result.get("company") or company
@@ -484,7 +494,7 @@ def run_wellfound(
         _process_items(page=None, external_client=ext_client)
         return counts
 
-    with get_context(profile_dir=profile_dir, headless=False, tab_domain="wellfound.com") as (_ctx, page):
+    with get_context(profile_dir=profile_dir, headless=False, port=cdp_port, tab_domain="wellfound.com") as (_ctx, page):
         if not session_is_alive(page):
             log_health("wellfound", "session_dead", "Run scripts/setup_login.py")
             logger.error("Wellfound session is not authenticated. Run python scripts/setup_login.py first.")
@@ -509,6 +519,7 @@ def run_linkedin(
     answers_path: str = "logs/unknown_questions.json",
     profile_dir: str = "./user_data",
     queue_state_path: str = "queue_state.json",
+    cdp_port: int | None = None,
 ) -> dict[str, int]:
     """Run LinkedIn via extension queue prompt (default) or Python Easy Apply driver."""
     counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
@@ -539,7 +550,7 @@ def run_linkedin(
     state = QueueState(queue_state_path)
     already_submitted = state.completed("linkedin") | get_submitted_job_ids("linkedin", csv_path=csv_path)
 
-    with get_context(profile_dir=profile_dir, headless=False) as (_ctx, page):
+    with get_context(profile_dir=profile_dir, headless=False, port=cdp_port) as (_ctx, page):
         job_ids = linkedin.search_easy_apply(page, keywords=keywords, location=location, max_pages=max_pages)
         pending = [jid for jid in job_ids if jid not in already_submitted][:max_session]
         if limit is not None:
@@ -596,6 +607,8 @@ def run_ziprecruiter(
     profile_dir: str = "./user_data",
     queue_state_path: str = "queue_state.json",
     target_sent: int | None = None,
+    cdp_port: int | None = None,
+    overflow_queue_path: str = "queue/ats_overflow.jsonl",
 ) -> dict[str, int]:
     """Search ZipRecruiter and run split-pane 1-Click Apply with throttle, QueueState, and CSV logging."""
     counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
@@ -636,7 +649,7 @@ def run_ziprecruiter(
                 ):
                     already.add(_jid)
 
-    with get_context(profile_dir=profile_dir, headless=False, keep_open=True, tab_domain="ziprecruiter.com") as (ctx, page):
+    with get_context(profile_dir=profile_dir, headless=False, port=cdp_port, keep_open=True, tab_domain="ziprecruiter.com") as (ctx, page):
         zr_page = next((p for p in ctx.pages if "ziprecruiter.com" in (p.url or "")), page)
 
         def _on_result(item: dict[str, Any]) -> None:
@@ -646,7 +659,7 @@ def run_ziprecruiter(
             company = str(item.get("company") or "")
             offsite_url = str(item.get("offsite_url") or "")
             if offsite_url:
-                overflow.record_overflow_url("ziprecruiter", title, company, offsite_url)
+                overflow.record_overflow_url("ziprecruiter", title, company, offsite_url, queue_path=overflow_queue_path)
             log_application(
                 platform="ziprecruiter",
                 job_id=job_id,
@@ -690,6 +703,7 @@ def run_ziprecruiter(
             stop_check=lambda: Path("STOP").exists() or not throttle.can_apply(),
             on_result=_on_result,
             wait_fn=throttle.wait,
+            csv_path=csv_path,
         )
         if res.get("blocked"):
             log_health("ziprecruiter", "blocked_cloudflare", f"Halted on {res['blocked']}")
@@ -711,6 +725,7 @@ def run_ats(
     profile_dir: str = "./user_data",
     queue_state_path: str = "queue_state.json",
     target_sent: int | None = None,
+    cdp_port: int | None = None,
 ) -> dict[str, int]:
     """Process queued offsite Greenhouse/Lever ATS URLs with throttle and CSV logging."""
     counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0, "submission_unknown": 0}
@@ -743,7 +758,11 @@ def run_ats(
             continue
         raw_ats = str(item.get("ats") or "").strip().lower()
         ats_kind = overflow.classify_ats(url) if raw_ats in ("", "other") else raw_ats
-        if ats_kind not in ("greenhouse", "lever", "ashby", "workable"):
+        if ats_kind not in ("greenhouse", "lever", "ashby", "workable", "teamtailor"):
+            continue
+        _excluded = {str(e).strip().lower() for e in (config.get("_excluded_employers") or []) if str(e).strip()}
+        _comp_low = str(item.get("company") or "").strip().lower()
+        if _excluded and _comp_low and any(ex in _comp_low for ex in _excluded):
             continue
         job_id = str(item.get("id") or hashlib.sha1(url.encode("utf-8"), usedforsecurity=False).hexdigest()[:16])
         if job_id in already:
@@ -776,7 +795,7 @@ def run_ats(
         print("All supported Greenhouse/Lever/Ashby/Workable overflow ATS items are already completed.")
         return counts
 
-    with get_context(profile_dir=profile_dir, headless=False, keep_open=True, new_tab=True) as (_ctx, ats_page):
+    with get_context(profile_dir=profile_dir, headless=False, port=cdp_port, keep_open=True, new_tab=True) as (_ctx, ats_page):
         processed = 0
         for item in pending:
             if Path("STOP").exists():
@@ -825,6 +844,7 @@ def run_ats(
                     profile=profile,
                     send=send,
                     answers_path=answers_path,
+                    csv_path=csv_path,
                 )
             except Exception as _exc:
                 _msg = str(_exc)
@@ -899,6 +919,8 @@ def run_indeed(
     queue_state_path: str = "queue_state.json",
     target_sent: int | None = None,
     assisted: bool = False,
+    cdp_port: int | None = None,
+    overflow_queue_path: str = "queue/ats_overflow.jsonl",
 ) -> dict[str, int]:
     """Search Indeed and run split-pane SmartApply with throttle, QueueState, and CSV logging."""
     counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
@@ -931,7 +953,7 @@ def run_indeed(
                 if (_row.get("platform") or "").strip().lower() == "indeed" and _row.get("status") == "submitted":
                     already.add(indeed._job_dedupe_key(_row.get("title") or "", _row.get("company") or ""))
 
-    with get_context(profile_dir=profile_dir, headless=False, keep_open=True, tab_domain="indeed.com") as (_ctx, in_page):
+    with get_context(profile_dir=profile_dir, headless=False, port=cdp_port, keep_open=True, tab_domain="indeed.com") as (_ctx, in_page):
         def _on_result(item: dict[str, Any]) -> None:
             status = str(item.get("status") or "failed")
             job_id = str(item.get("job_id") or "")
@@ -939,7 +961,7 @@ def run_indeed(
             company = str(item.get("company") or "")
             offsite_url = str(item.get("offsite_url") or "")
             if offsite_url:
-                overflow.record_overflow_url("indeed", title, company, offsite_url)
+                overflow.record_overflow_url("indeed", title, company, offsite_url, queue_path=overflow_queue_path)
             log_application(
                 platform="indeed",
                 job_id=job_id,
@@ -986,6 +1008,7 @@ def run_indeed(
             stop_check=lambda: Path("STOP").exists() or not throttle.can_apply(),
             on_result=_on_result,
             wait_fn=throttle.wait,
+            csv_path=csv_path,
         )
         if res.get("blocked"):
             reason = str(res["blocked"])
@@ -1009,6 +1032,7 @@ def _run_card_board(
     profile_dir: str = "./user_data",
     queue_state_path: str = "queue_state.json",
     target_sent: int | None = None,
+    cdp_port: int | None = None,
 ) -> dict[str, int]:
     """Shared card-search + apply loop for card-based boards (Dice, BuiltIn)."""
     counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0, "blocked": 0}
@@ -1033,7 +1057,7 @@ def _run_card_board(
     already = state.completed(platform_name) | get_submitted_job_ids(platform_name, csv_path=csv_path)
     processed = 0
 
-    with get_context(profile_dir=profile_dir, headless=False, keep_open=True, tab_domain=f"{platform_name}.com") as (_ctx, page):
+    with get_context(profile_dir=profile_dir, headless=False, port=cdp_port, keep_open=True, tab_domain=f"{platform_name}.com") as (_ctx, page):
         halted = False
         for query in queries:
             if halted:
@@ -1175,6 +1199,7 @@ def run_mygreenhouse(
     profile_dir: str = "./user_data",
     queue_state_path: str = "queue_state.json",
     target_sent: int | None = None,
+    cdp_port: int | None = None,
 ) -> dict[str, int]:
     """Run MyGreenhouse AI job search, profile-assisted #application-form filling, and live submission."""
     counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0, "blocked": 0}
@@ -1218,7 +1243,7 @@ def run_mygreenhouse(
     work_type_passes = [work_type] + ([""] if work_type and include_all_after else [])
     processed = 0
 
-    with get_context(profile_dir=profile_dir, headless=False, keep_open=True, tab_domain="greenhouse.io") as (ctx, work_page):
+    with get_context(profile_dir=profile_dir, headless=False, port=cdp_port, keep_open=True, tab_domain="greenhouse.io") as (ctx, work_page):
         halted = False
         for wt in work_type_passes:
             if halted:
@@ -1326,6 +1351,7 @@ def run_mygreenhouse(
                             profile=profile,
                             send=send,
                             answers_path=answers_path,
+                            csv_path=csv_path,
                         )
                         processed += 1
                         status = str(res.get("status") or "failed")
@@ -1366,6 +1392,7 @@ def run_aggregator(
     portal: str,
     profile_dir: str = "./user_data",
     queue_dir: str = "queue",
+    cdp_port: int | None = None,
 ) -> dict[str, int]:
     """Discovery-only run for Glassdoor / SimplyHired across their country entries.
 
@@ -1386,7 +1413,7 @@ def run_aggregator(
         print(f"[{portal}] no country entries configured under portals.{portal}.entries", flush=True)
         return counts
 
-    with get_context(profile_dir=profile_dir, headless=False, keep_open=True) as (_ctx, page):
+    with get_context(profile_dir=profile_dir, headless=False, port=cdp_port, keep_open=True) as (_ctx, page):
         for entry in entries:
             cc = str(entry.get("country") or "").upper()
             loc = str(entry.get("location") or "")
@@ -1512,7 +1539,7 @@ def main() -> int:
     )
     os.environ["MK_EVIDENCE_DIR"] = str(ctx.evidence_dir)
     if ctx.cdp_port:
-        os.environ.setdefault("MK_CDP_PORT", str(ctx.cdp_port))
+        os.environ["MK_CDP_PORT"] = str(ctx.cdp_port)
 
     if ctx.is_stopped(base_root):
         print(f"STOP active for candidate {ctx.candidate_id} — halting.")
@@ -1527,10 +1554,18 @@ def main() -> int:
         )
         return 2
 
-    config = load_yaml(args.config)
+    selected = list(getattr(args, "platforms", [args.platform]))
+    if "all" in selected:
+        selected = ["wellfound", "ziprecruiter", "mygreenhouse", "ats", "indeed", "dice", "builtin"]
+
+    base_config = load_yaml(args.config)
     prefs = ctx.load_preferences()
-    if prefs:
-        config.update(prefs)
+    config, selected, excluded_employers = apply_candidate_preferences(base_config, prefs, selected)
+    if not selected:
+        print(f"[candidate-prefs] {ctx.candidate_id}: all requested platforms excluded by candidate preferences.")
+        return 0
+    if excluded_employers:
+        config.setdefault("_excluded_employers", sorted(excluded_employers))
 
     # Regional override: one driver, eight markets. The application engine is identical;
     # only the host, search location and legal phrasing change.
@@ -1552,19 +1587,26 @@ def main() -> int:
     profile = ctx.load_profile()
     answers = ctx.load_answers()
 
-    selected = list(getattr(args, "platforms", [args.platform]))
-    if "all" in selected:
-        selected = ["wellfound", "ziprecruiter", "mygreenhouse", "ats", "indeed", "dice", "builtin"]
-
     # ---- Profile-first gate -------------------------------------------------
     # Every platform with a candidate profile must have that profile verified
     # complete (and populated when --send is on) before applications run.
     from core.profile.gate import ensure_platform_profile as _ensure_profile
 
+    _profile_status_file = str(ctx.logs_dir / "profile_status.json")
+    _bdir_gate = str(ctx.browser_data_dir)
     if getattr(args, "profile_only", False):
         _rc = 0
         for _p in selected:
-            _st = _ensure_profile(_p, profile=profile, answers=answers, send=args.send, allow_populate=True)
+            _st = _ensure_profile(
+                _p,
+                profile=profile,
+                answers=answers,
+                profile_dir=_bdir_gate,
+                port=ctx.cdp_port,
+                status_path=_profile_status_file,
+                send=args.send,
+                allow_populate=True,
+            )
             print(f"[profile-only] {_st.summary()}", flush=True)
             if not _st.ready():
                 _rc = 1
@@ -1573,7 +1615,16 @@ def main() -> int:
     if not getattr(args, "skip_profile_check", False):
         _blocked: list[str] = []
         for _p in selected:
-            _st = _ensure_profile(_p, profile=profile, answers=answers, send=args.send, allow_populate=True)
+            _st = _ensure_profile(
+                _p,
+                profile=profile,
+                answers=answers,
+                profile_dir=_bdir_gate,
+                port=ctx.cdp_port,
+                status_path=_profile_status_file,
+                send=args.send,
+                allow_populate=True,
+            )
             if _st.status == "not_applicable":
                 continue
             if not _st.ready():
@@ -1651,6 +1702,8 @@ def main() -> int:
     _qstate = str(ctx.queue_state_path)
     _wf_q = str(ctx.queues_dir / "wellfound.jsonl")
     _ats_q = str(ctx.queues_dir / "ats_overflow.jsonl")
+    _port = ctx.cdp_port
+    _stop_file = ctx.stop_file
 
     def _run_wf() -> None:
         _merge(
@@ -1667,6 +1720,8 @@ def main() -> int:
                 queue_state_path=_qstate,
                 target_sent=args.target_sent,
                 profile=profile,
+                cdp_port=_port,
+                stop_file=_stop_file,
             )
         )
 
@@ -1683,6 +1738,7 @@ def main() -> int:
                 answers_path=_unk,
                 profile_dir=_bdir,
                 queue_state_path=_qstate,
+                cdp_port=_port,
                 driver=args.linkedin_driver,
             )
         )
@@ -1701,6 +1757,8 @@ def main() -> int:
                 profile_dir=_bdir,
                 queue_state_path=_qstate,
                 target_sent=args.target_sent,
+                cdp_port=_port,
+                overflow_queue_path=_ats_q,
             )
         )
 
@@ -1719,6 +1777,8 @@ def main() -> int:
                 queue_state_path=_qstate,
                 target_sent=args.target_sent,
                 assisted=getattr(args, "assisted", False),
+                cdp_port=_port,
+                overflow_queue_path=_ats_q,
             )
         )
 
@@ -1737,6 +1797,7 @@ def main() -> int:
                 profile_dir=_bdir,
                 queue_state_path=_qstate,
                 target_sent=args.target_sent,
+                cdp_port=_port,
             )
         )
 
@@ -1749,7 +1810,12 @@ def main() -> int:
                 throttle=dice_throttle,
                 send=args.send,
                 limit=args.limit,
+                csv_path=_csv,
+                answers_path=_unk,
+                profile_dir=_bdir,
+                queue_state_path=_qstate,
                 target_sent=args.target_sent,
+                cdp_port=_port,
             )
         )
 
@@ -1762,7 +1828,12 @@ def main() -> int:
                 throttle=bi_throttle,
                 send=args.send,
                 limit=args.limit,
+                csv_path=_csv,
+                answers_path=_unk,
+                profile_dir=_bdir,
+                queue_state_path=_qstate,
                 target_sent=args.target_sent,
+                cdp_port=_port,
             )
         )
 
@@ -1780,6 +1851,7 @@ def main() -> int:
                 profile_dir=_bdir,
                 queue_state_path=_qstate,
                 target_sent=args.target_sent,
+                cdp_port=_port,
             )
         )
 
@@ -1795,8 +1867,8 @@ def main() -> int:
         "ziprecruiter": _run_zr,
         "mygreenhouse": _run_mg,
         "indeed": _run_in,
-        "glassdoor": lambda: run_aggregator(config, "glassdoor", profile_dir=_bdir, queue_dir=str(ctx.queues_dir)),
-        "simplyhired": lambda: run_aggregator(config, "simplyhired", profile_dir=_bdir, queue_dir=str(ctx.queues_dir)),
+        "glassdoor": lambda: run_aggregator(config, "glassdoor", profile_dir=_bdir, queue_dir=str(ctx.queues_dir), cdp_port=_port),
+        "simplyhired": lambda: run_aggregator(config, "simplyhired", profile_dir=_bdir, queue_dir=str(ctx.queues_dir), cdp_port=_port),
         "hiringcafe": _run_hiringcafe,
         "dice": _run_dice,
         "builtin": _run_builtin,
@@ -1808,7 +1880,7 @@ def main() -> int:
     else:
         # Ensure persistent Chrome CDP is awake once before launching isolated per-platform subprocesses.
         # Separate OS processes eliminate Playwright sync_api cross-thread greenlet TargetClosedError races.
-        ensure_chrome_open()
+        ensure_chrome_open(profile_dir=_bdir, port=_port)
         procs: list[tuple[str, subprocess.Popen[str]]] = []
         for idx, name in enumerate(selected):
             if name not in dispatch:

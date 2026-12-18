@@ -257,3 +257,46 @@ class BrowserIntegrationSuite(unittest.TestCase):
             send=True,
         )
         self.assertEqual(res_ok["status"], "submitted")
+
+    def test_teamtailor_and_workable_candidate_isolated_fixtures(self) -> None:
+        from core.platforms.ats import teamtailor, workable
+
+        page = self._new_page()
+        tt_html = """
+        <html><body>
+          <h1>Backend Developer</h1>
+          <form>
+            <input name="candidate[first_name]" aria-label="First name">
+            <input name="candidate[email]" aria-label="Email">
+            <button type="submit" onclick="document.body.innerHTML='<div>Thank you for applying</div>';">Submit application</button>
+          </form>
+        </body></html>"""
+        page.route("**/*", lambda r: r.fulfill(content_type="text/html", body=tt_html))
+        res_tt = teamtailor.apply_to_job(
+            page,
+            "https://nordic.teamtailor.com/jobs/42",
+            {},
+            {"candidateId": "MK-0002", "firstName": "Maya", "email": "maya@example.com"},
+            send=True,
+        )
+        self.assertEqual(res_tt["status"], "submitted")
+
+        page_w = self._new_page()
+        wk_html = """
+        <html><body>
+          <h1>Support Specialist</h1>
+          <form>
+            <input name="firstname" aria-label="First name">
+            <input name="email" aria-label="Email">
+            <button type="submit" data-ui="apply-button" onclick="document.body.innerHTML='<div data-ui=application-success>We\\'ve received your application</div>';">Submit application</button>
+          </form>
+        </body></html>"""
+        page_w.route("**/*", lambda r: r.fulfill(content_type="text/html", body=wk_html))
+        res_wk = workable.apply_to_job(
+            page_w,
+            "https://apply.workable.com/nordic/j/ABC123/",
+            {},
+            {"candidateId": "MK-0002", "firstName": "Maya", "email": "maya@example.com"},
+            send=True,
+        )
+        self.assertEqual(res_wk["status"], "submitted")

@@ -64,12 +64,27 @@ MK AutoApply supports isolated multi-candidate workspaces alongside the primary 
 .venv/bin/python scripts/ops/candidates.py rollback-migration /path/to/migration_manifest.json
 ```
 
-## Private Operations Console & API
+## Private Operations Console & Authentication
 
-Start locally on `127.0.0.1`:
+Start locally on `127.0.0.1` with a private admin token:
 
 ```bash
+export MK_ADMIN_TOKEN="$(.venv/bin/python scripts/web/web_server.py --generate-token)"
 .venv/bin/python scripts/web/web_server.py --port 8787
 ```
 
-Open `http://127.0.0.1:8787/dashboard` for live candidate readiness, onboarding (`POST /api/candidates`), pause/resume/stop/export actions (`POST /api/candidates/<id>/action`), and per-candidate JSON operational reports (`GET /api/candidates/<id>/report`). Public `web/dist/` static builds never contain `registry.sqlite` or candidate PII.
+Open `http://127.0.0.1:8787/dashboard` (redirects to `/login`, issues an HMAC-signed `HttpOnly; SameSite=Strict` cookie with 8h expiration). Private admin routes fail closed (`401`/`503`) if `MK_ADMIN_TOKEN` is unconfigured, while the public showcase (`/`, `/api/health`) stays separate and never embeds candidate PII or secrets.
+
+### Scheduling & Resume Parsing
+
+```bash
+# Preview owner migration counts safely without mutating files
+.venv/bin/python scripts/ops/candidates.py preview-migration
+
+# Extract PDF / DOCX onboarding facts (untrusted text sanitized cleanly)
+.venv/bin/python scripts/ops/candidates.py parse-resume /path/to/resume.docx
+
+# Configure & execute fair multi-candidate sequential scheduling
+.venv/bin/python scripts/ops/candidates.py schedule-set MK-0002 --platforms ats --timezone America/Toronto --start-hour 9 --end-hour 18 --daily-limit 15 --mode dry_run
+.venv/bin/python scripts/ops/routine.py --multi-candidate
+```
