@@ -251,7 +251,7 @@ def run_wellfound(
             )
             if _company_reason:
                 counts["skipped"] += 1
-                if _company_reason == company_guard.BLOCK_REASON:
+                if company_guard.is_block_reason(_company_reason):
                     state.mark_completed("wellfound", job_id)
                 log_application(
                     platform="wellfound",
@@ -328,6 +328,69 @@ def run_wellfound(
                 print(f"[SUBMITTED #{counts['submitted']}] job_id={job_id} ({title} @ {company}) app_id={result.get('application_id', '')}")
             elif status == "skipped":
                 offsite_url = str(result.get("offsite_url") or "")
+                # Direct Career Apply: an offsite employer application link is applied on
+                # the employer's own page (ATS driver / generic handler) rather than skipped.
+                if offsite_url and send and page is not None:
+                    try:
+                        from core.direct.engine import apply_direct_job, direct_enabled, load_direct_config
+
+                        _dcfg = load_direct_config()
+                        if direct_enabled(_dcfg):
+                            _gate2 = company_guard.claim_for_application(
+                                company, csv_path=csv_path, owner="wellfound-direct",
+                                title=title, url=offsite_url, job_id=job_id, platform="wellfound",
+                            )
+                            if _gate2:
+                                log_application(
+                                    platform="wellfound", job_id=job_id, title=title, company=company,
+                                    url=url, status="skipped", reason=_gate2, csv_path=csv_path,
+                                )
+                                counts["skipped"] += 1
+                                print(f"[WF direct skip] {title} @ {company} ({_gate2})", flush=True)
+                                continue
+                            _tab = page.context.new_page()
+                            try:
+                                dres = apply_direct_job(
+                                    page=_tab,
+                                    job={
+                                        "title": title, "company": company,
+                                        "external_url": offsite_url, "listing_url": url,
+                                        "source": "wellfound", "job_id": job_id,
+                                    },
+                                    answer_bank=answers, profile=load_json("profile.json"), send=send,
+                                    answers_path=answers_path, config=_dcfg,
+                                )
+                            finally:
+                                try:
+                                    _tab.close()
+                                except Exception:
+                                    pass
+                            if not (
+                                str(dres.get("status") or "") == "skipped"
+                                and str(dres.get("reason") or "").startswith(("unsupported_ats_", "career_target_"))
+                            ):
+                                dst = str(dres.get("status") or "skipped")
+                                reason_d = str(dres.get("reason") or "")
+                                if dst != "submitted":
+                                    company_guard.release_company(company, csv_path=csv_path, title=title, url=offsite_url, job_id=job_id)
+                                log_status_wf = "failed" if dst == "failed" else ("submitted" if dst == "submitted" else "skipped")
+                                log_application(
+                                    platform="wellfound", job_id=job_id, title=title, company=company,
+                                    url=url, status=log_status_wf, reason=reason_d,
+                                    application_id=str(dres.get("application_id") or ""), csv_path=csv_path,
+                                )
+                                counts[log_status_wf] = counts.get(log_status_wf, 0) + 1
+                                if dst == "submitted":
+                                    state.mark_completed("wellfound", job_id)
+                                    throttle.record_apply()
+                                print(
+                                    f"[WF direct] {dst}: {title} @ {company} ats={dres.get('ats')} "
+                                    f"{('(' + reason_d + ')') if reason_d else ''}",
+                                    flush=True,
+                                )
+                                continue
+                    except Exception as _wfd_exc:
+                        logger.warning("wellfound direct apply failed (%s): %s", job_id, str(_wfd_exc).splitlines()[0][:120])
                 if offsite_url:
                     overflow.record_overflow_url("wellfound", title, company, offsite_url)
                 log_application(
@@ -735,7 +798,7 @@ def run_ats(
             )
             if _company_reason:
                 counts["skipped"] += 1
-                if _company_reason == company_guard.BLOCK_REASON:
+                if company_guard.is_block_reason(_company_reason):
                     state.mark_completed("ats", job_id)
                 log_application(
                     platform="ats",
@@ -1025,7 +1088,7 @@ def _run_card_board(
                         job_id=job_id, platform=platform_name,
                     )
                     if _company_reason:
-                        if _company_reason == company_guard.BLOCK_REASON:
+                        if company_guard.is_block_reason(_company_reason):
                             state.mark_completed(platform_name, job_id)
                         log_application(
                             platform=platform_name,
@@ -1234,7 +1297,7 @@ def run_mygreenhouse(
                             job_id=job_id, platform="mygreenhouse",
                         )
                         if _company_reason:
-                            if _company_reason == company_guard.BLOCK_REASON:
+                            if company_guard.is_block_reason(_company_reason):
                                 state.mark_completed("mygreenhouse", job_id)
                             log_application(
                                 platform="mygreenhouse",

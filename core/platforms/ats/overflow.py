@@ -98,7 +98,7 @@ def apply_overflow_item(
         ats_type = "greenhouse"
     title = str(item.get("title") or "")
     company = str(item.get("company") or "")
-    _gate = company_guard_reason(company)
+    _gate = company_guard_reason(company, title=title, url=url)
     if _gate:
         return {"status": "skipped", "reason": _gate, "url": url}
     job_profile = dict(profile or {})

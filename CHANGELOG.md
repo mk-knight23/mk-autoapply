@@ -1,3 +1,30 @@
+## [1.0.21] — 2026-12-18
+
+### Mandatory one company = one application (hardened)
+
+- `core/common/company_guard.py`: restores and hardens the mandatory company-level gate.
+  A company with any applied row (`submitted`, `submission_unknown`, `needs_review`,
+  ambiguous submit) is permanently closed for every other role/URL/platform →
+  `company_already_applied`. Identity matches on **any** of: normalised company name,
+  company root domain from the URL or `company_domain` (`dom:stripe.com`), or the ATS slug
+  embedded in the URL (`name:stripe` from `boards.greenhouse.io/stripe/...`,
+  `jobs.lever.co/stripe/...`, `jobs.ashbyhq.com/stripe/...`, `apply.workable.com/...`,
+  Teamtailor/Workday/BambooHR subdomains). Requisition-level checks still apply on top
+  (`requisition_already_applied`).
+- Claims are per company (`logs/company_claims/<company>.json`) — no concurrent second
+  role at the same company. `is_block_reason()` helper; `run.py` marks completed for both
+  block reasons.
+- Driver guard calls now pass URL/title so domain/slug identity is used everywhere
+  (Indeed, ZipRecruiter, Wellfound, MyGreenhouse, ATS overflow).
+- Profile upgrade: Indeed profile adapter polls for client-rendered content instead of a
+  fixed 3.2 s wait (was reporting a false `incomplete` → profile gate blocked Indeed);
+  `profile_setup --platform all --send` → 4/7 ready again (wellfound, ziprecruiter,
+  indeed, mygreenhouse).
+- Direct Career Apply: Wellfound offsite links now also go through the direct engine
+  (new tab, company-claimed, ledger row + counts) before the legacy overflow record.
+- Tests: `tests/test_company_guard.py` rewritten for the mandatory policy (19 tests);
+  `tests/test_core.py` isolates two tests from the live ledger; suite 229 OK.
+
 ## [1.0.20] — 2026-12-18
 
 ### Direct Career Apply

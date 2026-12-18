@@ -1,30 +1,27 @@
-"""Requisition-level duplicate prevention — never apply to the same job requisition twice.
+"""One company = one application, one job, one URL — mandatory company-level blocking.
 
-Policy (2026-12-17, supersedes the 2026-12-15 one-application-per-company rule):
-a company may have several distinct open roles, and each distinct requisition is a
-legitimate application target. Duplicate prevention is therefore per requisition,
-identified by any of:
+Policy (2026-12-18, reinstates and hardens the 2026-12-15 rule and supersedes the
+2026-12-17 requisition-only policy): once a company has ONE application in the ledger
+(``submitted``, ``submission_unknown``, ``needs_review``, or an ambiguous submit outcome
+that probably landed), that company is permanently closed. No other role, URL or platform
+at the same company may ever be opened or applied to again.
 
-  1. the same platform + platform job id;
-  2. the same canonical application URL (scheme / www / tracking params stripped);
-  3. a shared ATS requisition id (gh_jid, jobId, Lever/Ashby UUID, numeric /jobs/<id>);
-  4. the same normalised company + normalised job title (the same opening listed on
-     several discovery platforms).
+Company identity is checked by every identifier available (any match blocks):
 
-Two layers enforce it:
-  * the ledger check (``requisition_applied``) — a confirmed ``submitted`` row, or an
-    ambiguous submit outcome that probably landed (``captcha_after_submit``,
-    ``ashby_unknown_result_after_submit``, ``ashby_no_confirmation``,
-    ``unknown_result_after_submit``, ``timeout_after_submit``);
-  * a cross-process claim file (``<csv dir>/logs/company_claims/<company>__<job>.json``)
-    taken right before an application attempt, so two runners cannot work the same
-    requisition at the same moment. The claim expires after 30 min or when released.
+  1. normalised company name ("Scale AI" == "Scaleai" == "SCALE-AI, Inc.");
+  2. the company's domain from the application URL or ``company_domain``
+     ("https://careers.stripe.com/..." → ``dom:stripe.com``);
+  3. the ATS slug embedded in the application URL
+     (``boards.greenhouse.io/stripe/...``, ``jobs.lever.co/stripe/...``,
+     ``jobs.ashbyhq.com/stripe/...``, ``apply.workable.com/stripe/...`` →
+     ``name:stripe``), which matches the company name as well.
 
-``applied_companies`` / ``is_company_applied`` are kept for reporting only — they answer
-"has this company ever had an application?" and no longer block anything.
+On top of that the requisition-level checks (platform job id, canonical URL, ATS
+requisition id, company+normalised title) still block the same opening listed on another
+portal — so the same company cannot slip through under a different spelling either.
 
-Company names are normalised aggressively: case, punctuation, parentheticals, legal
-suffixes (Inc/LLC/Ltd/Corp/PBC…), trailing digits and whitespace are removed.
+Claims are per COMPANY (one live claim file per company), so two runners cannot open two
+different roles at the same company concurrently. All claimants are company-level.
 """
 
 from __future__ import annotations
@@ -38,11 +35,18 @@ import threading
 import time
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qsl, urlparse, urlencode
+from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse
 
-BLOCK_REASON = "requisition_already_applied"
+BLOCK_REASON = "company_already_applied"
+REQUISITION_REASON = "requisition_already_applied"
+BLOCK_REASONS = frozenset({BLOCK_REASON, REQUISITION_REASON})
 IN_PROGRESS_REASON = "requisition_in_progress"
 CLAIM_TTL_SECONDS = 30 * 60
+
+
+def is_block_reason(reason: str) -> bool:
+    """True when a guard reason is a permanent duplicate block (company or requisition)."""
+    return str(reason or "") in BLOCK_REASONS
 
 # Same set as scripts/ops/exclude_ambiguous.py — "the submit click probably landed".
 _AMBIGUOUS_REASONS = {
@@ -134,6 +138,91 @@ def canonical_url(url: str) -> str:
 
 
 _ATS_HOSTS = ("greenhouse.io", "lever.co", "ashbyhq.com", "workable.com", "smartrecruiters.com", "bamboohr.com")
+_ATS_EXTRA_HOSTS = (
+    "myworkdayjobs.com", "workday.com", "teamtailor.com", "breezy.hr", "jobvite.com",
+    "recruitee.com", "jazzhr.com", "applytojob.com", "personio.de", "personio.com",
+    "successfactors.com", "sapsf.com", "sapsf.eu", "oraclecloud.com", "grnh.se", "icims.com",
+)
+_SECOND_LEVEL_TLDS = {
+    "co.uk", "org.uk", "com.au", "net.au", "co.in", "com.br", "co.nz", "co.jp",
+    "com.sg", "co.za", "com.mx", "com.hk", "co.kr",
+}
+_ATS_PATH_SLUG_HOSTS = (
+    "greenhouse.io", "lever.co", "ashbyhq.com", "workable.com", "smartrecruiters.com",
+)
+_ATS_SUBDOMAIN_SLUG_HOSTS = (
+    "myworkdayjobs.com", "teamtailor.com", "bamboohr.com", "icims.com", "recruitee.com",
+    "personio.de", "personio.com", "breezy.hr",
+)
+
+
+def _root_domain(host: str) -> str:
+    """Registered-domain approximation: last two labels (or three for co.uk/com.au/...)."""
+    h = (host or "").lower().strip(".")
+    if h.startswith("www."):
+        h = h[4:]
+    parts = [p for p in h.split(".") if p]
+    if len(parts) <= 2:
+        return h
+    if ".".join(parts[-2:]) in _SECOND_LEVEL_TLDS:
+        return ".".join(parts[-3:])
+    return ".".join(parts[-2:])
+
+
+def company_identifiers(company: str = "", url: str = "", company_domain: str = "") -> set[str]:
+    """All identity keys for a company: normalised name, root domain, ATS slug.
+
+    Any single shared identifier means "same company" (example: the Stripe application is
+    recorded as company="Stripe" with url ``boards.greenhouse.io/stripe/jobs/123``; a later
+    job with company="Stripe Payments" and url ``jobs.lever.co/stripe/abc`` yields
+    ``name:stripe`` from the Lever slug and is therefore blocked too).
+    """
+    ids: set[str] = set()
+    norm = normalize_company(company)
+    if norm:
+        ids.add(f"name:{norm}")
+    raw = (url or "").strip()
+    host = ""
+    segs: list[str] = []
+    query: dict[str, list[str]] = {}
+    if raw:
+        try:
+            parsed = urlparse(raw if "://" in raw else "https://" + raw)
+            host = (parsed.hostname or "").lower()
+            segs = [s for s in (parsed.path or "").lower().split("/") if s]
+            query = parse_qs(parsed.query or "")
+        except Exception:
+            pass
+    dom = (company_domain or "").strip().lower()
+    if dom:
+        dom = re.sub(r"^https?://", "", dom).split("/")[0].strip().lower()
+        if dom and not host:
+            host = dom
+    if host.startswith("www."):
+        host = host[4:]
+
+    if host:
+        slug = ""
+        if any(h in host for h in _ATS_PATH_SLUG_HOSTS):
+            if "greenhouse.io" in host and segs and segs[0] == "embed":
+                slug = (query.get("for") or [""])[0]
+            elif segs and segs[0] not in ("embed", "job-boards", "boards", "jobs", "careers"):
+                slug = segs[0]
+        elif any(h in host for h in _ATS_SUBDOMAIN_SLUG_HOSTS):
+            prefix = host.split(".")[0]
+            if prefix and prefix not in ("www", "wd1", "wd2", "wd3", "wd5", "apply", "jobs", "careers", "my"):
+                slug = prefix
+            elif "myworkdayjobs" in host and len(host.split(".")) > 3:
+                slug = host.split(".")[0]
+        if slug:
+            slug_n = normalize_company(slug)
+            if slug_n:
+                ids.add(f"name:{slug_n}")
+
+        ats_host = any(h in host for h in _ATS_HOSTS) or any(h in host for h in _ATS_EXTRA_HOSTS)
+        if not ats_host:
+            ids.add(f"dom:{_root_domain(host)}")
+    return ids
 
 
 def requisition_tokens(url: str) -> set[str]:
@@ -187,6 +276,7 @@ def _applied_index(csv_path: str | Path = "applications.csv") -> dict[str, Any]:
         "by_url": {},
         "by_token": {},
         "by_company_title": {},
+        "by_company_id": {},
     }
     try:
         stat = path.stat()
@@ -203,6 +293,7 @@ def _applied_index(csv_path: str | Path = "applications.csv") -> dict[str, Any]:
     by_url: dict[str, dict[str, Any]] = {}
     by_token: dict[str, dict[str, Any]] = {}
     by_company_title: dict[tuple[str, str], dict[str, Any]] = {}
+    by_company_id: dict[str, dict[str, Any]] = {}
 
     try:
         with path.open("r", encoding="utf-8", newline="") as handle:
@@ -216,6 +307,7 @@ def _applied_index(csv_path: str | Path = "applications.csv") -> dict[str, Any]:
                 comp_n = normalize_company(raw.get("company") or "")
                 url_c = canonical_url(url)
                 toks = requisition_tokens(url)
+                comp_ids = company_identifiers(raw.get("company") or "", url)
                 entry = {
                     "platform": plat,
                     "job_id": jid,
@@ -223,6 +315,7 @@ def _applied_index(csv_path: str | Path = "applications.csv") -> dict[str, Any]:
                     "company": comp_n,
                     "url": url_c,
                     "tokens": toks,
+                    "company_ids": comp_ids,
                 }
                 rows.append(entry)
                 if plat and jid and (plat, jid) not in by_platform_job:
@@ -234,6 +327,9 @@ def _applied_index(csv_path: str | Path = "applications.csv") -> dict[str, Any]:
                         by_token[tok] = entry
                 if comp_n and title_n and (comp_n, title_n) not in by_company_title:
                     by_company_title[(comp_n, title_n)] = entry
+                for cid in comp_ids:
+                    if cid not in by_company_id:
+                        by_company_id[cid] = entry
     except OSError:
         return empty
 
@@ -243,6 +339,7 @@ def _applied_index(csv_path: str | Path = "applications.csv") -> dict[str, Any]:
         "by_url": by_url,
         "by_token": by_token,
         "by_company_title": by_company_title,
+        "by_company_id": by_company_id,
     }
     with _CACHE_LOCK:
         _CACHE[key] = (stamp[0], stamp[1], index)
@@ -320,12 +417,35 @@ def applied_companies(csv_path: str | Path = "applications.csv") -> set[str]:
     return {row["company"] for row in _applied_rows(csv_path) if row["company"]}
 
 
-def is_company_applied(company: str, csv_path: str | Path = "applications.csv") -> bool:
-    """Informational: True when the company has any applied row (not used as a gate)."""
-    norm = normalize_company(company)
-    if not norm:
-        return False
-    return norm in applied_companies(csv_path)
+def find_company_match(
+    company: str,
+    csv_path: str | Path = "applications.csv",
+    *,
+    url: str = "",
+    company_domain: str = "",
+) -> dict | None:
+    """Return the applied ledger row for the same company (name, domain or ATS slug)."""
+    ids = company_identifiers(company, url, company_domain)
+    if not ids:
+        return None
+    idx = _applied_index(csv_path)
+    by_company_id = idx["by_company_id"]
+    for cid in ids:
+        hit = by_company_id.get(cid)
+        if hit is not None:
+            return hit
+    return None
+
+
+def is_company_applied(
+    company: str,
+    csv_path: str | Path = "applications.csv",
+    *,
+    url: str = "",
+    company_domain: str = "",
+) -> bool:
+    """Mandatory gate: True when this company already has an application in the ledger."""
+    return find_company_match(company, csv_path, url=url, company_domain=company_domain) is not None
 
 
 def guard_reason(
@@ -336,16 +456,20 @@ def guard_reason(
     url: str = "",
     job_id: str = "",
     platform: str = "",
+    company_domain: str = "",
 ) -> str:
-    """Return ``requisition_already_applied`` when this requisition is used up, else ''.
+    """Return the permanent block reason, or '' when this application may proceed.
 
-    Without any requisition identity (no title, url or job_id) this never blocks: a
-    company having one application must not stop other roles at that company.
+    Order (mandatory): one company = one application → ``company_already_applied`` (checked
+    by name, domain and ATS slug, with or without a job identity). Then the requisition
+    checks → ``requisition_already_applied`` for the same opening on another portal.
     """
-    if not (title or url or job_id):
-        return ""
-    if is_requisition_applied(company, csv_path, title=title, url=url, job_id=job_id, platform=platform):
+    if is_company_applied(company, csv_path, url=url, company_domain=company_domain):
         return BLOCK_REASON
+    if (title or url or job_id) and is_requisition_applied(
+        company, csv_path, title=title, url=url, job_id=job_id, platform=platform
+    ):
+        return REQUISITION_REASON
     return ""
 
 
@@ -357,13 +481,15 @@ def _claim_dir(csv_path: str | Path) -> Path:
 
 
 def _claim_key(company: str, *, title: str = "", url: str = "", job_id: str = "") -> str:
-    norm = normalize_company(company) or "unknown"
-    identity = canonical_url(url) or str(job_id or "").strip()
-    title_n = normalize_title(title)
-    if not identity and not title_n:
+    """One claim per company (mandatory one-company rule: no concurrent second role)."""
+    norm = normalize_company(company)
+    if norm:
         return norm
-    digest = hashlib.sha1(f"{identity}|{title_n}".encode("utf-8")).hexdigest()[:10]
-    return f"{norm}__{digest}"
+    if url:
+        ids = [i for i in company_identifiers("", url) if i.startswith("name:")]
+        if ids:
+            return ids[0].split(":", 1)[1]
+    return "unknown"
 
 
 def _claim_path(

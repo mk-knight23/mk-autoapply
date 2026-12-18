@@ -945,7 +945,7 @@ def _submit_opened_modal_or_verify(
     company: str = "",
 ) -> dict[str, Any]:
     """Complete a multi-step 1-Click Apply modal and confirm Applied status."""
-    _gate = company_guard_reason(company)
+    _gate = company_guard_reason(company, title=job_title, url=job_url)
     if _gate:
         return {"status": "skipped", "reason": _gate, "application_id": "", "url": job_url}
     submitted_clicked = False

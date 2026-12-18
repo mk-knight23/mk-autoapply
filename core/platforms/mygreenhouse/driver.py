@@ -563,7 +563,7 @@ def apply_to_job(
         title = str(job.get("title") or "")
         company = str(job.get("company") or "")
 
-    _gate = company_guard_reason(company)
+    _gate = company_guard_reason(company, title=title, url=job_url)
     if _gate:
         return {"status": "skipped", "reason": _gate, "url": job_url, "filled": 0}
 

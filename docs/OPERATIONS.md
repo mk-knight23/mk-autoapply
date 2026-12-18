@@ -194,15 +194,21 @@ Skipping this step is how duplicate applications happen.
 
 ### One application per company (standing rule)
 
-`core/common/company_guard.py` enforces the user's rule: **never apply to the same company
-twice.** When a company already has an application in `applications.csv` — a confirmed
-`submitted` row, or an ambiguous submit outcome that probably landed — every other role at
-that company is skipped with reason `company_already_applied` on every platform (Wellfound,
-ZipRecruiter, Indeed, ATS/Greenhouse/Lever/Ashby/Workable, MyGreenhouse, Dice, BuiltIn).
-Company names are normalised (case, punctuation, parentheticals, legal suffixes Inc/LLC/Ltd/
-Corp) so "Acme, Inc." and "ACME LLC" are one company. The set is memoised and refreshes as
-soon as the ledger changes. If a company has several open roles, only the first one is ever
-applied to.
+`core/common/company_guard.py` enforces the user's rule: **one company = one application,
+one job, one URL — never apply to the same company twice.** When a company already has an
+application in `applications.csv` (`submitted`, `submission_unknown`, `needs_review`, or an
+ambiguous submit outcome that probably landed) it is permanently closed: every other role,
+URL or platform at that company is skipped with reason `company_already_applied`. Company
+identity matches on any of: normalised name (case, punctuation, parentheticals, legal
+suffixes Inc/LLC/Ltd/Corp/PBC), company root domain from the URL or `company_domain`
+(`careers.stripe.com` → `dom:stripe.com`), and the ATS slug in the application URL
+(`boards.greenhouse.io/stripe/...`, `jobs.lever.co/stripe/...`,
+`jobs.ashbyhq.com/stripe/...`, `apply.workable.com/stripe/...` → `name:stripe`).
+Requisition-level checks (platform job id, canonical URL, ATS requisition id,
+company+normalised title → `requisition_already_applied`) still apply on top. Claims are
+per company (`logs/company_claims/<company>.json`), so two runners can never open two roles
+at the same company concurrently. The set is memoised and refreshes as soon as the ledger
+changes.
 
 Then check for duplicates directly:
 

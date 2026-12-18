@@ -576,7 +576,7 @@ def apply_to_job(
     company = modal["startup_name"]
     title = modal.get("title") or "software engineering"
 
-    _gate = company_guard_reason(company)
+    _gate = company_guard_reason(company, title=title)
     if _gate:
         return {
             "status": "skipped",

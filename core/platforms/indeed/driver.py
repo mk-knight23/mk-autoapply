@@ -827,7 +827,7 @@ def apply_to_job(
     is_smartapply = "smartapply.indeed.com" in (target or "").lower()
     url = target if (target or "").startswith("http") else f"https://www.indeed.com/viewjob?jk={target}"
 
-    _gate = company_guard_reason(company)
+    _gate = company_guard_reason(company, title=job_title, url=url)
     if _gate:
         return {"status": "skipped", "reason": _gate, "application_id": "", "url": url, "company": company}
 
@@ -1195,7 +1195,7 @@ def apply_from_search_pages(
                     seen.add(jk)
                     seen.add(dedupe_key)
                     view_url = f"{base_url.rstrip('/')}/viewjob?jk={jk}"
-                    _gate = company_claim(company, owner="indeed", title=title, job_id=jk, platform="indeed")
+                    _gate = company_claim(company, owner="indeed", title=title, url=view_url, job_id=jk, platform="indeed")
                     if _gate:
                         res: dict[str, Any] = {
                             "job_id": jk,

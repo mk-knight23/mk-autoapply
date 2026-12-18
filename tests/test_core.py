@@ -578,15 +578,18 @@ class TestIndeed(unittest.TestCase):
         clean_page.locator.return_value.count.return_value = 0
         self.assertFalse(indeed.is_blocked(clean_page))
 
-        res = indeed.apply_to_job(
-            page=clean_page,
-            target="https://smartapply.indeed.com/beta/indeedapply/applybyapplyablejobid?indeedApplyableJobId=abc",
-            answer_bank={},
-            profile={},
-            send=False,
-            job_title="AI Engineer",
-            company="Rediantt LLC",
-        )
+        from unittest.mock import patch as _patch
+
+        with _patch("core.platforms.indeed.driver.company_guard_reason", return_value=""):
+            res = indeed.apply_to_job(
+                page=clean_page,
+                target="https://smartapply.indeed.com/beta/indeedapply/applybyapplyablejobid?indeedApplyableJobId=abc",
+                answer_bank={},
+                profile={},
+                send=False,
+                job_title="AI Engineer",
+                company="Rediantt LLC",
+            )
         self.assertEqual(res["status"], "ready")
         self.assertTrue(res["payload"]["smartapply"])
 
@@ -689,23 +692,24 @@ class TestFormFillerAndNewPlatforms(unittest.TestCase):
         self.assertEqual(overflow.classify_ats("https://apply.workable.com/acme/j/XYZ/apply/"), "workable")
 
         fake_page = MagicMock()
-        for ats_name, url in (
-            ("ashby", "https://jobs.ashbyhq.com/openai/123"),
-            ("workable", "https://apply.workable.com/acme/j/ABC/"),
-            ("greenhouse", "https://job-boards.greenhouse.io/anthropic/jobs/999"),
-            ("lever", "https://jobs.lever.co/palantir/xyz"),
-        ):
-            mod = overflow._ATS_DRIVERS[ats_name]
-            with patch.object(mod, "apply_to_job", return_value={"status": "dry_run", "reason": "send_disabled", "url": url}) as mock_fn:
-                res = overflow.apply_overflow_item(
-                    fake_page,
-                    {"title": "AI Engineer", "company": "TestCo", "url": url},
-                    answer_bank={},
-                    profile={"firstName": "Jane"},
-                    send=False,
-                )
-            self.assertEqual(res["status"], "dry_run")
-            mock_fn.assert_called_once()
+        with patch.object(overflow, "company_guard_reason", return_value=""):
+            for ats_name, url in (
+                ("ashby", "https://jobs.ashbyhq.com/openai/123"),
+                ("workable", "https://apply.workable.com/acme/j/ABC/"),
+                ("greenhouse", "https://job-boards.greenhouse.io/anthropic/jobs/999"),
+                ("lever", "https://jobs.lever.co/palantir/xyz"),
+            ):
+                mod = overflow._ATS_DRIVERS[ats_name]
+                with patch.object(mod, "apply_to_job", return_value={"status": "dry_run", "reason": "send_disabled", "url": url}) as mock_fn:
+                    res = overflow.apply_overflow_item(
+                        fake_page,
+                        {"title": "AI Engineer", "company": "TestCo", "url": url},
+                        answer_bank={},
+                        profile={"firstName": "Jane"},
+                        send=False,
+                    )
+                self.assertEqual(res["status"], "dry_run")
+                mock_fn.assert_called_once()
 
     def test_ashby_and_workable_drivers_dry_run_submit_and_captcha_halt(self) -> None:
         from unittest.mock import MagicMock, patch

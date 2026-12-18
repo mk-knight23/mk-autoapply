@@ -316,14 +316,22 @@ class IndeedProfileAdapter(ProfileAdapter):
 
     def verify(self, page: Any, payload: dict[str, Any]) -> ProfileStatus:
         page.goto(self.url, wait_until="domcontentloaded", timeout=45000)
-        page.wait_for_timeout(3200)
+        # Indeed's profile is a client-rendered page: one fixed wait sometimes read an empty
+        # body and reported resume/name missing (false "incomplete"). Poll briefly for
+        # meaningful content instead of trusting the first paint.
+        text = ""
+        low = ""
+        for _attempt in range(6):
+            page.wait_for_timeout(1500)
+            try:
+                text = (page.locator("body").first.inner_text(timeout=3000) or "")[:8000]
+            except Exception:
+                text = ""
+            low = text.lower()
+            if "resume" in low or "profile" in low or "preferences" in low:
+                break
         if is_login_wall(page):
             return ProfileStatus(self.platform, "needs_login", url=page.url, notes=["Indeed session is signed out"])
-        try:
-            text = (page.locator("body").first.inner_text(timeout=4000) or "")[:4000]
-        except Exception:
-            text = ""
-        low = text.lower()
         if "sign in" in low and "resume" not in low and "profile" not in low:
             return ProfileStatus(self.platform, "needs_login", url=page.url, notes=["Indeed sign-in prompt on profile page"])
         missing: list[str] = []
