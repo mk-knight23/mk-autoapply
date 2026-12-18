@@ -428,7 +428,8 @@ def _candidate_action(
         return {"ok": True, "message": "Readiness verified.", "candidate": reg.readiness_summary(candidate_id)}
     if act == "dry_run":
         ctx = reg.get_context(candidate_id)
-        subprocess.Popen(
+        try:
+            subprocess.Popen(
             [
                 sys.executable,
                 "-u",
@@ -448,14 +449,17 @@ def _candidate_action(
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
-        )
-        return {"ok": True, "message": f"Dry-run started for {ctx.candidate_id} ({platform or 'ats'})."}
+            )
+        except OSError:
+            return {"ok": False, "message": "Automation launch failed."}
+        return {"ok": True, "message": f"Dry-run process launched for {ctx.candidate_id}; outcome unverified."}
     if act == "start_authorized":
         ctx = reg.get_context(candidate_id)
         ok_live, reason_live = ctx.can_submit(send=True)
         if not ok_live:
             return {"ok": False, "message": f"Live apply blocked: {reason_live}"}
-        subprocess.Popen(
+        try:
+            subprocess.Popen(
             [
                 sys.executable,
                 "-u",
@@ -475,8 +479,10 @@ def _candidate_action(
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
-        )
-        return {"ok": True, "message": f"Authorized live run started for {ctx.candidate_id}."}
+            )
+        except OSError:
+            return {"ok": False, "message": "Automation launch failed."}
+        return {"ok": True, "message": f"Authorized process launched for {ctx.candidate_id}; outcome unverified."}
     if act == "export":
         archive = reg.export_candidate(candidate_id)
         return {"ok": True, "message": f"Exported workspace archive: {archive.name}", "archive_path": str(archive)}
