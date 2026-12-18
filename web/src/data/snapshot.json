@@ -1,10 +1,15 @@
 {
-  "generatedAt": "2026-12-18T19:27:06",
+  "generatedAt": "2026-12-18T19:59:22",
   "projectName": "MK AutoApply",
-  "version": "1.0.25",
+  "version": "1.0.26",
   "repositoryUrl": "https://github.com/mk-knight23/mk-autoapply",
   "siteUrl": "https://mk-knight23.github.io/mk-autoapply/",
   "releaseHistory": [
+    {
+      "version": "1.0.26",
+      "date": "2026-12-18",
+      "summary": "Multi-candidate package (`core/candidates/`)**:"
+    },
     {
       "version": "1.0.25",
       "date": "2026-12-18",
@@ -49,11 +54,6 @@
       "version": "1.0.17",
       "date": "2026-12-18",
       "summary": "`core/common/platform_registry.py` + `scripts/ops/platform_matrix.py` \u2014 researched"
-    },
-    {
-      "version": "1.0.16",
-      "date": "2026-12-17",
-      "summary": "`core/common/company_guard.py` \u2014 policy change (supersedes the 2026-12-15"
     }
   ],
   "totals": {
@@ -68,7 +68,7 @@
     "answersCount": 502,
     "unknownQuestionsLogged": 504,
     "totalQueued": 8775,
-    "unitTestsCount": 238
+    "unitTestsCount": 247
   },
   "daily": [
     {
@@ -7522,6 +7522,7 @@
       "INDEED_APPLY.md",
       "INDEED_PLAYBOOK.md",
       "MILESTONE_REPORT.md",
+      "MULTI_CANDIDATE.md",
       "MYGREENHOUSE_PLAYBOOK.md",
       "OPERATIONS.md",
       "PLATFORM_BLUEPRINT_AND_UPGRADES.md",

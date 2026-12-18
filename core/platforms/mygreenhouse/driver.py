@@ -230,13 +230,27 @@ def _save_and_close_modal(page: Page, dlg: Locator) -> bool:
     return saved
 
 
+_DIAL_PREFIX_COUNTRY: tuple[tuple[str, str], ...] = (
+    ("+971", "United Arab Emirates"),
+    ("+91", "India"),
+    ("+44", "United Kingdom"),
+    ("+49", "Germany"),
+    ("+65", "Singapore"),
+    ("+61", "Australia"),
+    ("+33", "France"),
+    ("+64", "New Zealand"),
+    ("+1", "United States"),
+)
+
+
 def _select_country_combobox(dlg_or_form: Locator, page: Page, phone_value: str) -> bool:
-    """Select phone country code matching phone_value (+1 -> United States, +91 -> India) if unselected."""
+    """Select phone country code matching phone_value prefix if unselected."""
     country_btn = dlg_or_form.locator('button[aria-label="Selected country"]').first
     if not (country_btn.count() and country_btn.is_visible()):
         return False
     cur = (country_btn.inner_text() or "").strip().lower()
-    target_country = "India" if phone_value.strip().startswith("+91") else "United States"
+    raw_phone = phone_value.strip()
+    target_country = next((name for pfx, name in _DIAL_PREFIX_COUNTRY if raw_phone.startswith(pfx)), "United States")
     if "no country" not in cur and target_country.lower() in cur:
         return False
     try:
@@ -345,8 +359,16 @@ def setup_profile(page: Page, profile: dict[str, Any], resume_path: str = "./res
                 local_digits = re.sub(r"^\+\d+\s*", "", phone_val).strip()
                 ph.fill(local_digits or phone_val)
             loc_combo = dlg.locator('input[id^="react-select-"]').last
-            if loc_combo.count() and loc_combo.is_visible():
-                _fill_react_select(dlg, page, loc_combo, "Pune, Maharashtra, India")
+            loc_value = ", ".join(
+                p for p in (
+                    str(profile.get("city") or "").strip(),
+                    str(profile.get("state") or "").strip(),
+                    str(profile.get("country") or "").strip(),
+                )
+                if p
+            )
+            if loc_combo.count() and loc_combo.is_visible() and loc_value:
+                _fill_react_select(dlg, page, loc_combo, loc_value)
             if _save_and_close_modal(page, dlg):
                 updated.append("contact_info")
         except Exception as exc:
@@ -354,20 +376,18 @@ def setup_profile(page: Page, profile: dict[str, Any], resume_path: str = "./res
             page.keyboard.press("Escape")
 
     # 3. About You bio (<= 500 chars)
-    dlg = _open_profile_modal(page, "About you")
-    if dlg:
-        try:
-            bio_box = dlg.locator("#about-you-bio").first
-            if bio_box.count():
-                bio_box.fill(
-                    "Applied AI & Full-Stack Engineer (3+ yrs at Wipro + independent AI product delivery). "
-                    "I architect production LLM systems, multi-agent orchestration (LangGraph, MCP, RAG), "
-                    "FastAPI/Python backends, and Next.js/TypeScript web applications for remote global teams."
-                )
-            if _save_and_close_modal(page, dlg):
-                updated.append("about_you")
-        except Exception as exc:
-            logger.warning("About you update failed: %s", exc)
+    bio_text = str(profile.get("bio") or profile.get("summary") or "").strip()
+    if bio_text:
+        dlg = _open_profile_modal(page, "About you")
+        if dlg:
+            try:
+                bio_box = dlg.locator("#about-you-bio").first
+                if bio_box.count():
+                    bio_box.fill(bio_text[:500])
+                if _save_and_close_modal(page, dlg):
+                    updated.append("about_you")
+            except Exception as exc:
+                logger.warning("About you update failed: %s", exc)
             page.keyboard.press("Escape")
 
     # 4. Employment (prepend current Independent AI Engineer role if not already listed)

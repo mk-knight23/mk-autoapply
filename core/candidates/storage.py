@@ -1,0 +1,732 @@
+"""SQLite candidate registry, isolated private workspaces, backups, and shared job storage."""
+
+from __future__ import annotations
+
+import csv
+import json
+import os
+import re
+import shutil
+import sqlite3
+import tempfile
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterator
+
+from core.candidates.context import (
+    OWNER_CANDIDATE_ID,
+    CandidateContext,
+    safe_resolve_under,
+    validate_candidate_id,
+)
+
+SCHEMA_VERSION = 1
+_ALLOWED_RESUME_EXTS = {".pdf", ".docx"}
+_RESUME_VARIANT_RE = re.compile(r"^[a-zA-Z0-9_-]{1,32}$")
+
+
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def default_data_dir(repo_root: Path | str = ".") -> Path:
+    """Resolve the private multi-candidate data directory outside the git working tree."""
+    env_dir = (os.environ.get("MK_DATA_DIR") or "").strip()
+    if env_dir:
+        return Path(env_dir).expanduser().resolve()
+    return (Path(repo_root).resolve().parent / "mk-autoapply-data").resolve()
+
+
+def atomic_write_text(path: Path, content: str, *, mode: int = 0o600) -> None:
+    """Atomically write UTF-8 text to disk with restrictive permissions."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}_", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(content)
+        if os.name == "posix":
+            try:
+                os.chmod(tmp_name, mode)
+            except OSError:
+                pass
+        os.replace(tmp_name, path)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def atomic_write_json(path: Path, payload: Any) -> None:
+    """Atomically serialize JSON with indentation and trailing newline."""
+    atomic_write_text(path, json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+
+
+class CandidateRegistry:
+    """SQLite-backed candidate lifecycle & isolated workspace manager."""
+
+    def __init__(self, data_dir: Path | str | None = None, repo_root: Path | str = ".") -> None:
+        self.repo_root = Path(repo_root).resolve()
+        self.data_dir = Path(data_dir).resolve() if data_dir else default_data_dir(self.repo_root)
+        self.candidates_dir = self.data_dir / "candidates"
+        self.shared_dir = self.data_dir / "shared"
+        self.backups_dir = self.data_dir / "backups"
+        self.db_path = self.data_dir / "registry.sqlite"
+        self._init_layout()
+        self._init_db()
+
+    def _init_layout(self) -> None:
+        for d in (
+            self.data_dir,
+            self.candidates_dir,
+            self.shared_dir,
+            self.shared_dir / "public_jobs",
+            self.shared_dir / "question_templates",
+            self.shared_dir / "platform_metadata",
+            self.backups_dir,
+        ):
+            d.mkdir(parents=True, exist_ok=True)
+            if os.name == "posix":
+                try:
+                    os.chmod(d, 0o700)
+                except OSError:
+                    pass
+
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        conn = sqlite3.connect(str(self.db_path), timeout=30.0)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA foreign_keys=ON")
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def _init_db(self) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS schema_migrations (
+                    version INTEGER PRIMARY KEY,
+                    applied_at TEXT NOT NULL,
+                    description TEXT NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS candidates (
+                    candidate_id TEXT PRIMARY KEY,
+                    full_name TEXT NOT NULL,
+                    email TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'active',
+                    authorization_status TEXT NOT NULL DEFAULT 'pending',
+                    live_apply_allowed INTEGER NOT NULL DEFAULT 0,
+                    is_owner INTEGER NOT NULL DEFAULT 0,
+                    cdp_port INTEGER NOT NULL DEFAULT 9222,
+                    target_roles_json TEXT NOT NULL DEFAULT '[]',
+                    daily_limit INTEGER NOT NULL DEFAULT 25,
+                    workspace_path TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    archived_at TEXT DEFAULT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS candidate_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    candidate_id TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    detail_json TEXT NOT NULL DEFAULT '{}',
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (candidate_id) REFERENCES candidates(candidate_id) ON DELETE CASCADE
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS shared_jobs (
+                    job_key TEXT PRIMARY KEY,
+                    source_platform TEXT NOT NULL,
+                    url TEXT NOT NULL,
+                    employer TEXT NOT NULL,
+                    employer_domain TEXT NOT NULL DEFAULT '',
+                    title TEXT NOT NULL,
+                    location TEXT NOT NULL DEFAULT '',
+                    remote_eligible INTEGER NOT NULL DEFAULT 0,
+                    ats_provider TEXT NOT NULL DEFAULT '',
+                    requisition_id TEXT NOT NULL DEFAULT '',
+                    career_url TEXT NOT NULL DEFAULT '',
+                    discovered_at TEXT NOT NULL,
+                    last_verified_at TEXT NOT NULL,
+                    expired INTEGER NOT NULL DEFAULT 0
+                )
+                """
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_candidate_events_cid ON candidate_events(candidate_id, created_at)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_shared_jobs_platform ON shared_jobs(source_platform, expired)"
+            )
+            row = conn.execute(
+                "SELECT version FROM schema_migrations WHERE version = ?", (SCHEMA_VERSION,)
+            ).fetchone()
+            if not row:
+                conn.execute(
+                    "INSERT INTO schema_migrations (version, applied_at, description) VALUES (?, ?, ?)",
+                    (SCHEMA_VERSION, _utc_now_iso(), "Initial multi-candidate registry and shared job cache"),
+                )
+            conn.commit()
+        if os.name == "posix" and self.db_path.exists():
+            try:
+                os.chmod(self.db_path, 0o600)
+            except OSError:
+                pass
+
+    def _log_event(self, conn: sqlite3.Connection, cid: str, event_type: str, detail: dict[str, Any] | None = None) -> None:
+        conn.execute(
+            "INSERT INTO candidate_events (candidate_id, event_type, detail_json, created_at) VALUES (?, ?, ?, ?)",
+            (cid, event_type, json.dumps(detail or {}, ensure_ascii=False), _utc_now_iso()),
+        )
+
+    def _row_to_dict(self, row: sqlite3.Row) -> dict[str, Any]:
+        d = dict(row)
+        try:
+            d["target_roles"] = json.loads(d.pop("target_roles_json") or "[]")
+        except json.JSONDecodeError:
+            d["target_roles"] = []
+        d["live_apply_allowed"] = bool(d.get("live_apply_allowed"))
+        d["is_owner"] = bool(d.get("is_owner"))
+        return d
+
+    def next_candidate_id(self) -> str:
+        """Allocate next deterministic MK-XXXX identifier."""
+        with self._connect() as conn:
+            rows = conn.execute("SELECT candidate_id FROM candidates").fetchall()
+        highest = 0
+        for row in rows:
+            cid = str(row["candidate_id"])
+            if cid.startswith("MK-") and cid[3:].isdigit():
+                highest = max(highest, int(cid[3:]))
+        return f"MK-{highest + 1:04d}"
+
+    def _allocate_cdp_port(self, is_owner: bool, requested: int | None = None) -> int:
+        if requested is not None:
+            port = int(requested)
+            if not (1024 <= port <= 65535):
+                raise ValueError(f"Invalid CDP port {port}")
+            return port
+        if is_owner:
+            return 9222
+        with self._connect() as conn:
+            rows = conn.execute("SELECT cdp_port FROM candidates").fetchall()
+        used = {int(r["cdp_port"]) for r in rows}
+        port = 9223
+        while port in used:
+            port += 1
+        return port
+
+    def workspace_for(self, candidate_id: str) -> Path:
+        cid = validate_candidate_id(candidate_id)
+        return safe_resolve_under(self.candidates_dir, cid)
+
+    def create_candidate(
+        self,
+        *,
+        full_name: str,
+        email: str = "",
+        candidate_id: str | None = None,
+        profile: dict[str, Any] | None = None,
+        preferences: dict[str, Any] | None = None,
+        answers: dict[str, str] | None = None,
+        authorization: dict[str, Any] | None = None,
+        is_owner: bool = False,
+        live_apply_allowed: bool | None = None,
+        cdp_port: int | None = None,
+        daily_limit: int = 25,
+    ) -> dict[str, Any]:
+        """Create a candidate row in registry.sqlite and provision isolated workspace files."""
+        clean_name = str(full_name or "").strip()
+        if not clean_name:
+            raise ValueError("Candidate full_name is required.")
+        cid = validate_candidate_id(candidate_id) if candidate_id else self.next_candidate_id()
+        if cid == OWNER_CANDIDATE_ID and candidate_id is None and not is_owner:
+            # Reserve MK-0001 for the primary owner unless explicitly specified.
+            with self._connect() as conn:
+                exists = conn.execute("SELECT 1 FROM candidates WHERE candidate_id = ?", (cid,)).fetchone()
+            if exists:
+                cid = self.next_candidate_id()
+        ws = self.workspace_for(cid)
+        if is_owner:
+            live_allowed = True if live_apply_allowed is None else bool(live_apply_allowed)
+            auth_status = str((authorization or {}).get("status") or "approved").strip().lower()
+        else:
+            # Safety gate: non-owner candidates stay restricted to dry-run until explicitly enabled.
+            live_allowed = bool(live_apply_allowed) if live_apply_allowed is not None else False
+            auth_status = str((authorization or {}).get("status") or "pending").strip().lower()
+
+        port = self._allocate_cdp_port(is_owner, requested=cdp_port)
+        prof_data = dict(profile or {})
+        parts = clean_name.split(None, 1)
+        prof_data.setdefault("fullName", clean_name)
+        prof_data.setdefault("firstName", parts[0])
+        prof_data.setdefault("lastName", parts[1] if len(parts) > 1 else "")
+        if email:
+            prof_data.setdefault("email", email.strip())
+        prof_data["candidateId"] = cid
+
+        pref_data = dict(preferences or {})
+        target_roles = pref_data.get("target_roles") or prof_data.get("targetRoles") or []
+        if not isinstance(target_roles, list):
+            target_roles = [str(target_roles)]
+
+        auth_data = dict(authorization or {})
+        auth_data.setdefault("candidateId", cid)
+        auth_data.setdefault("status", auth_status)
+        auth_data.setdefault("liveApplyAllowed", live_allowed)
+        auth_data.setdefault("recordedAt", _utc_now_iso())
+
+        ctx = CandidateContext.from_workspace(
+            cid,
+            ws,
+            is_owner=is_owner,
+            display_name=clean_name,
+            authorization_status=auth_status,
+            live_apply_allowed=live_allowed,
+            cdp_port=port,
+        )
+        now = _utc_now_iso()
+        with self._connect() as conn:
+            existing = conn.execute("SELECT 1 FROM candidates WHERE candidate_id = ?", (cid,)).fetchone()
+            if existing:
+                raise ValueError(f"Candidate {cid} already exists.")
+            ctx.ensure_directories()
+            atomic_write_json(ctx.profile_path, prof_data)
+            atomic_write_json(ctx.preferences_path, pref_data)
+            atomic_write_json(ctx.answers_path, dict(answers or {}))
+            atomic_write_json(ctx.authorization_path, auth_data)
+            if not ctx.queue_state_path.exists():
+                atomic_write_json(ctx.queue_state_path, {})
+            if not ctx.csv_path.exists():
+                atomic_write_text(
+                    ctx.csv_path,
+                    "timestamp,platform,job_id,title,company,url,status,reason,application_id\n",
+                )
+            conn.execute(
+                """
+                INSERT INTO candidates (
+                    candidate_id, full_name, email, status, authorization_status,
+                    live_apply_allowed, is_owner, cdp_port, target_roles_json,
+                    daily_limit, workspace_path, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    cid,
+                    clean_name,
+                    str(prof_data.get("email") or email or "").strip(),
+                    "active",
+                    auth_status,
+                    1 if live_allowed else 0,
+                    1 if is_owner else 0,
+                    port,
+                    json.dumps(target_roles),
+                    int(daily_limit),
+                    str(ws),
+                    now,
+                    now,
+                ),
+            )
+            self._log_event(conn, cid, "created", {"is_owner": is_owner, "cdp_port": port})
+            conn.commit()
+        return self.get_candidate(cid)
+
+    def get_candidate(self, candidate_id: str) -> dict[str, Any]:
+        cid = validate_candidate_id(candidate_id)
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM candidates WHERE candidate_id = ?", (cid,)).fetchone()
+        if not row:
+            raise KeyError(f"Candidate not found: {cid}")
+        return self._row_to_dict(row)
+
+    def list_candidates(self, *, include_archived: bool = False) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            if include_archived:
+                rows = conn.execute("SELECT * FROM candidates ORDER BY candidate_id ASC").fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM candidates WHERE status != 'archived' ORDER BY candidate_id ASC"
+                ).fetchall()
+        return [self._row_to_dict(r) for r in rows]
+
+    def get_context(self, candidate_id: str) -> CandidateContext:
+        rec = self.get_candidate(candidate_id)
+        return CandidateContext.from_workspace(
+            rec["candidate_id"],
+            rec["workspace_path"],
+            is_owner=rec["is_owner"],
+            display_name=rec["full_name"],
+            authorization_status=rec["authorization_status"],
+            live_apply_allowed=rec["live_apply_allowed"],
+            cdp_port=int(rec["cdp_port"]),
+        )
+
+    def update_candidate(
+        self,
+        candidate_id: str,
+        *,
+        full_name: str | None = None,
+        email: str | None = None,
+        profile: dict[str, Any] | None = None,
+        preferences: dict[str, Any] | None = None,
+        answers: dict[str, str] | None = None,
+        authorization: dict[str, Any] | None = None,
+        status: str | None = None,
+        authorization_status: str | None = None,
+        live_apply_allowed: bool | None = None,
+        daily_limit: int | None = None,
+    ) -> dict[str, Any]:
+        """Update candidate metadata and isolated workspace files atomically."""
+        rec = self.get_candidate(candidate_id)
+        cid = rec["candidate_id"]
+        ctx = self.get_context(cid)
+        ctx.ensure_directories()
+
+        if profile is not None:
+            merged_prof = ctx.load_profile()
+            merged_prof.update(profile)
+            merged_prof["candidateId"] = cid
+            atomic_write_json(ctx.profile_path, merged_prof)
+            if full_name is None and profile.get("fullName"):
+                full_name = str(profile["fullName"]).strip()
+            if email is None and profile.get("email"):
+                email = str(profile["email"]).strip()
+
+        if preferences is not None:
+            merged_pref = ctx.load_preferences()
+            merged_pref.update(preferences)
+            atomic_write_json(ctx.preferences_path, merged_pref)
+
+        if answers is not None:
+            merged_ans = ctx.load_answers()
+            merged_ans.update({str(k): "" if v is None else str(v) for k, v in answers.items()})
+            atomic_write_json(ctx.answers_path, merged_ans)
+
+        if authorization is not None:
+            merged_auth = ctx.load_authorization()
+            merged_auth.update(authorization)
+            merged_auth["candidateId"] = cid
+            merged_auth["updatedAt"] = _utc_now_iso()
+            atomic_write_json(ctx.authorization_path, merged_auth)
+            if authorization_status is None and authorization.get("status"):
+                authorization_status = str(authorization["status"]).strip().lower()
+
+        new_roles = (
+            preferences.get("target_roles")
+            if preferences and "target_roles" in preferences
+            else rec.get("target_roles", [])
+        )
+        now = _utc_now_iso()
+        new_status = status if status is not None else rec["status"]
+        archived_at = now if new_status == "archived" else (None if new_status == "active" else rec["archived_at"])
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE candidates SET
+                    full_name = ?,
+                    email = ?,
+                    status = ?,
+                    authorization_status = ?,
+                    live_apply_allowed = ?,
+                    target_roles_json = ?,
+                    daily_limit = ?,
+                    updated_at = ?,
+                    archived_at = ?
+                WHERE candidate_id = ?
+                """,
+                (
+                    full_name if full_name is not None else rec["full_name"],
+                    email if email is not None else rec["email"],
+                    new_status,
+                    authorization_status if authorization_status is not None else rec["authorization_status"],
+                    1 if (rec["live_apply_allowed"] if live_apply_allowed is None else live_apply_allowed) else 0,
+                    json.dumps(new_roles),
+                    int(daily_limit) if daily_limit is not None else int(rec["daily_limit"]),
+                    now,
+                    archived_at,
+                    cid,
+                ),
+            )
+            self._log_event(conn, cid, "updated", {"status": new_status})
+            conn.commit()
+        return self.get_candidate(cid)
+
+    def upload_resume(self, candidate_id: str, src_path: Path | str, *, variant: str = "default") -> Path:
+        """Validate and copy a PDF/DOCX resume safely into the candidate's isolated resumes dir."""
+        ctx = self.get_context(candidate_id)
+        ctx.ensure_directories()
+        src = Path(src_path).resolve()
+        if not src.is_file():
+            raise FileNotFoundError(f"Resume file not found: {src_path}")
+        ext = src.suffix.lower()
+        if ext not in _ALLOWED_RESUME_EXTS:
+            raise ValueError(f"Unsupported resume extension {ext!r}; allowed: {sorted(_ALLOWED_RESUME_EXTS)}")
+        if not _RESUME_VARIANT_RE.match(variant):
+            raise ValueError(f"Invalid resume variant name {variant!r}")
+        dest = safe_resolve_under(ctx.resumes_dir, f"{variant}{ext}")
+        shutil.copy2(src, dest)
+        if os.name == "posix":
+            try:
+                os.chmod(dest, 0o600)
+            except OSError:
+                pass
+        prof = ctx.load_profile()
+        variants = dict(prof.get("resumeVariants") or {}) if isinstance(prof.get("resumeVariants"), dict) else {}
+        if variant == "default":
+            prof["resumePath"] = str(dest)
+        else:
+            variants[variant] = str(dest)
+            prof["resumeVariants"] = variants
+            if not prof.get("resumePath"):
+                prof["resumePath"] = str(dest)
+        atomic_write_json(ctx.profile_path, prof)
+        return dest
+
+    def pause_candidate(self, candidate_id: str) -> dict[str, Any]:
+        return self.update_candidate(candidate_id, status="paused")
+
+    def resume_candidate(self, candidate_id: str) -> dict[str, Any]:
+        ctx = self.get_context(candidate_id)
+        if ctx.stop_file.exists():
+            ctx.stop_file.unlink()
+        return self.update_candidate(candidate_id, status="active")
+
+    def stop_candidate(self, candidate_id: str) -> dict[str, Any]:
+        ctx = self.get_context(candidate_id)
+        ctx.ensure_directories()
+        atomic_write_text(ctx.stop_file, f"stopped at {_utc_now_iso()}\n")
+        return self.update_candidate(candidate_id, status="paused")
+
+    def unstop_candidate(self, candidate_id: str) -> dict[str, Any]:
+        ctx = self.get_context(candidate_id)
+        if ctx.stop_file.exists():
+            ctx.stop_file.unlink()
+        return self.update_candidate(candidate_id, status="active")
+
+    def archive_candidate(self, candidate_id: str) -> dict[str, Any]:
+        ctx = self.get_context(candidate_id)
+        if not ctx.stop_file.exists():
+            ctx.ensure_directories()
+            atomic_write_text(ctx.stop_file, f"archived at {_utc_now_iso()}\n")
+        return self.update_candidate(candidate_id, status="archived", authorization_status="archived")
+
+    def delete_candidate(self, candidate_id: str, *, confirm: bool = False) -> None:
+        """Permanently delete a candidate record and isolated workspace (requires confirm=True)."""
+        if not confirm:
+            raise ValueError("Refusing to delete candidate without confirm=True.")
+        cid = validate_candidate_id(candidate_id)
+        rec = self.get_candidate(cid)
+        ws = Path(rec["workspace_path"]).resolve()
+        ws.relative_to(self.candidates_dir.resolve())
+        with self._connect() as conn:
+            conn.execute("DELETE FROM candidates WHERE candidate_id = ?", (cid,))
+            conn.commit()
+        if ws.exists():
+            shutil.rmtree(ws)
+
+    def export_candidate(self, candidate_id: str, dest_dir: Path | str | None = None) -> Path:
+        """Create a zip archive containing the candidate's isolated workspace data."""
+        cid = validate_candidate_id(candidate_id)
+        ctx = self.get_context(cid)
+        out_dir = Path(dest_dir).resolve() if dest_dir else self.backups_dir
+        out_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        archive_base = out_dir / f"{cid.lower()}-export-{stamp}"
+        zip_path = Path(shutil.make_archive(str(archive_base), "zip", root_dir=str(ctx.workspace_dir)))
+        if os.name == "posix":
+            try:
+                os.chmod(zip_path, 0o600)
+            except OSError:
+                pass
+        return zip_path
+
+    def readiness_summary(self, candidate_id: str) -> dict[str, Any]:
+        """Compute factual readiness and ledger metrics for one candidate."""
+        rec = self.get_candidate(candidate_id)
+        ctx = self.get_context(candidate_id)
+        prof = ctx.load_profile()
+        answers = ctx.load_answers()
+        resumes = [p for p in ctx.resumes_dir.rglob("*") if p.is_file() and p.suffix.lower() in _ALLOWED_RESUME_EXTS]
+        if ctx.default_resume_path.is_file() and ctx.default_resume_path not in resumes:
+            resumes.append(ctx.default_resume_path)
+        explicit_rp = str(prof.get("resumePath") or "").strip()
+        if explicit_rp and Path(explicit_rp).is_file() and Path(explicit_rp) not in resumes:
+            resumes.append(Path(explicit_rp))
+
+        missing: list[str] = []
+        for key in ("fullName", "email", "country", "yearsOfExperience"):
+            if not str(prof.get(key) or "").strip():
+                missing.append(key)
+        if not resumes:
+            missing.append("resume")
+
+        auth_ok, auth_reason = ctx.authorization_is_valid()
+        submitted = 0
+        total_events = 0
+        skipped = 0
+        failed = 0
+        if ctx.csv_path.is_file():
+            with ctx.csv_path.open("r", encoding="utf-8", newline="") as handle:
+                for row in csv.DictReader(handle):
+                    total_events += 1
+                    st = (row.get("status") or "").strip().lower()
+                    if st == "submitted":
+                        submitted += 1
+                    elif st == "skipped":
+                        skipped += 1
+                    elif st == "failed":
+                        failed += 1
+
+        checks_passed = 0
+        if str(prof.get("fullName") or "").strip() and str(prof.get("email") or "").strip():
+            checks_passed += 1
+        if str(prof.get("country") or "").strip() and str(prof.get("yearsOfExperience") or "").strip():
+            checks_passed += 1
+        if resumes:
+            checks_passed += 1
+        if len([v for v in answers.values() if str(v).strip()]) > 0:
+            checks_passed += 1
+        if auth_ok:
+            checks_passed += 1
+
+        return {
+            "candidate_id": ctx.candidate_id,
+            "full_name": rec["full_name"],
+            "email": rec["email"],
+            "status": rec["status"],
+            "is_owner": rec["is_owner"],
+            "cdp_port": ctx.cdp_port,
+            "stopped": ctx.is_stopped(self.repo_root),
+            "authorization_status": rec["authorization_status"],
+            "authorization_valid": auth_ok,
+            "authorization_reason": auth_reason,
+            "live_apply_allowed": rec["live_apply_allowed"],
+            "execution_mode": "live_capable" if rec["live_apply_allowed"] and auth_ok else "dry_run_only",
+            "profile_complete": len(missing) == 0,
+            "missing_fields": missing,
+            "resume_count": len(resumes),
+            "answer_rules_count": len([v for v in answers.values() if str(v).strip()]),
+            "readiness_pct": int(round((checks_passed / 5.0) * 100)),
+            "submitted_count": submitted,
+            "total_events": total_events,
+            "skipped_count": skipped,
+            "failed_count": failed,
+            "daily_limit": rec["daily_limit"],
+            "target_roles": rec["target_roles"],
+        }
+
+    def record_shared_job(self, job: dict[str, Any]) -> None:
+        """Upsert a public discovered listing into shared_jobs (no candidate PII)."""
+        job_key = str(job.get("job_key") or job.get("url") or "").strip()
+        if not job_key:
+            raise ValueError("shared_job requires job_key or url")
+        now = _utc_now_iso()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO shared_jobs (
+                    job_key, source_platform, url, employer, employer_domain, title,
+                    location, remote_eligible, ats_provider, requisition_id, career_url,
+                    discovered_at, last_verified_at, expired
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(job_key) DO UPDATE SET
+                    last_verified_at = excluded.last_verified_at,
+                    expired = excluded.expired,
+                    career_url = CASE WHEN excluded.career_url != '' THEN excluded.career_url ELSE shared_jobs.career_url END
+                """,
+                (
+                    job_key,
+                    str(job.get("source_platform") or ""),
+                    str(job.get("url") or ""),
+                    str(job.get("employer") or ""),
+                    str(job.get("employer_domain") or ""),
+                    str(job.get("title") or ""),
+                    str(job.get("location") or ""),
+                    1 if job.get("remote_eligible") else 0,
+                    str(job.get("ats_provider") or ""),
+                    str(job.get("requisition_id") or ""),
+                    str(job.get("career_url") or ""),
+                    str(job.get("discovered_at") or now),
+                    now,
+                    1 if job.get("expired") else 0,
+                ),
+            )
+            conn.commit()
+
+    def list_shared_jobs(self, *, source_platform: str = "", include_expired: bool = False, limit: int = 200) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            if not include_expired and source_platform:
+                rows = conn.execute(
+                    "SELECT * FROM shared_jobs WHERE expired = 0 AND source_platform = ? ORDER BY discovered_at DESC LIMIT ?",
+                    (source_platform, limit),
+                ).fetchall()
+            elif not include_expired:
+                rows = conn.execute(
+                    "SELECT * FROM shared_jobs WHERE expired = 0 ORDER BY discovered_at DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+            elif source_platform:
+                rows = conn.execute(
+                    "SELECT * FROM shared_jobs WHERE source_platform = ? ORDER BY discovered_at DESC LIMIT ?",
+                    (source_platform, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM shared_jobs ORDER BY discovered_at DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+        out = []
+        for r in rows:
+            item = dict(r)
+            item["remote_eligible"] = bool(item["remote_eligible"])
+            item["expired"] = bool(item["expired"])
+            out.append(item)
+        return out
+
+
+def resolve_candidate_context(
+    candidate_id: str | None = None,
+    *,
+    repo_root: Path | str = ".",
+    data_dir: Path | str | None = None,
+    cdp_port: int | None = None,
+) -> CandidateContext:
+    """Resolve an explicit CandidateContext from the registry, or fallback to legacy MK-0001."""
+    root = Path(repo_root).resolve()
+    cid = validate_candidate_id(candidate_id or OWNER_CANDIDATE_ID)
+    ddir = Path(data_dir).resolve() if data_dir else default_data_dir(root)
+    db_file = ddir / "registry.sqlite"
+    if db_file.is_file():
+        reg = CandidateRegistry(data_dir=ddir, repo_root=root)
+        try:
+            ctx = reg.get_context(cid)
+            if cdp_port is not None:
+                from dataclasses import replace
+
+                ctx = replace(ctx, cdp_port=int(cdp_port))
+            return ctx
+        except KeyError:
+            if cid != OWNER_CANDIDATE_ID:
+                raise
+    if cid != OWNER_CANDIDATE_ID:
+        raise KeyError(f"Candidate {cid} is not registered in {db_file}.")
+    return CandidateContext.for_legacy_owner(root, cdp_port=cdp_port or 9222)

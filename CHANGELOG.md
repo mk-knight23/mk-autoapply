@@ -1,3 +1,23 @@
+## [1.0.26] — 2026-12-18
+
+### Multi-candidate architecture, isolation, performance & Ashby reliability
+
+- **Multi-candidate package (`core/candidates/`)**:
+  - Added immutable `CandidateContext` (`MK-XXXX` ID validation, path-traversal guards, isolated profile/answers/resumes/queues/claims/evidence/browser paths, `can_submit()` dry-run gate restricting non-owner candidates until explicitly authorized, per-candidate `STOP` support).
+  - Added SQLite-backed `CandidateRegistry` (`registry.sqlite` in `$MK_DATA_DIR` / `../mk-autoapply-data`, strict `0o700`/`0o600` permissions, atomic writes, `shared_jobs` discovery schema, resume upload validation, zip export, readiness scoring).
+  - Added reversible, idempotent owner migration (`migrate_owner_to_mk0001` & `rollback_owner_migration` preserving repository originals and pre-migration backups) + management CLI (`scripts/ops/candidates.py`) and `--candidate` / `--data-dir` wiring in `scripts/run.py`.
+- **Removed hardcoded owner fallbacks**:
+  - Stripped implicit repo-root `./resume.pdf` / `profile.json` / `"India"` / `"Pune, Maharashtra, India"` / `"Navi Mumbai"` / owner-only rule assumptions across `core/common/resumes.py`, `core/common/cover_letters.py`, `core/common/form_filler.py`, `core/profile/payload.py`, `core/platforms/mygreenhouse/driver.py`, and `core/platforms/ziprecruiter/driver.py`; missing non-owner facts cleanly return `None` instead of fabricating.
+- **Engine performance optimization (`core/common/answers.py`, `core/common/queue_state.py`)**:
+  - Added mutation-safe normalized answer index caching and import-time canonical intent normalization (`answer_lookup_500rules_500queries_ms`: `452.09 ms → 11.99 ms`, ~37.7x speedup; `resolve_field_answer_500queries_ms`: `851.81 ms → 68.39 ms`, ~12.4x speedup).
+  - Added `stat()` change detection, $O(1)$ set membership, and `batch()` deferred atomic flushing to `QueueState`.
+- **Ashby confirmation & validation fix (`core/platforms/ats/ashby.py`)**:
+  - Added early inline validation banner detection and broadened receipt patterns/confirmation path checks (`/submitted`, `/confirmation`, `/thank-you`) with strict pre-submit baseline protection.
+- **Private Multi-Candidate Admin Console & API (`scripts/web/web_server.py`)**:
+  - Added `/api/candidates`, `/api/candidates/<id>`, `/api/candidates/<id>/action` (`pause`, `resume`, `stop`, `unstop`, `archive`, `verify_readiness`, `export`), `/api/candidates/<id>/report`, and scoped `?candidate=` queries on `/dashboard` while keeping public `web/dist/` builds PII-free.
+- **Tests & Docs**:
+  - Documented `MK_DATA_DIR` in `.env.example` and added `docs/MULTI_CANDIDATE.md`; added `tests/test_multi_candidate.py` (7 isolation/migration/CLI/API tests) and Ashby Playwright browser integration test (`tests/test_browser_integration.py`). Suite: **247 tests**.
+
 ## [1.0.25] — 2026-12-18
 
 ### Code quality, false-positive prevention, security hardening & workspace hygiene

@@ -1,4 +1,4 @@
-"""Resume variant selection helper mapped cleanly to resumes/{ai,client,support}/."""
+"""Resume variant selection helper mapped cleanly per candidate workspace."""
 
 from __future__ import annotations
 
@@ -17,10 +17,13 @@ _SUPPORT_RE = re.compile(
 
 
 def select_resume_for_job(title: str, profile: dict[str, Any] | None = None) -> str:
-    """Choose the best existing resume PDF path from profile['resumeVariants'] for a job title."""
+    """Choose the best existing resume path from profile without leaking another candidate's resume."""
     prof = profile or {}
     variants = prof.get("resumeVariants") or {}
-    default_path = str(prof.get("resumePath") or prof.get("resume_path") or "./resume.pdf").strip()
+    default_path = str(prof.get("resumePath") or prof.get("resume_path") or "").strip()
+    cid = str(prof.get("candidateId") or "").strip().upper()
+    resumes_dir = str(prof.get("resumesDir") or "").strip()
+    is_legacy_owner = (not cid or cid == "MK-0001") and not resumes_dir
 
     chosen = ""
     if isinstance(variants, dict):
@@ -29,9 +32,16 @@ def select_resume_for_job(title: str, profile: dict[str, Any] | None = None) -> 
         elif _SUPPORT_RE.search(title or ""):
             chosen = str(variants.get("support") or "").strip()
         if not chosen:
-            chosen = str(variants.get("ai") or "").strip()
+            chosen = str(variants.get("ai") or variants.get("default") or "").strip()
 
-    for candidate in (chosen, default_path, "./resume.pdf"):
-        if candidate and Path(candidate).exists():
+    candidates: list[str] = [chosen, default_path]
+    if resumes_dir:
+        for ext in (".pdf", ".docx"):
+            candidates.append(str(Path(resumes_dir) / f"default{ext}"))
+    if is_legacy_owner:
+        candidates.append("./resume.pdf")
+
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file():
             return str(Path(candidate).resolve())
     return default_path

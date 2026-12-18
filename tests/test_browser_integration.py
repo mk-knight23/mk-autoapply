@@ -218,3 +218,42 @@ class BrowserIntegrationSuite(unittest.TestCase):
         )
         self.assertEqual(res["status"], "blocked")
         self.assertEqual(res["reason"], "needs_login")
+
+    def test_ashby_confirmation_and_inline_validation_detection(self) -> None:
+        from core.platforms.ats import ashby
+
+        page = self._new_page()
+        validation_html = """
+        <html><body>
+          <h1>AI Engineer</h1>
+          <input name="_systemfield_name" aria-label="Name">
+          <div id="err" role="alert" style="display:none">Your form needs corrections</div>
+          <button type="submit" onclick="document.getElementById('err').style.display='block'; return false;">Submit Application</button>
+        </body></html>"""
+        page.route("**/*", lambda r: r.fulfill(content_type="text/html", body=validation_html))
+        res_err = ashby.apply_to_job(
+            page,
+            "https://jobs.ashbyhq.com/acme/role-1/application",
+            {},
+            {"fullName": "Elena Rostova", "email": "elena@example.com"},
+            send=True,
+        )
+        self.assertEqual(res_err["status"], "failed")
+        self.assertIn("ashby_validation", res_err["reason"])
+
+        page2 = self._new_page()
+        ok_html = """
+        <html><body>
+          <h1>AI Engineer</h1>
+          <input name="_systemfield_name" aria-label="Name">
+          <button type="submit" onclick="document.body.innerHTML='<div>We\\'ve received your application</div>';">Submit Application</button>
+        </body></html>"""
+        page2.route("**/*", lambda r: r.fulfill(content_type="text/html", body=ok_html))
+        res_ok = ashby.apply_to_job(
+            page2,
+            "https://jobs.ashbyhq.com/acme/role-2/application",
+            {},
+            {"fullName": "Elena Rostova", "email": "elena@example.com"},
+            send=True,
+        )
+        self.assertEqual(res_ok["status"], "submitted")

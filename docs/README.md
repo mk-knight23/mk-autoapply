@@ -5,6 +5,7 @@ Start with the runbook, then read the playbook for whichever platform you are to
 | File | Read it when |
 |---|---|
 | [`PRODUCT_BOUNDARIES.md`](PRODUCT_BOUNDARIES.md) | **Scope contract.** AutoApply = Product 01 (discover → fill → apply → verify, owns the ledger); MK Gmail Handler = Product 02 (post-application email). Fixed nine-platform scope |
+| [`MULTI_CANDIDATE.md`](MULTI_CANDIDATE.md) | Multi-candidate architecture (`CandidateContext`), isolated workspaces, `MK-0001` migration/rollback, CLI & Private Operations Console |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | How the engine fits together: orchestrator, browser layer, form engine, answer engine, drivers, profile gate, ledger, website |
 | [`PROFILE_FIRST.md`](PROFILE_FIRST.md) | Profile-first gate: verify/upgrade the platform profile before applying; adapters and CLI |
 | [`ROADMAP.md`](ROADMAP.md) | What shipped through v1.0.0 and the next priorities |

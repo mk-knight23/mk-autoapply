@@ -519,21 +519,46 @@ def _fuzzy_topic_ok(norm_q: str, norm_key: str) -> bool:
     return True
 
 
+_INDEX_CACHE: dict[int, tuple[list[tuple[str, str]], dict[str, str]]] = {}
+
+
+def _get_normalized_index(answers: dict[str, str]) -> dict[str, str]:
+    """Return cached {normalized_key: value} index, rebuilding only if `answers` changed."""
+    key = id(answers)
+    snap = list(answers.items())
+    cached = _INDEX_CACHE.get(key)
+    if cached is not None and cached[0] == snap:
+        return cached[1]
+    idx: dict[str, str] = {}
+    for raw_key, raw_val in snap:
+        val = (raw_val or "").strip()
+        if not val:
+            continue
+        nk = normalize(raw_key)
+        if nk:
+            idx[nk] = val
+    if len(_INDEX_CACHE) >= 32:
+        _INDEX_CACHE.clear()
+    _INDEX_CACHE[key] = (snap, idx)
+    return idx
+
+
+_INTENT_CANONICAL_NORM: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = tuple(
+    (pattern, tuple(normalize(ckey) for ckey in canonical_keys))
+    for pattern, canonical_keys in _INTENT_CANONICAL_KEYS
+)
+
+
 def lookup(question: str, answers: dict[str, str], fuzzy_threshold: float = 0.85) -> str | None:
     """Return a non-empty answer by exact normalized match, fuzzy match (>0.85), or intent fallback."""
     norm_q = normalize(question)
     if not norm_q:
         return None
 
-    normalized_index: dict[str, str] = {}
-    for raw_key, raw_val in answers.items():
-        val = (raw_val or "").strip()
-        if not val:
-            continue
-        norm_key = normalize(raw_key)
-        if norm_key == norm_q:
-            return val
-        normalized_index[norm_key] = val
+    normalized_index = _get_normalized_index(answers)
+    exact_hit = normalized_index.get(norm_q)
+    if exact_hit is not None:
+        return exact_hit
 
     if fuzzy_threshold < 1.0:
         best_ratio = 0.0
@@ -552,10 +577,10 @@ def lookup(question: str, answers: dict[str, str], fuzzy_threshold: float = 0.85
         if best_val is not None:
             return best_val
 
-    for pattern, canonical_keys in _INTENT_CANONICAL_KEYS:
+    for pattern, norm_ckeys in _INTENT_CANONICAL_NORM:
         if pattern.search(norm_q):
-            for ckey in canonical_keys:
-                found = normalized_index.get(normalize(ckey))
+            for ckey in norm_ckeys:
+                found = normalized_index.get(ckey)
                 if found:
                     return found
 

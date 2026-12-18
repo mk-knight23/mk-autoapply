@@ -366,7 +366,13 @@ def _fill_container_questions(
         if any(k in low_q for k in ("hands-on experience building", "hands-on experience with ai", "cli-driven", "built and shipped an llm", "in-person interview", "w2 only", "working on our w2")):
             return "Yes"
         if "where are you located" in low_q:
-            return f"{profile.get('city', 'Navi Mumbai')}, {profile.get('country', 'India')}"
+            c_city = str(profile.get("city") or "").strip()
+            c_country = str(profile.get("country") or "").strip()
+            if c_city and c_country:
+                return f"{c_city}, {c_country}"
+            if c_city or c_country:
+                return c_city or c_country
+            return None
         if "ai tools" in low_q or "automation platforms" in low_q or "toolkits and skills" in low_q:
             return "OpenAI GPT-4o, Anthropic Claude, Google Gemini, LangGraph, MCP, Cursor, Hugging Face, PyTorch, and FastAPI"
         if "favorite concept in machine learning" in low_q:

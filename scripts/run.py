@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -19,10 +20,10 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from core.candidates import CandidateContext, resolve_candidate_context
 from core.common import company_guard
 from core.platforms import builtin, dice, indeed, mygreenhouse, wellfound, ziprecruiter
 from core.platforms.ats import linkedin, overflow
-from core.common.answers import load_answers
 from core.common.browser import ensure_chrome_open, get_context, session_is_alive
 from core.common.lifecycle import is_ambiguous_outcome
 from core.common.locks import acquire_ats_lock as _acquire_ats_lock, pid_alive as _pid_alive  # noqa: F401
@@ -97,6 +98,7 @@ def run_wellfound(
     profile_dir: str = "./user_data",
     queue_state_path: str = "queue_state.json",
     target_sent: int | None = None,
+    profile: dict[str, Any] | None = None,
 ) -> dict[str, int]:
     """Process Wellfound queue using persistent Chrome or external curl_cffi client."""
     counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
@@ -357,7 +359,7 @@ def run_wellfound(
                                         "external_url": offsite_url, "listing_url": url,
                                         "source": "wellfound", "job_id": job_id,
                                     },
-                                    answer_bank=answers, profile=load_json("profile.json"), send=send,
+                                    answer_bank=answers, profile=profile if profile is not None else load_json("profile.json"), send=send,
                                     answers_path=answers_path, config=_dcfg,
                                 )
                             finally:
@@ -1432,6 +1434,16 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--candidate",
+        default="MK-0001",
+        help="Candidate ID from multi-candidate registry (default: MK-0001).",
+    )
+    parser.add_argument(
+        "--data-dir",
+        default=None,
+        help="Private multi-candidate data directory (default: MK_DATA_DIR or ../mk-autoapply-data).",
+    )
+    parser.add_argument(
         "--config",
         default="config.yaml",
         help="Path to config.yaml (default: config.yaml).",
@@ -1490,9 +1502,35 @@ def _matches_title_keywords(title: str, keywords: list[str]) -> bool:
 
 
 def main() -> int:
-    """Orchestrate config loading, execution, throttling, and summary output."""
+    """Orchestrate candidate resolution, config loading, execution, throttling, and summary output."""
     args = parse_args()
+    base_root = Path.cwd()
+    ctx: CandidateContext = resolve_candidate_context(
+        getattr(args, "candidate", "MK-0001"),
+        repo_root=base_root,
+        data_dir=getattr(args, "data_dir", None),
+    )
+    os.environ["MK_EVIDENCE_DIR"] = str(ctx.evidence_dir)
+    if ctx.cdp_port:
+        os.environ.setdefault("MK_CDP_PORT", str(ctx.cdp_port))
+
+    if ctx.is_stopped(base_root):
+        print(f"STOP active for candidate {ctx.candidate_id} — halting.")
+        return 0
+
+    allowed, gate_reason = ctx.can_submit(send=bool(args.send))
+    if not allowed:
+        print(
+            f"[candidate-gate] {ctx.candidate_id}: live --send blocked ({gate_reason}). "
+            "Run without --send for dry-run / preparation mode.",
+            flush=True,
+        )
+        return 2
+
     config = load_yaml(args.config)
+    prefs = ctx.load_preferences()
+    if prefs:
+        config.update(prefs)
 
     # Regional override: one driver, eight markets. The application engine is identical;
     # only the host, search location and legal phrasing change.
@@ -1511,8 +1549,8 @@ def main() -> int:
         if entry.get("location"):
             config["indeed"]["location"] = str(entry["location"])
         print(f"[region] {cc}: {config['indeed']['base_url']} location={config['indeed'].get('location')}", flush=True)
-    profile = load_json("profile.json")
-    answers = load_answers("answers.json")
+    profile = ctx.load_profile()
+    answers = ctx.load_answers()
 
     selected = list(getattr(args, "platforms", [args.platform]))
     if "all" in selected:
@@ -1574,7 +1612,7 @@ def main() -> int:
             jitter_pct=float(sec_cfg.get("jitter_pct", def_jitter)),
             max_per_day=int(sec_cfg.get("max_per_day", def_day)),
             max_per_hour=max_hr,
-            csv_path="applications.csv",
+            csv_path=str(ctx.csv_path),
             platform=plat,
         )
     wf_throttle = throttles["wellfound"]
@@ -1590,8 +1628,14 @@ def main() -> int:
         mode_label = "ASSISTED (fills forms, stops at Submit for your click)"
     else:
         mode_label = "LIVE (--send)" if args.send else "DRY-RUN (pass --send to submit)"
-    logger.info("Starting MK AutoApply v%s | platform=%s | mode=%s", MK_VERSION, args.platform, mode_label)
-    print(f"MK AutoApply v{MK_VERSION} | platform={args.platform} | mode={mode_label}")
+    logger.info(
+        "Starting MK AutoApply v%s | candidate=%s | platform=%s | mode=%s",
+        MK_VERSION,
+        ctx.candidate_id,
+        args.platform,
+        mode_label,
+    )
+    print(f"MK AutoApply v{MK_VERSION} | candidate={ctx.candidate_id} | platform={args.platform} | mode={mode_label}")
 
     totals = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0, "blocked": 0}
     totals_lock = threading.Lock()
@@ -1601,6 +1645,13 @@ def main() -> int:
             for k, v in counts.items():
                 totals[k] = totals.get(k, 0) + v
 
+    _csv = str(ctx.csv_path)
+    _unk = str(ctx.unknown_questions_path)
+    _bdir = str(ctx.browser_data_dir)
+    _qstate = str(ctx.queue_state_path)
+    _wf_q = str(ctx.queues_dir / "wellfound.jsonl")
+    _ats_q = str(ctx.queues_dir / "ats_overflow.jsonl")
+
     def _run_wf() -> None:
         _merge(
             run_wellfound(
@@ -1609,7 +1660,13 @@ def main() -> int:
                 throttle=wf_throttle,
                 send=args.send,
                 limit=args.limit,
+                queue_path=_wf_q,
+                csv_path=_csv,
+                answers_path=_unk,
+                profile_dir=_bdir,
+                queue_state_path=_qstate,
                 target_sent=args.target_sent,
+                profile=profile,
             )
         )
 
@@ -1622,6 +1679,10 @@ def main() -> int:
                 throttle=li_throttle,
                 send=args.send,
                 limit=args.limit,
+                csv_path=_csv,
+                answers_path=_unk,
+                profile_dir=_bdir,
+                queue_state_path=_qstate,
                 driver=args.linkedin_driver,
             )
         )
@@ -1635,6 +1696,10 @@ def main() -> int:
                 throttle=zr_throttle,
                 send=args.send,
                 limit=args.limit,
+                csv_path=_csv,
+                answers_path=_unk,
+                profile_dir=_bdir,
+                queue_state_path=_qstate,
                 target_sent=args.target_sent,
             )
         )
@@ -1648,6 +1713,10 @@ def main() -> int:
                 throttle=in_throttle,
                 send=args.send,
                 limit=args.limit,
+                csv_path=_csv,
+                answers_path=_unk,
+                profile_dir=_bdir,
+                queue_state_path=_qstate,
                 target_sent=args.target_sent,
                 assisted=getattr(args, "assisted", False),
             )
@@ -1662,6 +1731,11 @@ def main() -> int:
                 throttle=ats_throttle,
                 send=args.send,
                 limit=args.limit,
+                queue_path=_ats_q,
+                csv_path=_csv,
+                answers_path=_unk,
+                profile_dir=_bdir,
+                queue_state_path=_qstate,
                 target_sent=args.target_sent,
             )
         )
@@ -1701,6 +1775,10 @@ def main() -> int:
                 throttle=mg_throttle,
                 send=args.send,
                 limit=args.limit,
+                csv_path=_csv,
+                answers_path=_unk,
+                profile_dir=_bdir,
+                queue_state_path=_qstate,
                 target_sent=args.target_sent,
             )
         )
@@ -1717,8 +1795,8 @@ def main() -> int:
         "ziprecruiter": _run_zr,
         "mygreenhouse": _run_mg,
         "indeed": _run_in,
-        "glassdoor": lambda: run_aggregator(config, "glassdoor"),
-        "simplyhired": lambda: run_aggregator(config, "simplyhired"),
+        "glassdoor": lambda: run_aggregator(config, "glassdoor", profile_dir=_bdir, queue_dir=str(ctx.queues_dir)),
+        "simplyhired": lambda: run_aggregator(config, "simplyhired", profile_dir=_bdir, queue_dir=str(ctx.queues_dir)),
         "hiringcafe": _run_hiringcafe,
         "dice": _run_dice,
         "builtin": _run_builtin,
@@ -1737,7 +1815,19 @@ def main() -> int:
                 continue
             if idx > 0:
                 time.sleep(2.0)
-            cmd = [sys.executable, "-u", str(Path(__file__).resolve()), "--platform", name, "--config", args.config]
+            cmd = [
+                sys.executable,
+                "-u",
+                str(Path(__file__).resolve()),
+                "--platform",
+                name,
+                "--candidate",
+                ctx.candidate_id,
+                "--config",
+                args.config,
+            ]
+            if getattr(args, "data_dir", None):
+                cmd.extend(["--data-dir", str(args.data_dir)])
             if args.send:
                 cmd.append("--send")
             if args.limit is not None:

@@ -53,34 +53,47 @@ def default_skills(profile: dict[str, Any], answers: dict[str, str] | None = Non
 def build_payload(profile: dict[str, Any] | None, answers: dict[str, str] | None = None) -> dict[str, Any]:
     """Build the canonical profile payload used by every platform adapter."""
     profile = profile or {}
+    cid = _s(profile.get("candidateId")).upper()
+    is_legacy_owner = (not cid or cid == "MK-0001") and not _s(profile.get("resumesDir"))
     first = _s(profile.get("firstName"))
     last = _s(profile.get("lastName"))
     full = _s(profile.get("fullName")) or " ".join(p for p in (first, last) if p)
     headline = _s(profile.get("headline"))
     city = _s(profile.get("city"))
-    country = _s(profile.get("country")) or "India"
+    country = _s(profile.get("country")) or ("India" if not cid or cid == "MK-0001" else "")
     years = _s(profile.get("yearsOfExperience"))
 
     # Location facts: prefer explicit fields, otherwise compose from city/country.
     location = _s(profile.get("location"))
     if not location:
-        location = _s(profile.get("address")) or (f"{city}, {country}" if city and city.lower() != "remote" else country)
+        location = _s(profile.get("address")) or (
+            f"{city}, {country}" if city and country and city.lower() != "remote" else (country or city)
+        )
 
     bio = _s(profile.get("bio")) or _s(profile.get("summary"))
     if not bio:
-        parts = [headline] if headline else []
-        parts.append(
-            f"Applied AI & Full-Stack Engineer with {years + ' years' if years else 'hands-on'} "
-            f"experience building LLM applications, agentic workflows and production web systems."
-        )
-        bio = " ".join(p for p in parts if p)
+        if headline:
+            bio = f"{headline} with {years + ' years of ' if years else ''}experience delivering production software systems."
+        else:
+            bio = (
+                f"Applied AI & Full-Stack Engineer with {years + ' years' if years else 'hands-on'} "
+                f"experience building LLM applications, agentic workflows and production web systems."
+            )
 
     what_ive_built = _s(profile.get("whatIveBuilt")) or (
-        f"Built Applied AI & agentic workflow systems with {', '.join(default_skills(profile, answers)[:6])}; "
-        f"portfolio {_s(profile.get('portfolio') or profile.get('website'))}."
+        f"Built systems with {', '.join(default_skills(profile, answers)[:6])}"
+        + (f"; portfolio {_s(profile.get('portfolio') or profile.get('website'))}." if _s(profile.get("portfolio") or profile.get("website")) else ".")
     )
 
+    resumes_dir = _s(profile.get("resumesDir"))
+    default_resume = _s(profile.get("resumePath"))
+    if not default_resume and resumes_dir:
+        default_resume = str(Path(resumes_dir) / "default.pdf")
+    elif not default_resume and is_legacy_owner:
+        default_resume = "./resume.pdf"
+
     return {
+        "candidate_id": cid or "MK-0001",
         "first_name": first,
         "last_name": last,
         "full_name": full,
@@ -105,24 +118,29 @@ def build_payload(profile: dict[str, Any] | None, answers: dict[str, str] | None
         "degree": _s(profile.get("degree")),
         "college": _s(profile.get("college")),
         "graduation_year": _s(profile.get("graduationYear")),
-        "resume_path": _s(profile.get("resumePath")) or "./resume.pdf",
+        "resume_path": default_resume,
         "raw_profile": dict(profile),
     }
 
 
 def resolve_resume(payload: dict[str, Any], profile: dict[str, Any] | None = None) -> str:
-    """Return an existing resume file path (per-role variant preferred, then default)."""
+    """Return an existing resume file path without falling back to another candidate's file."""
     from core.common.resumes import select_resume_for_job
 
     profile = profile or {}
+    cid = _s(profile.get("candidateId") or payload.get("candidate_id")).upper()
+    is_legacy_owner = (not cid or cid == "MK-0001") and not _s(profile.get("resumesDir"))
     try:
         variant = select_resume_for_job("AI Engineer", profile)
     except Exception:
         variant = ""
-    for cand in (payload.get("resume_path"), variant, "./resume.pdf"):
-        if cand and Path(str(cand)).exists():
+    candidates = [payload.get("resume_path"), variant]
+    if is_legacy_owner:
+        candidates.append("./resume.pdf")
+    for cand in candidates:
+        if cand and Path(str(cand)).is_file():
             return str(Path(str(cand)).resolve())
-    return str(payload.get("resume_path") or "./resume.pdf")
+    return str(payload.get("resume_path") or "")
 
 
 _FINGERPRINT_KEYS = (

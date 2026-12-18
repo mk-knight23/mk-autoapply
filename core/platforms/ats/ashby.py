@@ -24,7 +24,7 @@ from core.common.lifecycle import capture_submission_baseline, extract_visible_v
 logger = logging.getLogger(__name__)
 
 _CONFIRM_RE = re.compile(
-    r"(application submitted|thank you for applying|we have received your application|application received|thanks for applying)",
+    r"(application submitted|application was submitted|your application has been submitted|thank you for applying|we have received your application|we've received your application|application received|thanks for applying)",
     re.I,
 )
 _ASHBY_SUBMIT_SELECTORS = (
@@ -148,7 +148,7 @@ def apply_to_job(
         return {"status": "submission_unknown", "reason": "ashby_unknown_result_after_submit", "url": job_url, "filled": filled}
 
     body_text = ""
-    for _ in range(6):
+    for _ in range(8):
         page.wait_for_timeout(1000)
         if is_visible_captcha(page):
             return {"status": "blocked", "reason": "captcha_after_submit", "url": job_url, "filled": filled}
@@ -157,18 +157,26 @@ def apply_to_job(
         except PlaywrightError:
             body_text = ""
         cur_path = (page.url or "").split("?", 1)[0].rstrip("/").lower()
-        path_confirmed = bool(cur_path and cur_path != baseline.old_path and "/submitted" in cur_path)
+        path_confirmed = bool(
+            cur_path
+            and cur_path != baseline.old_path
+            and any(seg in cur_path for seg in ("/submitted", "/confirmation", "/thank-you"))
+        )
         new_receipt = {m.casefold() for m in _CONFIRM_RE.findall(body_text)} - baseline.previous_matches
         if path_confirmed or new_receipt:
             evidence.save_submission_evidence(page, job_url, "ashby", "ashby_submitted")
             return {"status": "submitted", "reason": "ashby_submitted", "url": job_url, "filled": filled}
         if "problem with the network connection" in body_text.lower():
             return {"status": "blocked", "reason": "ashby_antibot_or_network_block", "url": job_url, "filled": filled}
+        # Fail fast if Ashby surfaces an inline validation banner instead of timing out as unknown.
+        inline_err = extract_visible_validation_error(page)
+        if inline_err:
+            return {"status": "failed", "reason": f"ashby_validation: {inline_err}", "url": job_url, "filled": filled}
         # Only treat a disappearing submit button as submitted when accompanied by NEW
         # confirmation/receipt wording that was not already on the page before submit.
         try:
             if find_visible_submit_button(page, _ASHBY_SUBMIT_SELECTORS) is None and (
-                new_receipt or any(k in body_text.lower() for k in ("application was submitted", "thank you for applying", "we have received your application"))
+                new_receipt or any(k in body_text.lower() for k in ("application was submitted", "your application has been submitted", "thank you for applying", "we have received your application", "we've received your application"))
                 and not baseline.previous_matches
             ):
                 evidence.save_submission_evidence(page, job_url, "ashby", "ashby_submitted_button_gone")

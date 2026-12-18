@@ -10,17 +10,17 @@ records proof — across job boards and employer ATS platforms.
 [![Playwright](https://img.shields.io/badge/Playwright-CDP-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![Tests](https://img.shields.io/badge/tests-unittest-informational)](tests/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.0.25-success)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.0.26-success)](CHANGELOG.md)
 
-> Reference deployment: **3,180+ confirmed submissions**, 502-rule answer bank, 239-test
-> suite (228 unit + 11 Playwright Chromium integration tests), mandatory one-company = one-application
+> Reference deployment: **3,180+ confirmed submissions**, 502-rule answer bank, 247-test
+> suite (235 unit + 12 Playwright Chromium integration tests), mandatory one-company = one-application
 > guard + requisition-level duplicate prevention.
 > Every number comes from an append-only ledger, not a marketing page.
 
 **Live showcase:** https://mk-knight23.github.io/mk-autoapply/ — gold & sky-blue telemetry
 console built straight from `applications.csv` (snapshot refreshed 2026-12-18).
 
-**Version:** `v1.0.25` — Code quality, false-positive guard, security hardening & workspace hygiene (2026-12-18). Authoritative source:
+**Version:** `v1.0.26` — Multi-candidate architecture (`MK-XXXX`), strict isolation, performance optimization & private admin console (2026-12-18). Authoritative source:
 the repo-root [`VERSION`](VERSION); parity checked by
 `scripts/ops/version_sync.py --check`. Release history: [`CHANGELOG.md`](CHANGELOG.md) ·
 process: [`docs/RELEASE_PROCESS.md`](docs/RELEASE_PROCESS.md).
@@ -78,6 +78,7 @@ built the other way round:
 | Product boundary | `docs/PRODUCT_BOUNDARIES.md` — AutoApply is Product 01 (discover → fill → apply → verify, owns the application ledger). Post-application recruitment email belongs to the separate **MK Gmail Handler** product and is deliberately out of scope here. |
 | Profile-first gate | `core/profile/` — canonical profile payload, per-platform profile adapters (Wellfound, ZipRecruiter, Indeed, MyGreenhouse), `scripts/ops/profile_setup.py`, `logs/profile_status.json`; `run.py` refuses to apply on a platform whose profile is not verified |
 | Version sync & CI | `VERSION` (authoritative) · `scripts/ops/version_sync.py --check/--sync/--bump` · `.github/workflows/ci.yml` (tests, version parity, web build, secrets guard) |
+| Multi-candidate management | `core/candidates/` — `CandidateContext`, SQLite `registry.sqlite`, isolated `$MK_DATA_DIR/candidates/<ID>/`, reversible `MK-0001` migration, `--candidate` CLI & private `/dashboard` API; non-owners restricted to dry-run by default ([`docs/MULTI_CANDIDATE.md`](docs/MULTI_CANDIDATE.md)) |
 
 ---
 
@@ -273,7 +274,7 @@ If a platform rate-limits you, stop — that is a signal, not an obstacle. See [
 core/        drivers, form filler, answer engine, queue, throttle, geo, profile-first gate
 scripts/     run.py, ops/ (profile_setup, supervise, version_sync, answer_gaps), scrapers, setup, web
 web/         React showcase (Vite) + live telemetry API + SEO metadata
-tests/       unittest suite (191 unit + 12 Playwright browser integration tests)
+tests/       unittest suite (235 unit + 12 Playwright browser integration tests)
 docs/        boundaries, architecture, operations, playbooks, roadmap, release process
 extension/   MV3 helper extension
 assets/      screenshots and media

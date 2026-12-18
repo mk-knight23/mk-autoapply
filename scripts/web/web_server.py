@@ -1,4 +1,4 @@
-"""Serve the compiled MK AutoApply showcase website and live CSV/telemetry JSON API."""
+"""Serve the compiled MK AutoApply showcase website, live telemetry API, and Private Multi-Candidate Admin Console."""
 
 from __future__ import annotations
 
@@ -18,47 +18,115 @@ ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from core.common.errors import record_suppressed
-from core.common.milestones import load_ledger, summarize
-from scripts.web.build_web_data import build_overview_payload, query_applications
-from scripts.ops.milestone import enrich_operational
+from core.candidates import CandidateRegistry, resolve_candidate_context  # noqa: E402
+from core.common.errors import record_suppressed  # noqa: E402
+from core.common.metrics import compute_operational_metrics  # noqa: E402
+from core.common.milestones import load_ledger, summarize  # noqa: E402
+from scripts.ops.milestone import enrich_operational  # noqa: E402
+from scripts.web.build_web_data import build_overview_payload, query_applications  # noqa: E402
 
 load_dotenv(ROOT_DIR / ".env")
 
 DIST_DIR = ROOT_DIR / "web" / "dist"
 
 _DASHBOARD_HTML = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>MK AutoApply — 500 Milestone Dashboard</title>
+<html lang="en"><head><meta charset="utf-8"><title>MK AutoApply — Private Multi-Candidate Operations Console</title>
 <style>
- body{font-family:system-ui,-apple-system,sans-serif;margin:24px;background:#0b1020;color:#e8ecf4}
- h1{font-size:20px;margin:0 0 4px} .sub{color:#8fa0bd;margin-bottom:16px;font-size:13px}
- table{border-collapse:collapse;width:100%;font-size:13px;margin-top:12px}
- th,td{padding:7px 9px;border-bottom:1px solid #23304d;text-align:left}
- th{color:#8fa0bd;font-weight:600;background:#111a30}
+ body{font-family:system-ui,-apple-system,sans-serif;margin:24px;background:#060B18;color:#e8ecf4}
+ h1{font-size:20px;margin:0 0 4px;color:#fbbf24}
+ h2{font-size:15px;margin:22px 0 8px;color:#38bdf8;letter-spacing:.02em}
+ .sub{color:#8fa0bd;margin-bottom:14px;font-size:13px}
+ table{border-collapse:collapse;width:100%;font-size:13px;margin-top:8px;background:#0b1326;border:1px solid #1e2d4a}
+ th,td{padding:8px 10px;border-bottom:1px solid #1e2d4a;text-align:left}
+ th{color:#8fa0bd;font-weight:600;background:#101a34}
  .bar{height:8px;background:#1c2947;border-radius:4px;overflow:hidden;min-width:90px}
- .bar>span{display:block;height:100%;background:#4c9aff}
+ .bar>span{display:block;height:100%;background:linear-gradient(90deg,#fbbf24,#38bdf8)}
  .ok{color:#5ddc9a}.warn{color:#ffcf5c}.bad{color:#ff7b7b}.mut{color:#8fa0bd}
- button{background:#1d2b4b;color:#e8ecf4;border:1px solid #33456f;border-radius:6px;padding:6px 12px;cursor:pointer;font-size:13px}
- button:hover{background:#27395f} .ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
- #msg{color:#ffcf5c;font-size:13px;min-height:18px}
+ button{background:#162544;color:#e8ecf4;border:1px solid #2c4370;border-radius:6px;padding:6px 11px;cursor:pointer;font-size:12px}
+ button:hover{background:#213763;border-color:#fbbf24}
+ input{background:#0b1326;color:#e8ecf4;border:1px solid #2c4370;border-radius:6px;padding:6px 9px;font-size:12px}
+ .ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+ .card{background:#0b1326;border:1px solid #1e2d4a;border-radius:10px;padding:12px 14px;margin-top:12px}
+ #msg{color:#fbbf24;font-size:13px;min-height:18px;margin:8px 0}
 </style></head><body>
-<h1>MK AutoApply — 500 / platform milestone dashboard</h1>
-<div class="sub">Live from applications.csv + runtime state. Only confirmed (status=submitted) unique jobs count.</div>
+<h1>MK AutoApply — Private Operations &amp; Multi-Candidate Console</h1>
+<div class="sub">Local private admin API backed by registry.sqlite, candidate workspaces, and append-only ledgers.</div>
 <div class="ctl">
  <button onclick="ctl('start_all')">Start all</button>
  <button onclick="ctl('pause_all')">Pause all</button>
  <button onclick="ctl('resume_all')">Resume all</button>
  <button onclick="ctl('retry_recoverable')">Retry recoverable failures</button>
- <span class="mut">PAUSE stops new attempts at the next boundary; STOP is reserved for the user.</span>
+ <span class="mut">Non-owner candidates stay restricted to dry-run until explicitly verified and authorized.</span>
 </div>
 <div id="msg"></div>
+
+<h2>Managed Candidates</h2>
+<div class="card">
+ <form id="addForm" class="ctl" onsubmit="return addCandidate(event)">
+  <input name="full_name" placeholder="Full Name *" required>
+  <input name="email" type="email" placeholder="Email">
+  <input name="country" placeholder="Country (e.g. United States)">
+  <input name="city" placeholder="City">
+  <input name="years" placeholder="Years Exp" style="width:78px">
+  <input name="roles" placeholder="Target Roles (comma-separated)" style="width:210px">
+  <input name="daily_limit" type="number" value="25" min="1" max="500" style="width:70px">
+  <button type="submit">+ Add Candidate</button>
+ </form>
+ <table id="ctbl"><thead><tr>
+  <th>ID</th><th>Candidate</th><th>Readiness</th><th>Mode / Auth</th><th>Submitted</th><th>Events</th><th>Status</th><th>CDP</th><th>Actions</th>
+ </tr></thead><tbody></tbody></table>
+</div>
+
+<h2>500 / Platform Milestone Scoreboard (Owner / Active Scope)</h2>
 <table id="tbl"><thead><tr>
  <th>Platform</th><th>Milestone</th><th>Progress</th><th>Confirmed</th><th>Remaining</th><th>Today</th><th>Week</th>
  <th>Operational</th><th>Duplicates prevented</th><th>Pending / Failed</th><th>Main failure reason</th><th>Blocker</th><th>Last success</th><th></th>
 </tr></thead><tbody></tbody></table>
+
 <script>
-function cls(s){ if(s==='Target Achieved'||s==='Working')return 'ok'; if(s==='Target Blocked'||s==='Externally Blocked')return 'bad'; return s==='In Progress'||s==='Partially Working'?'warn':'mut'; }
+function cls(s){ if(s==='Target Achieved'||s==='Working'||s==='active'||s==='live_capable')return 'ok'; if(s==='Target Blocked'||s==='Externally Blocked'||s==='archived')return 'bad'; return s==='In Progress'||s==='Partially Working'||s==='paused'||s==='dry_run_only'?'warn':'mut'; }
 function esc(s){ return String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+async function loadCandidates(){
+  const r = await fetch('/api/candidates'); const d = await r.json();
+  const tb = document.querySelector('#ctbl tbody'); tb.innerHTML='';
+  if(!d.candidates || !d.candidates.length){
+    tb.innerHTML = '<tr><td colspan="9" class="mut">No candidates in registry.sqlite yet — run candidates.py migrate-owner or add one above.</td></tr>';
+    return;
+  }
+  for(const c of d.candidates){
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><b>${esc(c.candidate_id)}</b></td><td>${esc(c.full_name)}<br><span class="mut">${esc(c.email)}</span></td>
+     <td><div class="bar"><span style="width:${c.readiness_pct}%"></span></div>${c.readiness_pct}% (resumes:${c.resume_count}, bank:${c.answer_rules_count})</td>
+     <td class="${cls(c.execution_mode)}">${esc(c.execution_mode)} · ${esc(c.authorization_status)}</td>
+     <td>${c.submitted_count}</td><td>${c.total_events}</td>
+     <td class="${cls(c.status)}">${esc(c.status)}${c.stopped?' (STOP)':''}</td>
+     <td>:${c.cdp_port}</td>
+     <td>
+      <button onclick="candAct('${esc(c.candidate_id)}','pause')">Pause</button>
+      <button onclick="candAct('${esc(c.candidate_id)}','resume')">Resume</button>
+      <button onclick="candAct('${esc(c.candidate_id)}','stop')">Stop</button>
+      <button onclick="window.open('/api/candidates/${encodeURIComponent(c.candidate_id)}/report','_blank')">Report</button>
+     </td>`;
+    tb.appendChild(tr);
+  }
+}
+async function addCandidate(ev){
+  ev.preventDefault();
+  const fd = new FormData(ev.target);
+  const body = Object.fromEntries(fd.entries());
+  const r = await fetch('/api/candidates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d = await r.json();
+  document.getElementById('msg').textContent = d.ok ? `Created candidate ${d.candidate.candidate_id}` : (d.message || 'Error');
+  if(d.ok) ev.target.reset();
+  loadCandidates();
+  return false;
+}
+async function candAct(cid, action){
+  const r = await fetch(`/api/candidates/${encodeURIComponent(cid)}/action`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});
+  const d = await r.json();
+  document.getElementById('msg').textContent = d.message || JSON.stringify(d);
+  loadCandidates();
+}
 async function load(){
   const r = await fetch('/api/milestone'); const d = await r.json();
   document.querySelector('.sub').textContent = `Generated ${d.generated_at} · confirmed total ${d.confirmed_total} / ${d.overall_target} · today ${d.confirmed_today}`;
@@ -80,12 +148,21 @@ async function ctl(action, platform){
   const d = await r.json(); document.getElementById('msg').textContent = d.message || JSON.stringify(d);
   setTimeout(load, 800);
 }
-load(); setInterval(load, 15000);
+loadCandidates(); load(); setInterval(()=>{loadCandidates(); load();}, 15000);
 </script></body></html>"""
 
 
-def _milestone_report() -> dict:
-    rows = load_ledger(ROOT_DIR / "applications.csv")
+def _registry(data_dir: Path | str | None = None) -> CandidateRegistry:
+    return CandidateRegistry(data_dir=data_dir, repo_root=ROOT_DIR)
+
+
+def _milestone_report(candidate_id: str | None = None, *, data_dir: Path | str | None = None) -> dict:
+    if candidate_id:
+        ctx = resolve_candidate_context(candidate_id, repo_root=ROOT_DIR, data_dir=data_dir)
+        csv_path = ctx.csv_path
+    else:
+        csv_path = ROOT_DIR / "applications.csv"
+    rows = load_ledger(csv_path)
     return enrich_operational(summarize(rows))
 
 
@@ -123,6 +200,36 @@ def _control(action: str, platform: str = "") -> dict:
     return {"ok": False, "message": f"unknown action {action!r}"}
 
 
+def _candidate_action(
+    reg: CandidateRegistry,
+    candidate_id: str,
+    action: str,
+) -> dict:
+    """Execute a safe per-candidate administrative control operation."""
+    act = (action or "").strip().lower()
+    if act == "pause":
+        rec = reg.pause_candidate(candidate_id)
+        return {"ok": True, "message": f"Paused {rec['candidate_id']}.", "candidate": reg.readiness_summary(rec["candidate_id"])}
+    if act == "resume":
+        rec = reg.resume_candidate(candidate_id)
+        return {"ok": True, "message": f"Resumed {rec['candidate_id']}.", "candidate": reg.readiness_summary(rec["candidate_id"])}
+    if act == "stop":
+        rec = reg.stop_candidate(candidate_id)
+        return {"ok": True, "message": f"STOP set for {rec['candidate_id']}.", "candidate": reg.readiness_summary(rec["candidate_id"])}
+    if act == "unstop":
+        rec = reg.unstop_candidate(candidate_id)
+        return {"ok": True, "message": f"STOP cleared for {rec['candidate_id']}.", "candidate": reg.readiness_summary(rec["candidate_id"])}
+    if act == "archive":
+        rec = reg.archive_candidate(candidate_id)
+        return {"ok": True, "message": f"Archived {rec['candidate_id']}.", "candidate": rec}
+    if act == "verify_readiness":
+        return {"ok": True, "candidate": reg.readiness_summary(candidate_id)}
+    if act == "export":
+        archive = reg.export_candidate(candidate_id)
+        return {"ok": True, "message": f"Exported workspace archive: {archive.name}", "archive_path": str(archive)}
+    return {"ok": False, "message": f"unknown candidate action {action!r}"}
+
+
 def _send_dashboard(handler: "AutoApplyWebHandler") -> None:
     raw = _DASHBOARD_HTML.encode("utf-8")
     handler.send_response(200)
@@ -133,10 +240,20 @@ def _send_dashboard(handler: "AutoApplyWebHandler") -> None:
 
 
 class AutoApplyWebHandler(BaseHTTPRequestHandler):
-    """Handle live telemetry JSON endpoints and static web/dist assets."""
+    """Handle live telemetry JSON endpoints, private candidate admin API, and static web/dist assets."""
+
+    data_dir: Path | str | None = None
 
     def log_message(self, format: str, *args) -> None:  # noqa: A002
         return
+
+    def _read_json_body(self) -> dict:
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            data = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
 
     def _send_json(self, payload: dict, status: int = 200) -> None:
         raw = json.dumps(payload).encode("utf-8")
@@ -166,15 +283,80 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
+        qs = parse_qs(parsed.query)
+        cand_param = (qs.get("candidate") or [""])[0].strip()
+
+        if parsed.path == "/api/candidates":
+            reg = _registry(self.data_dir)
+            include_archived = (qs.get("all") or [""])[0] == "1"
+            summaries = [
+                reg.readiness_summary(c["candidate_id"])
+                for c in reg.list_candidates(include_archived=include_archived)
+            ]
+            self._send_json({"ok": True, "candidates": summaries})
+            return
+
+        if parsed.path.startswith("/api/candidates/"):
+            parts = [p for p in parsed.path.split("/") if p]
+            if len(parts) == 3:
+                try:
+                    reg = _registry(self.data_dir)
+                    cid = parts[2]
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "candidate": reg.get_candidate(cid),
+                            "readiness": reg.readiness_summary(cid),
+                        }
+                    )
+                except (KeyError, ValueError) as exc:
+                    self._send_json({"ok": False, "message": str(exc)}, status=404)
+                return
+            if len(parts) == 4 and parts[3] == "report":
+                try:
+                    reg = _registry(self.data_dir)
+                    cid = parts[2]
+                    ctx = reg.get_context(cid)
+                    metrics = compute_operational_metrics(
+                        csv_path=ctx.csv_path,
+                        queue_dir=ctx.queues_dir,
+                        log_dir=ctx.logs_dir,
+                    )
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "readiness": reg.readiness_summary(cid),
+                            "metrics": metrics,
+                        }
+                    )
+                except (KeyError, ValueError) as exc:
+                    self._send_json({"ok": False, "message": str(exc)}, status=404)
+                return
+
         if parsed.path == "/api/overview":
-            self._send_json(build_overview_payload(ROOT_DIR))
+            if cand_param:
+                try:
+                    ctx = resolve_candidate_context(cand_param, repo_root=ROOT_DIR, data_dir=self.data_dir)
+                    self._send_json(build_overview_payload(ctx.workspace_dir))
+                except (KeyError, ValueError) as exc:
+                    self._send_json({"ok": False, "message": str(exc)}, status=404)
+            else:
+                self._send_json(build_overview_payload(ROOT_DIR))
             return
         if parsed.path == "/api/applications":
-            qs = parse_qs(parsed.query)
             limit = min(500, max(1, int((qs.get("limit") or ["120"])[0])))
             offset = max(0, int((qs.get("offset") or ["0"])[0]))
+            try:
+                base_dir = (
+                    resolve_candidate_context(cand_param, repo_root=ROOT_DIR, data_dir=self.data_dir).workspace_dir
+                    if cand_param
+                    else ROOT_DIR
+                )
+            except (KeyError, ValueError) as exc:
+                self._send_json({"ok": False, "message": str(exc)}, status=404)
+                return
             res = query_applications(
-                ROOT_DIR,
+                base_dir,
                 platform=(qs.get("platform") or [""])[0],
                 status=(qs.get("status") or [""])[0],
                 day=(qs.get("day") or [""])[0],
@@ -188,7 +370,10 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
             self._send_json({"ok": True, "distExists": DIST_DIR.is_dir()})
             return
         if parsed.path == "/api/milestone":
-            self._send_json(_milestone_report())
+            try:
+                self._send_json(_milestone_report(cand_param or None, data_dir=self.data_dir))
+            except (KeyError, ValueError) as exc:
+                self._send_json({"ok": False, "message": str(exc)}, status=404)
             return
         if parsed.path in ("/dashboard", "/dashboard/"):
             _send_dashboard(self)
@@ -197,14 +382,53 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
+        body = self._read_json_body()
+
+        if parsed.path == "/api/candidates":
+            try:
+                reg = _registry(self.data_dir)
+                raw_roles = body.get("target_roles") or body.get("roles") or ""
+                roles = (
+                    [str(r).strip() for r in raw_roles if str(r).strip()]
+                    if isinstance(raw_roles, list)
+                    else [r.strip() for r in str(raw_roles).split(",") if r.strip()]
+                )
+                profile = {
+                    k: v
+                    for k, v in {
+                        "country": str(body.get("country") or "").strip(),
+                        "city": str(body.get("city") or "").strip(),
+                        "yearsOfExperience": str(body.get("years") or body.get("yearsOfExperience") or "").strip(),
+                        "targetRoles": roles,
+                    }.items()
+                    if v
+                }
+                rec = reg.create_candidate(
+                    full_name=str(body.get("full_name") or "").strip(),
+                    email=str(body.get("email") or "").strip(),
+                    profile=profile,
+                    preferences={"target_roles": roles} if roles else {},
+                    daily_limit=int(body.get("daily_limit") or 25),
+                )
+                self._send_json({"ok": True, "candidate": reg.readiness_summary(rec["candidate_id"])}, status=201)
+            except (ValueError, TypeError) as exc:
+                self._send_json({"ok": False, "message": str(exc)}, status=400)
+            return
+
+        if parsed.path.startswith("/api/candidates/") and parsed.path.endswith("/action"):
+            parts = [p for p in parsed.path.split("/") if p]
+            if len(parts) == 4:
+                try:
+                    reg = _registry(self.data_dir)
+                    res = _candidate_action(reg, parts[2], str(body.get("action") or ""))
+                    self._send_json(res, status=200 if res.get("ok") else 400)
+                except (KeyError, ValueError) as exc:
+                    self._send_json({"ok": False, "message": str(exc)}, status=404)
+                return
+
         if parsed.path != "/api/control":
             self._send_json({"ok": False, "message": "not found"}, status=404)
             return
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-            body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
-        except Exception:
-            body = {}
         result = _control(str(body.get("action") or ""), str(body.get("platform") or ""))
         self._send_json(result, status=200 if result.get("ok") else 400)
 
