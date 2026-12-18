@@ -49,7 +49,13 @@ def extract_docx_text(path: Path) -> str:
     with zipfile.ZipFile(path, "r") as zf:
         if "word/document.xml" not in zf.namelist():
             raise ValueError("Invalid DOCX: missing word/document.xml")
-        xml_bytes = zf.read("word/document.xml")
+        max_xml_size = 10 * 1024 * 1024
+        if zf.getinfo("word/document.xml").file_size > max_xml_size:
+            raise ValueError("DOCX document XML exceeds size limit")
+        with zf.open("word/document.xml") as document:
+            xml_bytes = document.read(max_xml_size + 1)
+        if len(xml_bytes) > max_xml_size:
+            raise ValueError("DOCX document XML exceeds size limit")
     root = ET.fromstring(xml_bytes)  # nosec B314 - local candidate upload validated via extension & size
     paragraphs: list[str] = []
     for elem in root.iter():

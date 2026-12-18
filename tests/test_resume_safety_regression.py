@@ -73,3 +73,29 @@ class RealPdfSafetyTest(unittest.TestCase):
             encrypted.write(locked_path)
             with self.assertRaisesRegex(ValueError, 'Encrypted PDF'):
                 parse_resume_file(locked_path)
+
+class DocxSafetyTest(unittest.TestCase):
+    def test_rejects_oversized_uncompressed_document(self):
+        import zipfile
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'large.docx'
+            with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr('word/document.xml', b' ' * (11 * 1024 * 1024))
+            with self.assertRaisesRegex(ValueError, 'size'):
+                parse_resume_file(path)
+
+    def test_upload_persists_manual_review(self):
+        import io
+        import zipfile
+        from core.candidates.storage import CandidateRegistry
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            registry = CandidateRegistry(data_dir=root / 'data', repo_root=root)
+            candidate = registry.create_candidate(full_name='Synthetic Person')
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, 'w') as archive:
+                archive.writestr('word/document.xml', '<w:document xmlns:w="urn:test"><w:p><w:r><w:t>hello@example.test</w:t></w:r></w:p></w:document>')
+            registry.upload_resume_bytes(candidate['candidate_id'], 'resume.docx', buf.getvalue())
+            saved = registry.get_context(candidate['candidate_id']).load_profile()['lastParsedResume']
+            self.assertTrue(saved['manual_review_required'])
+            self.assertFalse(saved['verified'])

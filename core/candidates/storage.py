@@ -575,6 +575,7 @@ class CandidateRegistry:
             "variant": variant,
             "extracted": parsed["extracted"],
             "missing_fields": parsed["missing_fields"],
+            "manual_review_required": parsed["manual_review_required"],
             "verified": False,
         }
         atomic_write_json(ctx.profile_path, prof)
