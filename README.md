@@ -10,7 +10,7 @@ records proof — across job boards and employer ATS platforms.
 [![Playwright](https://img.shields.io/badge/Playwright-CDP-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![Tests](https://img.shields.io/badge/tests-unittest-informational)](tests/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.0.19-success)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.0.20-success)](CHANGELOG.md)
 
 > Reference deployment: **3,000+ confirmed submissions**, 502-rule answer bank, 209-test
 > suite (197 unit + 12 Playwright Chromium integration tests), requisition-level duplicate
@@ -70,6 +70,7 @@ built the other way round:
 | Discovery | Indeed GraphQL, SimplyHired `__NEXT_DATA__`, Greenhouse/Lever/Ashby board APIs |
 | Observability | CSV ledger + gold/sky-blue React showcase with a live API |
 | Answer-gap inbox | `scripts/ops/answer_gaps.py` — ranks every blank/unanswered screening question from the ledger + unknown bank, flags the ones the answer bank already covers |
+| Direct Career Apply | `core/direct/` — resolves offsite/employer application pages (Indeed, Wellfound/ZipRecruiter overflow), detects 18 ATS vendors, exact-matches the vacancy, applies via Greenhouse/Lever/Ashby/Workable or the generic form handler; see `docs/DIRECT_CAREER_APPLY.md` |
 | Eligibility scan | `core/common/eligibility.py` — reads sponsorship / citizenship / clearance language from the posting; logs to `logs/eligibility_scan.jsonl` (opt-in skip via `MK_ELIGIBILITY_SKIP=1`) |
 | Protected-question guards | `core/common/guards.py` — self-ID, work auth, salary, consent, legal and export-control questions are answered only from the curated bank or a deterministic rule, never fuzzy-matched or written as prose |
 | Submission evidence | `core/common/evidence.py` — screenshot + index row per confirmed submission (`logs/evidence/`) |

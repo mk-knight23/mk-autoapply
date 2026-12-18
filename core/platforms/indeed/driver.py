@@ -1235,6 +1235,70 @@ def apply_from_search_pages(
                     if ea_btn.count() == 0:
                         ext_btn = pane.locator('[data-testid="viewjob-apply"]').first
                         offsite_url = (ext_btn.get_attribute("href") or "") if ext_btn.count() > 0 else ""
+                        # Direct Career Apply: click through to the employer's own application
+                        # page (the offsite target) and apply there via its ATS driver.
+                        direct_res: dict[str, Any] | None = None
+                        if offsite_url and send and not assisted:
+                            try:
+                                from core.direct.engine import apply_direct_job, direct_enabled, load_direct_config
+
+                                _direct_cfg = load_direct_config()
+                                if direct_enabled(_direct_cfg):
+                                    if wait_fn:
+                                        wait_fn()
+                                    _off_tab = page.context.new_page()
+                                    try:
+                                        direct_res = apply_direct_job(
+                                            page=_off_tab,
+                                            job={
+                                                "title": title,
+                                                "company": company,
+                                                "external_url": offsite_url,
+                                                "listing_url": view_url,
+                                                "source": "indeed",
+                                                "job_id": jk,
+                                            },
+                                            answer_bank=bank,
+                                            profile=prof,
+                                            send=send,
+                                            answers_path=answers_path or "logs/unknown_questions.json",
+                                            config=_direct_cfg,
+                                        )
+                                    finally:
+                                        try:
+                                            _off_tab.close()
+                                        except Exception:
+                                            pass
+                            except Exception as _direct_exc:
+                                direct_res = {
+                                    "status": "failed",
+                                    "reason": f"direct_career_error: {str(_direct_exc).splitlines()[0][:140]}",
+                                }
+                        if direct_res is not None and not (
+                            str(direct_res.get("status") or "") == "skipped"
+                            and str(direct_res.get("reason") or "").startswith(("unsupported_ats_", "career_target_"))
+                        ):
+                            dst = str(direct_res.get("status") or "skipped")
+                            if dst not in counts:
+                                dst = "skipped" if dst in ("needs_review", "blocked", "submission_unknown", "awaiting_submit") else "failed"
+                            res = {
+                                "job_id": jk,
+                                "title": title,
+                                "company": company,
+                                "url": view_url,
+                                "status": dst,
+                                "reason": str(direct_res.get("reason") or ""),
+                                "application_id": str(direct_res.get("application_id") or ""),
+                                "ats": str(direct_res.get("ats") or ""),
+                                "direct": bool(direct_res.get("direct")),
+                                "application_method": str(direct_res.get("application_method") or "direct"),
+                                "match_status": direct_res.get("match_status"),
+                            }
+                            counts[dst] = counts.get(dst, 0) + 1
+                            processed += 1
+                            if on_result:
+                                on_result(res)
+                            continue
                         res = {
                             "job_id": jk,
                             "title": title,

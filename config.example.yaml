@@ -110,3 +110,25 @@ indeed_regions:
 #                          into logs/eligibility_scan.jsonl)
 #   MK_EVIDENCE=0          disable per-submission evidence screenshots under logs/evidence/
 #   MK_NEVER_SKIP=1        fill required free-text with a declined-answer N/A (never yes/no)
+
+# Direct Career Apply — resolve every discovered job to the employer's own application page
+# (Indeed offsite redirects, Wellfound/ZipRecruiter offsite links via the overflow queue).
+# Env equivalents: DIRECT_CAREER_APPLY, PREFER_DIRECT_APPLICATION, ALLOW_PORTAL_FALLBACK,
+# ENABLE_CAREER_DISCOVERY, ENABLE_ATS_DETECTION, ENABLE_CROSS_PLATFORM_DEDUP,
+# ENABLE_CAREER_CACHE, CAREER_SEARCH_TIMEOUT, MAX_CAREER_SEARCH_RETRIES,
+# MAX_DISCOVERY_WORKERS, MAX_APPLICATION_WORKERS, REQUIRE_VERIFIED_JOB_MATCH, VERIFY_SUBMISSION
+direct_career:
+  direct_career_apply: true
+  prefer_direct_application: true
+  allow_portal_fallback: true
+  enable_career_discovery: true
+  enable_ats_detection: true
+  enable_cross_platform_dedup: true
+  enable_career_cache: true
+  career_search_timeout: 30
+  max_career_search_retries: 2
+  max_discovery_workers: 5
+  max_application_workers: 2
+  require_verified_job_match: true
+  verify_submission: true
+  allow_generic_form_handler: true

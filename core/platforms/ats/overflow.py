@@ -10,6 +10,8 @@ from typing import Any
 from core.common.company_guard import guard_reason as company_guard_reason
 from core.common.logger import get_logger
 from core.common.resumes import select_resume_for_job
+from core.direct.ats import detect_ats
+from core.direct.engine import apply_direct_job
 from core.platforms.ats import ashby, greenhouse, lever, workable
 
 logger = get_logger(__name__)
@@ -23,25 +25,17 @@ _ATS_DRIVERS = {
 
 
 def classify_ats(url: str) -> str:
-    """Classify an external job URL into greenhouse, lever, ashby, workable, or other."""
-    low = (url or "").lower()
-    if "greenhouse.io" in low or "gh_jid=" in low or "grnh.se" in low:
+    """Classify an external job URL into its ATS vendor (legacy names kept).
+
+    Delegates to the central detector in ``core.direct.ats``; the historical vocabulary is
+    preserved: unknown → ``other``, my.greenhouse.io → ``greenhouse``.
+    """
+    ats = detect_ats(url)
+    if ats == "mygreenhouse":
         return "greenhouse"
-    if "lever.co" in low:
-        return "lever"
-    if "ashbyhq.com" in low:
-        return "ashby"
-    if "workable.com" in low:
-        return "workable"
-    if "teamtailor.com" in low:
-        return "teamtailor"
-    if "breezy.hr" in low:
-        return "breezy"
-    if "smartrecruiters.com" in low:
-        return "smartrecruiters"
-    if "bamboohr.com" in low:
-        return "bamboohr"
-    return "other"
+    if ats == "custom":
+        return "other"
+    return ats
 
 
 def record_overflow_url(
@@ -112,6 +106,22 @@ def apply_overflow_item(
 
     driver = _ATS_DRIVERS.get(ats_type)
     if not driver:
+        if ats_type == "other":
+            # Unknown employer career site: try the direct-career engine's generic handler
+            # (shared form filler + submit detection) before giving up.
+            try:
+                direct_res = apply_direct_job(
+                    page=page,
+                    job={"external_url": url, "title": title, "company": company},
+                    answer_bank=answer_bank,
+                    profile=job_profile,
+                    send=send,
+                    answers_path=answers_path,
+                )
+                if direct_res.get("status") not in ("skipped",) or not str(direct_res.get("reason", "")).startswith("unsupported_ats_"):
+                    return direct_res
+            except Exception as exc:
+                logger.warning("generic direct apply failed (%s): %s", url, str(exc).splitlines()[0][:120])
         return {"status": "skipped", "reason": f"unsupported_ats_{ats_type}", "url": url}
 
     try:

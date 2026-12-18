@@ -1,3 +1,33 @@
+## [1.0.20] — 2026-12-18
+
+### Direct Career Apply
+
+- New package `core/direct/`:
+  - `ats.py` — central ATS detection for 18 vendors (Greenhouse/MyGreenhouse, Lever, Ashby,
+    Workable, Workday, SmartRecruiters, iCIMS, BambooHR, Jobvite, Teamtailor, Recruitee,
+    Breezy, JazzHR, Personio, SuccessFactors, Oracle) plus `custom`; URL and HTML-embed
+    fingerprints; `SUPPORTED_ATS` reflects real drivers only.
+  - `matching.py` — normalised title comparison (AI≈Artificial Intelligence,
+    GenAI≈Generative AI, Full-Stack order-insensitive), requisition-id extraction,
+    outcomes EXACT_MATCH / VERIFIED_MATCH / AMBIGUOUS_MATCH / NOT_FOUND / EXPIRED.
+  - `resolver.py` — career-target resolution in priority order (external URL → explicit
+    career URL → verified company cache → company-domain career-page probe → portal
+    fallback) with a persistent cache (`logs/career_cache.json`) and host-scoped domain
+    verification.
+  - `generic.py` — generic form handler for custom career pages (shared form filler,
+    CAPTCHA-aware, confirmation-text verification, `needs_review` instead of guessing).
+  - `engine.py` — dispatches a resolved target to Greenhouse/Lever/Ashby/Workable drivers
+    (or generic handler), annotates `ats`, `direct`, `application_method`, `match_status`,
+    `vocab_status`; config from `direct_career:` YAML or env vars.
+  - `statuses.py` — 16-status direct-career vocabulary mapped to the ledger status column.
+- Wired in: Indeed offsite jobs (`apply_from_search_pages`) now open the employer page and
+  run the direct engine instead of skipping `unavailable_offsite_ats`; the ATS overflow
+  router delegates classification to the central detector and tries the generic handler for
+  unknown career sites.
+- Config: `direct_career:` section in `config.example.yaml` / `config.yaml`.
+- Docs: `docs/DIRECT_CAREER_APPLY.md`; README feature row.
+- Tests: `tests/test_direct_career.py` (17 tests; suite 228 OK).
+
 ## [1.0.19] — 2026-12-18
 
 ### Form-filling reliability fixes across MyGreenhouse, ZipRecruiter & Lever
