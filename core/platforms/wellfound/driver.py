@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 from typing import Any
@@ -376,16 +375,7 @@ def _wellfound_builtin_fallback(q_text: str, profile: dict[str, Any] | None = No
     """
     from core.common.form_filler import essay_fallback
 
-    prof = profile
-    if prof is None:
-        try:
-            prof = json.loads(Path("profile.json").read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            prof = {}
-        is_legacy_owner = True
-    else:
-        cid = str(prof.get("candidateId") or "").strip().upper()
-        is_legacy_owner = (not cid) or (cid == "MK-0001")
+    prof = profile or {}
 
     def field(*keys: str) -> str | None:
         for key in keys:
@@ -408,41 +398,34 @@ def _wellfound_builtin_fallback(q_text: str, profile: dict[str, Any] | None = No
 
     home_country = str(prof.get("country") or "").strip().lower()
     if "legally permitted to work" in ql or "legally authorized to work" in ql:
-        if home_country and home_country in ql:
-            return "Yes"
-        if prof.get("usAuthorized") and any(t in ql for t in ("united states", "u.s.", " u s ", "the us")):
-            return "Yes"
-        if prof.get("requiresSponsorship") is True:
-            return "No"
-        return "No" if is_legacy_owner else None
+        if any(t in ql for t in ("united states", "u.s.", " u s ", "the us")):
+            if prof.get("usAuthorized") is True:
+                return "Yes"
+            if prof.get("usAuthorized") is False:
+                return "No"
+        return None
 
     if "b2b" in ql or "contractor" in ql or "independent contractor" in ql:
-        return "Yes" if (is_legacy_owner or prof.get("openToContract")) else None
+        return "Yes" if prof.get("openToContract") is True else None
     if "experience building ai" in ql:
-        return "Yes" if is_legacy_owner else None
+        return None
     if "referred" in ql:
-        return "No"
+        if prof.get("referred") is True:
+            return "Yes"
+        if prof.get("referred") is False:
+            return "No"
+        return None
     if "live in the listed location" in ql:
         if home_country:
             return "Yes" if home_country in ql else "No"
-        return "No" if is_legacy_owner else None
+        return None
 
     if ql.startswith("why ") or "why are you interested" in ql:
-        if not is_legacy_owner:
-            return generate_cover_letter(role=str(prof.get("headline") or "Engineer"), profile=prof)
-        return (
-            "I combine a B.Tech in Computer Science and 3 years of enterprise application engineering at Wipro "
-            "(Citibank ICG & HSBC) with hands-on AI systems engineering across LangGraph, RAG, MCP, REST APIs, and Next.js. "
-            "I enjoy shipping production-grade agentic and full-stack AI workflows rapidly in remote distributed teams."
-        )
-    if any(k in ql for k in ("metric", "claude", "cursor", "v0", "decided not to automate", "tell us about a time")):
-        if not is_legacy_owner:
+        if not prof.get("candidateId"):
             return None
-        return (
-            "In my Applied AI engineering workflows (LangGraph, Claude Code/Cursor, Python/FastAPI, Next.js), I shipped "
-            "deterministic schema validation and strict pre-submit guards that reduced runtime execution failures by over 60% "
-            "and deliberately avoided automating gated verification flows where deterministic human checkpoints belong."
-        )
+        return generate_cover_letter(role=str(prof.get("headline") or "Engineer"), profile=prof)
+    if any(k in ql for k in ("metric", "claude", "cursor", "v0", "decided not to automate", "tell us about a time")):
+        return None
     return essay_fallback(q_text, profile=prof)
 
 

@@ -178,7 +178,7 @@ class TestAuditRemediationRedGreen(unittest.TestCase):
         auth_ans = wf_driver._wellfound_builtin_fallback(
             "Are you legally permitted to work in Canada?", profile=maya_profile
         )
-        self.assertEqual(auth_ans, "Yes")
+        self.assertIsNone(auth_ans)  # Residence alone does not establish work authorization.
 
     def test_p0_profile_gate_accepts_port_and_candidate_status_path(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
