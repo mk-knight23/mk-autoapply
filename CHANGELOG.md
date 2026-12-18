@@ -1,3 +1,20 @@
+## [1.0.23] — 2026-12-18
+
+### UAE / Dubai expansion kick-off
+
+- Indeed UAE (ae.indeed.com) live: fresh AE discovery (`discover_indeed.py --country AE`
+  over AI Engineer / ML / LLM / Generative AI / AI Developer / Data Scientist keywords,
+  Dubai + Remote) added 25 jobs to `queue/portal_indeed_ae.jsonl` (now 36);
+  `scripts/run.py --platform indeed --send --region AE` runner started.
+- New `scripts/tools/discover_naukrigulf.py`: browser-rendered NaukriGulf discovery
+  (parses `a.info-position` cards, extracts jid/location/company from the URL), AI-title
+  filter, dedupe, writes `queue/portal_naukrigulf.jsonl`. First run: 87 cards scanned,
+  **30 AI/ML jobs queued** (Dicetek LLC, Dyson, … Dubai).
+- NaukriGulf apply/profile is login-gated: "Easy Apply" does nothing without a
+  NaukriGulf session, saved logins vault is empty, and registration needs email/phone
+  OTP → blocked until the user logs in once in the automation Chrome.
+- Tests: `tests/test_naukrigulf.py` (3 tests).
+
 ## [1.0.22] — 2026-12-18
 
 ### One attempt per company — never open the same company twice
