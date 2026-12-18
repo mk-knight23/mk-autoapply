@@ -1,3 +1,15 @@
+## [1.0.24] — 2026-12-18
+
+- Routine target back to **100/platform** (cron wrapper `MK_ROUTINE_TARGET=100`,
+  `routine_tick.sh` default 100).
+- Indeed widened (most important platform): `indeed.easily_apply_only: false` so offsite
+  employer jobs (fresh companies) reach the direct-career engine, and 8 extra search
+  queries added (AI Solutions Engineer, AI Automation Engineer, Full Stack AI Engineer,
+  AI Research Engineer, Applied AI Engineer, Computer Vision Engineer, Deep Learning
+  Engineer, Data Scientist). Today Indeed showed 0 submissions from 623 rows — 306
+  company_already_applied, 272 unavailable_offsite_ats — the wider net targets new
+  companies only.
+
 ## [1.0.23] — 2026-12-18
 
 ### UAE / Dubai expansion kick-off
