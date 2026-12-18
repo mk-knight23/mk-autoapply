@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-18T18:34:45",
+  "generatedAt": "2026-12-18T18:42:04",
   "projectName": "MK AutoApply",
   "version": "1.0.24",
   "repositoryUrl": "https://github.com/mk-knight23/mk-autoapply",
@@ -57,9 +57,9 @@
     }
   ],
   "totals": {
-    "loggedEvents": 40214,
+    "loggedEvents": 40232,
     "submitted": 3180,
-    "skipped": 33521,
+    "skipped": 33539,
     "failed": 3458,
     "dryRun": 41,
     "blocked": 4,
@@ -209,7 +209,7 @@
     {
       "date": "2026-12-18",
       "submitted": 115,
-      "skipped": 7916,
+      "skipped": 7934,
       "failed": 229,
       "dryRun": 0,
       "platformsSubmitted": {
@@ -1109,6 +1109,12 @@
       "submitted": 0,
       "skipped": 139,
       "failed": 0
+    },
+    {
+      "hour": "2026-12-18T18:00",
+      "submitted": 0,
+      "skipped": 18,
+      "failed": 0
     }
   ],
   "platforms": [
@@ -1161,7 +1167,7 @@
       "driverPath": "core/platforms/mygreenhouse/driver.py",
       "status": "Production Live (9/9 Profile Complete)",
       "counts": {
-        "skipped": 5539,
+        "skipped": 5543,
         "dry_run": 3,
         "failed": 44,
         "submitted": 334
@@ -1206,7 +1212,7 @@
       "counts": {
         "dry_run": 7,
         "failed": 81,
-        "skipped": 1374,
+        "skipped": 1388,
         "submitted": 69
       },
       "conversionPct": 4.5,
@@ -1279,7 +1285,7 @@
     },
     {
       "reason": "company_already_applied",
-      "count": 6020
+      "count": 6035
     },
     {
       "reason": "unavailable_offsite_ats",
@@ -1287,7 +1293,7 @@
     },
     {
       "reason": "company_already_attempted",
-      "count": 1616
+      "count": 1619
     },
     {
       "reason": "red_qualification_blocker",
@@ -3611,6 +3617,204 @@
   ],
   "recentApplications": [
     {
+      "timestamp": "2026-12-18T18:40:02",
+      "day": "2026-12-18",
+      "platform": "indeed",
+      "job_id": "0dd6ebcf467c11a6",
+      "title": "Azure Databricks Engineer (AI/ML) (Remote - US)",
+      "company": "ICF",
+      "url": "https://www.indeed.com/viewjob?jk=0dd6ebcf467c11a6",
+      "status": "skipped",
+      "reason": "company_already_applied"
+    },
+    {
+      "timestamp": "2026-12-18T18:39:57",
+      "day": "2026-12-18",
+      "platform": "indeed",
+      "job_id": "3913b77b14f06cf5",
+      "title": "Google AI Solutions Architect (Pre-Sales)",
+      "company": "Megazone Cloud US",
+      "url": "https://www.indeed.com/viewjob?jk=3913b77b14f06cf5",
+      "status": "skipped",
+      "reason": "company_already_applied"
+    },
+    {
+      "timestamp": "2026-12-18T18:39:30",
+      "day": "2026-12-18",
+      "platform": "indeed",
+      "job_id": "f46afcd6edad6333",
+      "title": "AI Solutions Engineer",
+      "company": "BGDC Distribution",
+      "url": "https://www.indeed.com/viewjob?jk=f46afcd6edad6333",
+      "status": "skipped",
+      "reason": "company_already_applied"
+    },
+    {
+      "timestamp": "2026-12-18T18:39:25",
+      "day": "2026-12-18",
+      "platform": "indeed",
+      "job_id": "e33147c3736e42a7",
+      "title": "Senior AI/ML Engineer",
+      "company": "Solar AI Camera Trailer",
+      "url": "https://www.indeed.com/viewjob?jk=e33147c3736e42a7",
+      "status": "skipped",
+      "reason": "company_already_applied"
+    },
+    {
+      "timestamp": "2026-12-18T18:39:23",
+      "day": "2026-12-18",
+      "platform": "indeed",
+      "job_id": "d3274ec55a7cfed7",
+      "title": "Product Manager - AI and Data Innovation",
+      "company": "Bluesight",
+      "url": "https://www.indeed.com/viewjob?jk=d3274ec55a7cfed7",
+      "status": "skipped",
+      "reason": "company_already_applied"
+    },
+    {
+      "timestamp": "2026-12-18T18:38:25",
+      "day": "2026-12-18",
+      "platform": "indeed",
+      "job_id": "efb2b30afe84a567",
+      "title": "Principal Engineer, LLM",
+      "company": "Upstart Network, Inc.",
+      "url": "https://www.indeed.com/viewjob?jk=efb2b30afe84a567",
+      "status": "skipped",
+      "reason": "company_already_applied"
+    },
+    {
+      "timestamp": "2026-12-18T18:38:08",
+      "day": "2026-12-18",
+      "platform": "mygreenhouse",
+      "job_id": "assemblyai:4752670005",
+      "title": "Enterprise Applied AI Engineer",
+      "company": "AssemblyAI",
+      "url": "https://my.greenhouse.io/jobs/assemblyai/4752670005",
+      "status": "skipped",
+      "reason": "company_already_applied"
+    },
+    {
+      "timestamp": "2026-12-18T18:38:07",
+      "day": "2026-12-18",
+      "platform": "mygreenhouse",
+      "job_id": "impact:8867798002",
+      "title": "GenAI Engineer",
+      "company": "impact.com",
+      "url": "https://my.greenhouse.io/jobs/impact/8867798002",
+      "status": "skipped",
+      "reason": "company_already_attempted"
+    },
+    {
+      "timestamp": "2026-12-18T18:37:40",
+      "day": "2026-12-18",
+      "platform": "mygreenhouse",
+      "job_id": "sportygroup:5041600101",
+      "title": "Full-Stack Engineer",
+      "company": "Sporty Group",
+      "url": "https://my.greenhouse.io/jobs/sportygroup/5041600101",
+      "status": "skipped",
+      "reason": "company_already_attempted"
+    },
+    {
+      "timestamp": "2026-12-18T18:37:27",
+      "day": "2026-12-18",
+      "platform": "indeed",
+      "job_id": "eb68548be77544b1",
+      "title": "Senior AI / Agentic AI Engineer (Retail)- (Remote + Travel)",
+      "company": "SSI",
+      "url": "https://www.indeed.com/viewjob?jk=eb68548be77544b1",
+      "status": "skipped",
+      "reason": "company_already_applied"
+    },
+    {
+      "timestamp": "2026-12-18T18:37:26",
+      "day": "2026-12-18",
+      "platform": "indeed",
+      "job_id": "d384e16cbbd8d942",
+      "title": "Senior Sales Engineer (DevTools & AI Reliability, remote, US East Coast)",
+      "company": "Checkly",
+      "url": "https://www.indeed.com/viewjob?jk=d384e16cbbd8d942",
+      "status": "skipped",
+      "reason": "company_already_applied"
+    },
+    {
+      "timestamp": "2026-12-18T18:37:24",
+      "day": "2026-12-18",
+      "platform": "indeed",
+      "job_id": "ce6078468b2d13fb",
+      "title": "AI-Native Application Engineers",
+      "company": "Averon Solutions",
+      "url": "https://www.indeed.com/viewjob?jk=ce6078468b2d13fb",
+      "status": "skipped",
+      "reason": "company_already_applied"
+    },
+    {
+      "timestamp": "2026-12-18T18:37:19",
+      "day": "2026-12-18",
+      "platform": "indeed",
+      "job_id": "ddd9d75cce165231",
+      "title": "Machine Learning Engineer",
+      "company": "Aevius Labs",
+      "url": "https://www.indeed.com/viewjob?jk=ddd9d75cce165231",
+      "status": "skipped",
+      "reason": "company_already_applied"
+    },
+    {
+      "timestamp": "2026-12-18T18:36:22",
+      "day": "2026-12-18",
+      "platform": "indeed",
+      "job_id": "04dd334d7506a127",
+      "title": "Frontend Developer \u2013 React, AWS & Generative AI",
+      "company": "Nova Web Technologies",
+      "url": "https://www.indeed.com/viewjob?jk=04dd334d7506a127",
+      "status": "skipped",
+      "reason": "company_already_applied"
+    },
+    {
+      "timestamp": "2026-12-18T18:35:31",
+      "day": "2026-12-18",
+      "platform": "indeed",
+      "job_id": "37ebbbf4d98181ad",
+      "title": "Senior IAM Automation Engineer \u2013 AI Enablement",
+      "company": "GranularTek LLC",
+      "url": "https://www.indeed.com/viewjob?jk=37ebbbf4d98181ad",
+      "status": "skipped",
+      "reason": "company_already_applied"
+    },
+    {
+      "timestamp": "2026-12-18T18:35:25",
+      "day": "2026-12-18",
+      "platform": "mygreenhouse",
+      "job_id": "moduscreate:8238502003",
+      "title": "Principal Quality Engineer (AI-Assisted & Agentic Testing)",
+      "company": "Modus Create",
+      "url": "https://my.greenhouse.io/jobs/moduscreate/8238502003",
+      "status": "skipped",
+      "reason": "company_already_attempted"
+    },
+    {
+      "timestamp": "2026-12-18T18:35:18",
+      "day": "2026-12-18",
+      "platform": "indeed",
+      "job_id": "b4a9b7a603f50da2",
+      "title": "AI Forward Deployed Engineer (Contract) / Remote New",
+      "company": "Kohlberg Kravis Roberts & Co.",
+      "url": "https://www.indeed.com/viewjob?jk=b4a9b7a603f50da2",
+      "status": "skipped",
+      "reason": "company_already_applied"
+    },
+    {
+      "timestamp": "2026-12-18T18:35:16",
+      "day": "2026-12-18",
+      "platform": "indeed",
+      "job_id": "f8a3b5dc81f21e34",
+      "title": "Secure AI Consultant",
+      "company": "Concentrix",
+      "url": "https://www.indeed.com/viewjob?jk=f8a3b5dc81f21e34",
+      "status": "skipped",
+      "reason": "company_already_applied"
+    },
+    {
       "timestamp": "2026-12-18T17:49:45",
       "day": "2026-12-18",
       "platform": "indeed",
@@ -5345,204 +5549,6 @@
       "title": "Senior Data Scientist, Oswell",
       "company": "Oscar Health",
       "url": "https://www.ziprecruiter.com/jobs-search/6?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_attempted"
-    },
-    {
-      "timestamp": "2026-12-18T16:37:06",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "C1PT6Pri2NQ64vpZzHk3WA",
-      "title": "Data Scientist - TS/SCI FSPG",
-      "company": "Tesla Laboratories. Inc.",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote&lk=C1PT6Pri2NQ64vpZzHk3WA",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:37:02",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "4c5792454cac8d36",
-      "title": "Data Scientist - Healthcare Analytics & AI",
-      "company": "Pain Treatment Centers of America",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_attempted"
-    },
-    {
-      "timestamp": "2026-12-18T16:37:00",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "e06dfbfe33c9cf90",
-      "title": "Senior Data Scientist, AI Studio- Hybrid",
-      "company": "JS Consulting",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:36:59",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "6b7078eac72994d7",
-      "title": "Biostatistics Technical SETA - #953",
-      "company": "Allen Integrated Solutions",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_attempted"
-    },
-    {
-      "timestamp": "2026-12-18T16:36:54",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "93fbdef9f98c60be",
-      "title": "AI/ML Data Scientist (Remote)",
-      "company": "MKS2 Technologies",
-      "url": "https://www.ziprecruiter.com/jobs-search/5?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:36:52",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "d731a9eb37255e7a",
-      "title": "Data Scientist",
-      "company": "Endurion",
-      "url": "https://www.ziprecruiter.com/jobs-search/5?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_attempted"
-    },
-    {
-      "timestamp": "2026-12-18T16:36:51",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "2a3938197574447a",
-      "title": "Data Scientist (15.52)",
-      "company": "OCT Consulting, LLC",
-      "url": "https://www.ziprecruiter.com/jobs-search/5?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_attempted"
-    },
-    {
-      "timestamp": "2026-12-18T16:36:49",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "7a8fdde292347f75",
-      "title": "Senior AI Data Engineer",
-      "company": "Blue Sky Innovators",
-      "url": "https://www.ziprecruiter.com/jobs-search/5?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:36:48",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "cd55ff85850547e5",
-      "title": "Senior Data Scientist",
-      "company": "PROPRIUS",
-      "url": "https://www.ziprecruiter.com/jobs-search/5?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:36:46",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "061a3e6ac2d1573d",
-      "title": "Data Scientist",
-      "company": "Sidram Technologies",
-      "url": "https://www.ziprecruiter.com/jobs-search/5?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:36:45",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "b408da9a74ec00e2",
-      "title": "Data Scientist 2",
-      "company": "Wyetech",
-      "url": "https://www.ziprecruiter.com/jobs-search/5?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:36:40",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "1147fb3bf02fbc08",
-      "title": "Principal Data Scientist",
-      "company": "Yoodli AI Roleplays",
-      "url": "https://www.ziprecruiter.com/jobs-search/4?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_attempted"
-    },
-    {
-      "timestamp": "2026-12-18T16:36:39",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "9de59890f054cbf5",
-      "title": "Senior Software Engineer - ML Evaluation",
-      "company": "Motional",
-      "url": "https://www.ziprecruiter.com/jobs-search/4?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:36:37",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "e5e98b11e1067009",
-      "title": "Forward Deployed AI Scientist",
-      "company": "Avathon",
-      "url": "https://www.ziprecruiter.com/jobs-search/4?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:36:36",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "f50746d66bee21b8",
-      "title": "Data Scientist",
-      "company": "SOSi",
-      "url": "https://www.ziprecruiter.com/jobs-search/4?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:36:34",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "b71df6ac9832aa11",
-      "title": "Data Scientist - AI focused (2026-0126)",
-      "company": "Acclaim Technical Services",
-      "url": "https://www.ziprecruiter.com/jobs-search/4?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:36:33",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "8c4df7752f68374f",
-      "title": "Senior Product Data Scientist - Investors Vertical",
-      "company": "Similarweb",
-      "url": "https://www.ziprecruiter.com/jobs-search/4?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:36:28",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "f1c8de3822357a81",
-      "title": "Lead Data Scientist",
-      "company": "Fi",
-      "url": "https://www.ziprecruiter.com/jobs-search/3?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
       "status": "skipped",
       "reason": "company_already_attempted"
     },
@@ -7528,6 +7534,7 @@
       "RELEASE_PROCESS.md",
       "ROADMAP.md",
       "SETUP_AND_CONFIG.md",
+      "STATUS_2026-12-18.md",
       "WELLFOUND_API.md",
       "WELLFOUND_PLAYBOOK.md",
       "ZIPRECRUITER_PLAYBOOK.md"
@@ -7557,7 +7564,7 @@
       {
         "platform": "mygreenhouse",
         "submitted": 34,
-        "skipped": 1038,
+        "skipped": 1042,
         "failed": 8,
         "blocked": 0
       },
@@ -7585,7 +7592,7 @@
       {
         "platform": "indeed",
         "submitted": 0,
-        "skipped": 607,
+        "skipped": 621,
         "failed": 16,
         "blocked": 0
       },
