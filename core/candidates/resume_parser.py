@@ -6,7 +6,6 @@ import os
 import re
 import xml.etree.ElementTree as ET  # nosec B405 - parses uploaded DOCX with defused tag iteration
 import zipfile
-import zlib
 from pathlib import Path
 from typing import Any
 
@@ -74,40 +73,20 @@ def _decode_pdf_literal_strings(stream_text: str) -> list[str]:
 
 
 def extract_pdf_text(path: Path) -> str:
-    """Extract readable text from PDF streams cleanly without requiring native binaries."""
+    """Parse PDFs with a structural parser; never treat arbitrary bytes as resume text."""
     try:
         import pypdf  # type: ignore[import-not-found]
-
-        reader = pypdf.PdfReader(str(path))
-        pages = [page.extract_text() or "" for page in reader.pages]
-        joined = _sanitize_untrusted_text("\n".join(pages))
-        if joined:
-            return joined
-    except Exception:
-        pass
-
-    raw = path.read_bytes()
-    chunks: list[str] = []
-    chunks.extend(_decode_pdf_literal_strings(raw.decode("latin-1", errors="ignore")))
-
-    for m in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", raw, re.S):
-        payload = m.group(1)
-        try:
-            inflated = zlib.decompress(payload).decode("latin-1", errors="ignore")
-            chunks.extend(_decode_pdf_literal_strings(inflated))
-        except zlib.error:
-            continue
-
-    if not chunks:
-        # Fallback: extract printable ASCII sequences of >=4 chars from small/text-comment PDFs.
-        ascii_lines = re.findall(rb"[A-Za-z0-9@._+/:,;() -]{5,}", raw)
-        filtered = [
-            s.decode("ascii", errors="ignore").strip()
-            for s in ascii_lines
-            if not s.startswith((b"%PDF", b"endobj", b"endstream", b"xref", b"trailer"))
-        ]
-        chunks.extend(filtered)
-    return _sanitize_untrusted_text("\n".join(chunks))
+    except ImportError as exc:
+        raise ValueError("PDF parsing requires pypdf; manual review required") from exc
+    try:
+        reader = pypdf.PdfReader(str(path), strict=True)
+        if reader.is_encrypted:
+            raise ValueError("Encrypted PDF requires manual review")
+        return _sanitize_untrusted_text("\n".join(page.extract_text() or "" for page in reader.pages))
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError("Invalid or unreadable PDF; manual review required") from exc
 
 
 def parse_resume_file(path: Path | str, *, max_bytes: int = 10 * 1024 * 1024) -> dict[str, Any]:
@@ -164,4 +143,5 @@ def parse_resume_file(path: Path | str, *, max_bytes: int = 10 * 1024 * 1024) ->
         "extracted": extracted,
         "missing_fields": missing,
         "verified": False,
+        "manual_review_required": True,
     }
