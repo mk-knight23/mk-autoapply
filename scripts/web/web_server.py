@@ -12,6 +12,7 @@ import os
 import secrets
 import subprocess
 import sys
+import threading
 import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -36,6 +37,8 @@ load_dotenv(ROOT_DIR / ".env")
 DIST_DIR = ROOT_DIR / "web" / "dist"
 _COOKIE_NAME = "mk_admin_session"
 _SESSION_TTL_SEC = 8 * 3600
+_ACTIVE_SESSIONS: dict[str, tuple[int, str]] = {}
+_SESSION_LOCK = threading.Lock()
 _STATIC_EXTS = {".js", ".mjs", ".css", ".map", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".json", ".woff", ".woff2", ".mp4"}
 
 _LOGIN_HTML = """<!doctype html>
@@ -534,8 +537,12 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
             cookie: SimpleCookie = SimpleCookie()
             try:
                 cookie.load(raw_cookie)
-                if _COOKIE_NAME in cookie and _verify_session(secret, cookie[_COOKIE_NAME].value):
-                    return True
+                if _COOKIE_NAME in cookie:
+                    session = cookie[_COOKIE_NAME].value
+                    with _SESSION_LOCK:
+                        record = _ACTIVE_SESSIONS.get(session)
+                    if record and record[0] >= time.time() and hmac.compare_digest(record[1], hashlib.sha256(secret.encode()).hexdigest()):
+                        return True
             except Exception:
                 pass
         return False
@@ -741,7 +748,11 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "message": "Invalid administrator token."}, status=401)
                 return
             exp = int(time.time()) + _SESSION_TTL_SEC
-            sig = _sign_session(secret, exp)
+            sig = secrets.token_urlsafe(32)
+            with _SESSION_LOCK:
+                for expired in [key for key, record in _ACTIVE_SESSIONS.items() if record[0] < time.time()]:
+                    del _ACTIVE_SESSIONS[expired]
+                _ACTIVE_SESSIONS[sig] = (exp, hashlib.sha256(secret.encode()).hexdigest())
             self._send_json(
                 {"ok": True, "expiresAt": exp},
                 status=200,
@@ -750,6 +761,14 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/api/auth/logout":
+            cookie: SimpleCookie = SimpleCookie()
+            try:
+                cookie.load(self.headers.get("Cookie") or "")
+                if _COOKIE_NAME in cookie:
+                    with _SESSION_LOCK:
+                        _ACTIVE_SESSIONS.pop(cookie[_COOKIE_NAME].value, None)
+            except Exception:
+                pass
             self._send_json(
                 {"ok": True},
                 status=200,

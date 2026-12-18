@@ -75,7 +75,9 @@ export MK_ADMIN_TOKEN="$(.venv/bin/python scripts/web/web_server.py --generate-t
 .venv/bin/python scripts/web/web_server.py --port 8787
 ```
 
-Open `http://127.0.0.1:8787/dashboard` (redirects to `/login`, issues an HMAC-signed `HttpOnly; SameSite=Strict` cookie with 8h expiration). Private admin routes fail closed (`401`/`503`) if `MK_ADMIN_TOKEN` is unconfigured, while the public showcase (`/`, `/api/health`) stays separate and never embeds candidate PII or secrets.
+Open `http://127.0.0.1:8787/dashboard` (redirects to `/login`, issues an opaque `HttpOnly; SameSite=Strict` session cookie with 8h expiration). Sessions are process-local and are invalidated on logout or server restart. Private admin routes fail closed (`401`/`503`) if `MK_ADMIN_TOKEN` is unconfigured. The current public snapshot contains aggregate metrics only; previously published versions and Git history require separate privacy review.
+
+Live schedules fail closed when submitted ledger timestamps lack a UTC offset. Existing logs may contain such timestamps, and the current logger can create them; scheduled live execution is therefore not operationally ready. Dry runs remain available.
 
 ### Scheduling & Resume Parsing
 
