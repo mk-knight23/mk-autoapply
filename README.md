@@ -78,7 +78,7 @@ built the other way round:
 | Product boundary | `docs/PRODUCT_BOUNDARIES.md` — AutoApply is Product 01 (discover → fill → apply → verify, owns the application ledger). Post-application recruitment email belongs to the separate **MK Gmail Handler** product and is deliberately out of scope here. |
 | Profile-first gate | `core/profile/` — canonical profile payload, per-platform profile adapters (Wellfound, ZipRecruiter, Indeed, MyGreenhouse), `scripts/ops/profile_setup.py`, `logs/profile_status.json`; `run.py` refuses to apply on a platform whose profile is not verified |
 | Version sync & CI | `VERSION` (authoritative) · `scripts/ops/version_sync.py --check/--sync/--bump` · `.github/workflows/ci.yml` (tests, version parity, web build, secrets guard) |
-| Multi-candidate management | `core/candidates/` — `CandidateContext`, SQLite `registry.sqlite`, isolated `$MK_DATA_DIR/candidates/<ID>/`, reversible `MK-0001` migration, `--candidate` CLI & private `/dashboard` API; non-owners restricted to dry-run by default ([`docs/MULTI_CANDIDATE.md`](docs/MULTI_CANDIDATE.md)) |
+| Multi-candidate management | `core/candidates/` — `CandidateContext`, SQLite `registry.sqlite`, candidate workspaces, `--candidate` CLI & private `/dashboard` API. Non-owner live runs are blocked pending verification; migration rollback and full isolation are not production-ready ([`docs/MULTI_CANDIDATE.md`](docs/MULTI_CANDIDATE.md)). |
 
 ---
 

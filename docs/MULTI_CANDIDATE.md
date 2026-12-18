@@ -7,7 +7,9 @@ MK AutoApply supports isolated multi-candidate workspaces alongside the primary 
 1. **Permanent Candidate IDs (`MK-XXXX`):** `MK-0001` is reserved for the existing repository owner. Additional candidates receive sequential validated IDs (`MK-0002`, `MK-0003`, ...).
 2. **Strict Isolation (`CandidateContext`):** Every candidate resolves isolated paths inside `$MK_DATA_DIR/candidates/<ID>/` (default: `../mk-autoapply-data`, outside the git repository and public website build). No candidate may read another candidate's profile, answer bank, resumes, queues, company claims, evidence, or Chrome CDP user data.
 3. **Zero Owner Fallback:** Missing candidate facts (country, state, work authorization, salary, demographics, resume path, cover-letter identity) return `None` / empty cleanly rather than falling back to the owner's personal defaults.
-4. **Dry-Run Safety Gate:** Non-owner candidates (`MK-0002+`) remain restricted to dry-run / preparation mode unless `live_apply_allowed` is explicitly enabled and `authorization.json` is `approved` and unexpired. Any global `STOP` or per-candidate `STOP` file halts execution immediately.
+4. **Dry-Run Safety Gate:** Non-owner candidates (`MK-0002+`) are restricted to dry-run / preparation mode even when marked approved. Live execution remains blocked until identity, browser ownership, scope, resume, limits and evidence controls are independently verified. A global or candidate `STOP` prevents starting a run.
+
+This implementation is not ready for a multi-candidate pilot: browser ownership, hard submission limits, migration rollback and complete end-to-end isolation remain unverified. Do not run a production migration based on the current rollback implementation.
 5. **Reversible Owner Migration:** `migrate_owner_to_mk0001()` creates a timestamped pre-migration backup, preserves all repository-root originals untouched, verifies exact CSV row counts and file parity, writes `migration_manifest.json`, and supports clean rollback via `rollback_owner_migration()`.
 
 ## Directory Layout
