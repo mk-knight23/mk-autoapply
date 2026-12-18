@@ -41,6 +41,19 @@ function KpiCard({ icon: Icon, label, value, sub, accent = 'blue' }) {
 export default function OverviewSection({ data, onNavigate }) {
   const { totals, daily = [], hourly = [], platforms = [], topSkipReasons = [], topFailReasons = [], topSubmittedCompanies = [], queues = {} } = data
 
+  if (totals.answersCount == null) {
+    return (
+      <section className="rounded-3xl border border-slate-800 bg-[#0C1930]/90 p-6">
+        <h1 className="text-2xl font-bold text-white">Application overview</h1>
+        <p className="mt-2 text-sm text-slate-400">This public snapshot contains aggregate historical totals. Candidate details are available in the private dashboard.</p>
+        <div className="mt-6 grid gap-4 sm:grid-cols-2">
+          <KpiCard icon={CheckCircle2} label="Submitted" value={totals.submitted?.toLocaleString() ?? 'Unavailable'} />
+          <KpiCard icon={Activity} label="Logged events" value={totals.loggedEvents?.toLocaleString() ?? 'Unavailable'} />
+        </div>
+      </section>
+    )
+  }
+
   return (
     <div className="space-y-8">
       {/* Executive Hero */}

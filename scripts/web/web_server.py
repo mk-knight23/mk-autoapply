@@ -586,7 +586,7 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
         clean = clean.lstrip("/") or "index.html"
         dist_root = DIST_DIR.resolve()
         target = (dist_root / clean).resolve()
-        if not str(target).startswith(str(dist_root)):
+        if not target.is_relative_to(dist_root):
             self.send_error(403, "Forbidden")
             return
         if not target.is_file():
@@ -634,7 +634,7 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
 
         _is_private_api = (
             parsed.path.startswith("/api/candidates")
-            or parsed.path in {"/api/control", "/api/milestone"}
+            or parsed.path in {"/api/control", "/api/milestone", "/api/overview", "/api/applications"}
             or bool(cand_param)
         )
         if parsed.path.startswith("/api/") and _is_private_api:
