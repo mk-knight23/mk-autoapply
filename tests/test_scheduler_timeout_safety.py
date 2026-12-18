@@ -9,7 +9,8 @@ from core.candidates import CandidateRegistry, run_scheduler_tick
 class SchedulerTimeoutTests(unittest.TestCase):
     def test_timeout_recorded_and_next_candidate_runs(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp); reg=CandidateRegistry(data_dir=root/'data', repo_root=root)
+            root = Path(tmp)
+            reg = CandidateRegistry(data_dir=root/'data', repo_root=root)
             reg.create_candidate(candidate_id='MK-0001', is_owner=True, full_name='Owner', email='one@example.com')
             reg.create_candidate(candidate_id='MK-0002', full_name='Second', email='two@example.com', authorization={'status':'approved'})
             for cid in ('MK-0001','MK-0002'):

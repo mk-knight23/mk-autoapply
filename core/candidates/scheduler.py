@@ -144,6 +144,9 @@ def _run_scheduler_tick_unlocked(
         platforms = list(dict.fromkeys(str(p).strip().lower() for p in platforms if str(p).strip())) or ["ats"]
         run_limit = max(1, int(limit_per_candidate))
         if mode == "live":
+            if "all" in platforms:
+                results.append({"candidate_id": cid, "executed": False, "reason": "aggregate_platform_not_supported_for_live_schedule"})
+                continue
             try:
                 tz = ZoneInfo(str(sched.get("timezone") or "UTC"))
             except ZoneInfoNotFoundError:
