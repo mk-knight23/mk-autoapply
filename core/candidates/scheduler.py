@@ -28,7 +28,10 @@ def _count_window_submissions(csv_path: Path, now_local: datetime) -> tuple[int,
     today_cnt = 0
     week_cnt = 0
     with csv_path.open("r", encoding="utf-8", newline="") as handle:
-        for row in csv.DictReader(handle):
+        reader = csv.DictReader(handle, strict=True)
+        if not reader.fieldnames or not {"timestamp", "status"}.issubset(reader.fieldnames):
+            raise ValueError("invalid application ledger")
+        for row in reader:
             if (row.get("status") or "").strip().lower() != "submitted":
                 continue
             ts = (row.get("timestamp") or "").strip()[:10]
@@ -124,7 +127,10 @@ def evaluate_schedule_eligibility(
 
     daily_limit = int(schedule.get("daily_limit") or candidate.get("daily_limit") or 25)
     weekly_limit = int(schedule.get("weekly_limit") or (daily_limit * 5))
-    today_cnt, week_cnt = _count_window_submissions(ctx.csv_path, local_now)
+    try:
+        today_cnt, week_cnt = _count_window_submissions(ctx.csv_path, local_now)
+    except (OSError, UnicodeError, csv.Error, ValueError):
+        return False, "application_ledger_unreadable"
     if today_cnt >= daily_limit:
         return False, f"daily_limit_reached_{today_cnt}/{daily_limit}"
     if week_cnt >= weekly_limit:
