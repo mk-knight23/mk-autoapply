@@ -767,6 +767,7 @@ class CandidateRegistry:
             missing.append("resume")
 
         auth_ok, auth_reason = ctx.authorization_is_valid()
+        live_ok, live_reason = ctx.can_submit(send=True)
         submitted = 0
         total_events = 0
         skipped = 0
@@ -807,7 +808,8 @@ class CandidateRegistry:
             "authorization_valid": auth_ok,
             "authorization_reason": auth_reason,
             "live_apply_allowed": rec["live_apply_allowed"],
-            "execution_mode": "live_capable" if rec["live_apply_allowed"] and auth_ok else "dry_run_only",
+            "execution_mode": "live_capable" if live_ok else "dry_run_only",
+            "live_block_reason": None if live_ok else live_reason,
             "profile_complete": len(missing) == 0,
             "missing_fields": missing,
             "resume_count": len(resumes),
