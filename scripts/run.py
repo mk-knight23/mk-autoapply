@@ -40,6 +40,7 @@ from core.runner.workers import (
     load_yaml,
     read_jsonl,
     run_aggregator,
+    run_naukrigulf,
     run_builtin,
     run_dice,
     run_linkedin,
@@ -970,7 +971,7 @@ def parse_args() -> argparse.Namespace:
         help="Verify (and with --send, populate) the selected platforms' profiles, then exit without applying.",
     )
     args = parser.parse_args()
-    valid = {"wellfound", "ziprecruiter", "mygreenhouse", "indeed", "dice", "builtin", "linkedin", "ats", "glassdoor", "simplyhired", "hiringcafe", "all"}
+    valid = {"wellfound", "ziprecruiter", "mygreenhouse", "indeed", "dice", "builtin", "linkedin", "ats", "glassdoor", "simplyhired", "naukrigulf", "hiringcafe", "all"}
     chosen = [p.strip().lower() for p in str(args.platform).split(",") if p.strip()]
     if not chosen or any(p not in valid for p in chosen):
         parser.error(f"Invalid --platform '{args.platform}'. Choose from {sorted(valid)} or comma-separated list.")
@@ -1312,13 +1313,39 @@ def main() -> int:
         _sp.run([sys.executable, "-u", str(script)], cwd=str(Path(__file__).resolve().parent.parent),
                 check=False)
 
+    def _run_simplyhired() -> None:
+        """SimplyHired: discover into the country queues, then APPLY them via the Indeed handoff."""
+        run_aggregator(config, "simplyhired", profile_dir=_bdir, queue_dir=str(ctx.queues_dir), cdp_port=_port)
+        batch = Path(__file__).resolve().parent / "tools" / "portal_batch.py"
+        entries = ((config.get("portals") or {}).get("simplyhired") or {}).get("entries") or []
+        countries = [str(e.get("country") or "").upper() for e in entries if e.get("country")]
+        total = int(args.target_sent or 100)
+        per = max(1, total // max(1, len(countries)))
+        for cc in countries:
+            cmd = [sys.executable, "-u", str(batch), "simplyhired", cc, "--target", str(per), "--limit", "200"]
+            if args.send:
+                cmd.append("--send")
+            subprocess.run(cmd, cwd=str(Path(__file__).resolve().parent.parent), check=False)
+
+    def _run_naukrigulf() -> None:
+        """NaukriGulf (Dubai/Gulf) Easy-Apply queue runner."""
+        run_naukrigulf(
+            config,
+            profile_dir=_bdir,
+            queue_dir=str(ctx.queues_dir),
+            target_sent=args.target_sent,
+            send=args.send,
+            cdp_port=_port,
+        )
+
     dispatch = {
         "wellfound": _run_wf,
         "ziprecruiter": _run_zr,
         "mygreenhouse": _run_mg,
         "indeed": _run_in,
         "glassdoor": lambda: run_aggregator(config, "glassdoor", profile_dir=_bdir, queue_dir=str(ctx.queues_dir), cdp_port=_port),
-        "simplyhired": lambda: run_aggregator(config, "simplyhired", profile_dir=_bdir, queue_dir=str(ctx.queues_dir), cdp_port=_port),
+        "simplyhired": _run_simplyhired,
+        "naukrigulf": _run_naukrigulf,
         "hiringcafe": _run_hiringcafe,
         "dice": _run_dice,
         "builtin": _run_builtin,

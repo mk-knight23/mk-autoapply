@@ -22,6 +22,7 @@ if str(ROOT) not in sys.path:
 
 from playwright.sync_api import sync_playwright
 
+from core.common import company_guard
 from core.common.logger import log_application
 from core.platforms.portal_handoff import apply_via_portal
 
@@ -74,6 +75,19 @@ def main() -> int:
             url = rec.get("url") or ""
             title = rec.get("title") or ""
             company = rec.get("company") or ""
+            _gate = company_guard.claim_for_application(
+                company, csv_path=str(ROOT / "applications.csv"), owner=f"{args.portal}-batch",
+                title=title, url=url, job_id=str(rec.get("job_id") or url), platform=args.portal,
+            )
+            if _gate:
+                counts["skipped"] += 1
+                log_application(
+                    platform=args.portal, job_id=str(rec.get("job_id") or url), title=title,
+                    company=company, url=url, status="skipped", reason=_gate,
+                    csv_path=str(ROOT / "applications.csv"),
+                )
+                print(f"[{args.portal.upper()} skip] {title[:50]} @ {company[:20]} ({_gate})", flush=True)
+                continue
             page = ctx.new_page()
             try:
                 res = apply_via_portal(
@@ -111,6 +125,9 @@ def main() -> int:
                 application_id=str(res.get("application_id") or ""),
                 csv_path=str(ROOT / "applications.csv"),
             )
+            if status != "submitted":
+                company_guard.release_company(company, csv_path=str(ROOT / "applications.csv"),
+                                              title=title, url=url, job_id=str(rec.get("job_id") or url))
             if status == "blocked" and "rate" in reason:
                 print("\n!! rate limited by Indeed — stopping this batch (all three portals share it)")
                 break

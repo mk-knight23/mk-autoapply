@@ -579,3 +579,33 @@ def run_aggregator(
             counts["queued"] += added
             print(f"[{portal}:{cc}] discovered={len(recs)} queued={added}", flush=True)
     return counts
+
+
+def run_naukrigulf(
+    config: dict[str, Any],
+    profile_dir: str = "./user_data",
+    queue_dir: str = "queue",
+    target_sent: int | None = None,
+    send: bool = False,
+    cdp_port: int | None = None,
+    get_context_fn: Callable[..., Any] = get_context,
+) -> dict[str, int]:
+    """Run the NaukriGulf (Dubai/Gulf) Easy-Apply queue in the persistent Chrome session."""
+    from core.platforms.naukrigulf import driver as ng
+
+    target = int(target_sent or 100)
+    with get_context_fn(profile_dir=profile_dir, headless=False, port=cdp_port, keep_open=True) as (_ctx, page):
+        counts = ng.apply_from_queue(
+            page,
+            Path(queue_dir) / "portal_naukrigulf.jsonl",
+            answer_bank=None,
+            profile=None,
+            send=send,
+            target=target,
+        )
+    print(
+        f"\nSummary: submitted={counts['submitted']} skipped={counts['skipped']} "
+        f"failed={counts['failed']} dry_run={counts['dry_run']}",
+        flush=True,
+    )
+    return counts

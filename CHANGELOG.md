@@ -1,3 +1,25 @@
+## [1.0.34] — 2026-12-21
+
+### NaukriGulf (Dubai) applier + SimplyHired apply path fixed
+
+- **NaukriGulf platform** (`core/platforms/naukrigulf/driver.py`, `run_naukrigulf` in
+  `core/runner/workers.py`): consumes `queue/portal_naukrigulf.jsonl`, applies via the
+  logged-in session — clicks `Easy Apply`/`Apply`, classifies the result page
+  (`successfully applied` → submitted; `register/page1?applyNotReady` profile gate is
+  filled and submitted; `simJobs` redirect → skipped with honest reason), mandatory
+  company guard + claim, ledger row for every attempt. Wired as
+  `scripts/run.py --platform naukrigulf` and into the daily routine (`PLATFORMS`).
+  Manual test run: 3 submitted (Emirates Technology, Saeed Ahmad Lootah, Abay).
+- **SimplyHired fixed & included in routine**: `run.py --platform simplyhired` used to be
+  discovery-only; it now discovers into `portal_simplyhired_<cc>.jsonl` and then applies
+  the queues through `portal_batch.py` (Indeed handoff) for every configured country.
+  `simplyhired` added to routine `PLATFORMS`.
+- **Company guard in `portal_batch.py`**: claim before apply, ledger skip on
+  `company_already_applied`/`company_already_attempted`, release on non-submitted — the
+  one-company/one-attempt rule now covers Glassdoor/SimplyHired batches too.
+- Tests: `tests/test_naukrigulf.py` extended (classify succeeded/gate/unconfirmed); full
+  suite 312 OK.
+
 ## [1.0.33] — 2026-12-21
 
 ### Migration integrity checksums & digest-verified resume extraction review

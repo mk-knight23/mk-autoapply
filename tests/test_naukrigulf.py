@@ -14,6 +14,32 @@ MOD = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(MOD)
 
 
+class TestNaukriGulfDriver(unittest.TestCase):
+    def test_classify_success(self) -> None:
+        from core.platforms.naukrigulf.driver import classify_apply_result
+        st, r = classify_apply_result(
+            "https://www.naukrigulf.com/jobseeker/simJobs?jobId=1",
+            "You have successfully applied to 'Machine Learning Engineer'",
+        )
+        self.assertEqual(st, "submitted")
+        self.assertEqual(r, "naukrigulf_success")
+
+    def test_classify_profile_gate(self) -> None:
+        from core.platforms.naukrigulf.driver import classify_apply_result
+        st, r = classify_apply_result(
+            "https://www.naukrigulf.com/register/page1?applyNotReady=1&applyRedirect=%2Fjob", "x"
+        )
+        self.assertEqual((st, r), ("gate", "profile_gate"))
+
+    def test_classify_unconfirmed_simjobs_and_default(self) -> None:
+        from core.platforms.naukrigulf.driver import classify_apply_result
+        st, r = classify_apply_result("https://www.naukrigulf.com/jobseeker/simJobs?x=1", "30 Similar Jobs")
+        self.assertEqual(st, "skipped")
+        self.assertEqual(r, "naukrigulf_not_eligible_or_unconfirmed")
+        st2, r2 = classify_apply_result("https://www.naukrigulf.com/job/abc", "some page")
+        self.assertEqual((st2, r2), ("skipped", "naukrigulf_no_confirmation"))
+
+
 class TestNaukriGulfDiscovery(unittest.TestCase):
     def test_parse_card_dubai(self) -> None:
         rec = MOD.parse_card(

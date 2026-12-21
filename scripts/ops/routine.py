@@ -37,7 +37,7 @@ if str(ROOT) not in sys.path:
 
 from core.profile.adapters import PROFILE_PLATFORMS  # noqa: E402
 
-PLATFORMS = ("ats", "ziprecruiter", "mygreenhouse", "indeed", "wellfound", "linkedin", "dice", "builtin")
+PLATFORMS = ("ats", "ziprecruiter", "mygreenhouse", "indeed", "wellfound", "simplyhired", "naukrigulf", "linkedin", "dice", "builtin")
 CDP_VERSION_URL = "http://127.0.0.1:9222/json/version"
 READY_STATES = ("ready", "not_applicable")
 
