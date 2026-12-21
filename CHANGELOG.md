@@ -1,3 +1,17 @@
+## [1.0.28] — 2026-12-21
+
+### Shared discovery distribution, SmartRecruiters ATS driver, combobox city isolation & runner modularization
+
+- **Shared Public Job Discovery Catalog & Per-Candidate Distribution (`core/candidates/discovery_store.py`, `scripts/ops/candidates.py`, `scripts/web/web_server.py`)**:
+  - Added canonical URL normalization (`utm_*`, `ref`, fragment stripping), deterministic `sha256` deduplication (`compute_shared_job_key()`), expired posting detection, and ATS auto-classification into `shared_jobs` / `shared/public_jobs/catalog.json`.
+  - Added deterministic preference matching (`matches_candidate_preferences()`) and idempotent isolated queue distribution (`distribute_shared_jobs()`) writing per-candidate `discovery_queue.jsonl` and supported-ATS `ats_overflow.jsonl` without cross-candidate PII sharing, plus CLI (`shared-ingest`, `shared-distribute`) and fail-closed admin routes (`GET /api/shared-jobs`, `POST /api/shared-jobs/ingest`, `POST /api/shared-jobs/distribute`).
+- **SmartRecruiters ATS Driver (`core/platforms/ats/smartrecruiters.py`, `core/direct/ats.py`, `core/direct/engine.py`, `core/platforms/ats/overflow.py`)**:
+  - Promoted SmartRecruiters to a supported ATS driver with core candidate input population, `fill_form_fields` resume/question wiring, validation error extraction, and confirmation verification, covered by Playwright Chromium fixture tests.
+- **P0 Residual City Hardcoding Removal (`core/common/form_filler.py`)**:
+  - Eliminated residual hardcoded `"Mumbai"` fallback strings in location combobox typing (`core/common/form_filler.py`), deriving keyboard queries strictly from `profile["city"]` / answer values; verified in Chromium with a non-owner candidate (`Austin`).
+- **Orchestrator Modularization (`core/runner/workers.py`, `scripts/run.py`)**:
+  - Extracted shared card-board loops, LinkedIn, MyGreenhouse, aggregator runners, config loaders, and title filters from `scripts/run.py` (`1,930 → 1,379` lines) into `core/runner/workers.py` with preserved public symbol exports.
+
 ## [1.0.27] — 2026-12-18
 
 ### P0 isolation remediation, admin auth, resume onboarding, scheduling & Teamtailor/Workable ATS

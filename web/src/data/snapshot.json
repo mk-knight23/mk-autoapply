@@ -1,10 +1,15 @@
 {
-  "generatedAt": "2026-12-18T20:28:01",
+  "generatedAt": "2026-12-21T11:48:37",
   "projectName": "MK AutoApply",
-  "version": "1.0.27",
+  "version": "1.0.28",
   "repositoryUrl": "https://github.com/mk-knight23/mk-autoapply",
   "siteUrl": "https://mk-knight23.github.io/mk-autoapply/",
   "releaseHistory": [
+    {
+      "version": "1.0.28",
+      "date": "2026-12-21",
+      "summary": "Shared Public Job Discovery Catalog & Per-Candidate Distribution (`core/candidates/discovery_store.py`, `scripts/ops/candidates.py`, `scripts/web/web_server.py`)**:"
+    },
     {
       "version": "1.0.27",
       "date": "2026-12-18",
@@ -49,11 +54,6 @@
       "version": "1.0.19",
       "date": "2026-12-18",
       "summary": "Portaled `react-select` menus & MyGreenhouse fixes** (`core/common/form_filler.py`):"
-    },
-    {
-      "version": "1.0.18",
-      "date": "2026-12-17",
-      "summary": "Greenhouse & cross-driver confirmation lifecycle** (`core/common/lifecycle.py`,"
     }
   ],
   "totals": {
@@ -68,7 +68,7 @@
     "answersCount": 502,
     "unknownQuestionsLogged": 504,
     "totalQueued": 8775,
-    "unitTestsCount": 260
+    "unitTestsCount": 266
   },
   "daily": [
     {
@@ -7551,60 +7551,10 @@
     ]
   },
   "sessionReport": {
-    "day": "2026-12-18",
-    "submittedToday": 115,
+    "day": "2026-12-21",
+    "submittedToday": 0,
     "answerBankSize": 502,
-    "platforms": [
-      {
-        "platform": "ziprecruiter",
-        "submitted": 68,
-        "skipped": 6141,
-        "failed": 3,
-        "blocked": 0
-      },
-      {
-        "platform": "mygreenhouse",
-        "submitted": 34,
-        "skipped": 1042,
-        "failed": 8,
-        "blocked": 0
-      },
-      {
-        "platform": "ats",
-        "submitted": 11,
-        "skipped": 84,
-        "failed": 197,
-        "blocked": 0
-      },
-      {
-        "platform": "wellfound",
-        "submitted": 1,
-        "skipped": 27,
-        "failed": 4,
-        "blocked": 0
-      },
-      {
-        "platform": "naukrigulf",
-        "submitted": 1,
-        "skipped": 0,
-        "failed": 0,
-        "blocked": 0
-      },
-      {
-        "platform": "indeed",
-        "submitted": 0,
-        "skipped": 621,
-        "failed": 16,
-        "blocked": 0
-      },
-      {
-        "platform": "simplyhired",
-        "submitted": 0,
-        "skipped": 19,
-        "failed": 1,
-        "blocked": 0
-      }
-    ],
+    "platforms": [],
     "changes": [
       {
         "area": "ZipRecruiter",

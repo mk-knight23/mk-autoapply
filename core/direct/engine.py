@@ -104,9 +104,16 @@ def direct_enabled(config: dict[str, Any] | None = None) -> bool:
 def _drivers(drivers: dict[str, Any] | None = None) -> dict[str, Any]:
     if drivers is not None:
         return drivers
-    from core.platforms.ats import ashby, greenhouse, lever, teamtailor, workable
+    from core.platforms.ats import ashby, greenhouse, lever, smartrecruiters, teamtailor, workable
 
-    return {"greenhouse": greenhouse, "lever": lever, "ashby": ashby, "workable": workable, "teamtailor": teamtailor}
+    return {
+        "greenhouse": greenhouse,
+        "lever": lever,
+        "ashby": ashby,
+        "workable": workable,
+        "teamtailor": teamtailor,
+        "smartrecruiters": smartrecruiters,
+    }
 
 
 def apply_direct_job(

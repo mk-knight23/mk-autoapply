@@ -52,7 +52,7 @@ _HTML_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
 ATS_NAMES: tuple[str, ...] = tuple(name for name, _ in _URL_PATTERNS) + ("custom",)
 
 # Vendors with a real application driver in this repo.
-SUPPORTED_ATS: tuple[str, ...] = ("greenhouse", "lever", "ashby", "workable", "teamtailor")
+SUPPORTED_ATS: tuple[str, ...] = ("greenhouse", "lever", "ashby", "workable", "teamtailor", "smartrecruiters")
 
 
 def detect_ats(url: str, html: str = "") -> str:

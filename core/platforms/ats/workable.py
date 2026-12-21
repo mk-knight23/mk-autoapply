@@ -55,7 +55,7 @@ def _fill_workable_core_fields(page: Page, profile: dict[str, Any]) -> None:
         try:
             if loc.count() and loc.is_visible() and not (loc.input_value() or "").strip():
                 loc.fill(value)
-        except Exception:
+        except PlaywrightError:
             pass
 
 
@@ -103,7 +103,7 @@ def apply_to_job(
             h1 = page.locator("h1").first
             if h1.count():
                 title = (h1.inner_text() or "").strip()
-        except Exception:
+        except PlaywrightError:
             pass
 
     _fill_workable_core_fields(page, profile)

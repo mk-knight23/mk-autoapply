@@ -87,4 +87,8 @@ Open `http://127.0.0.1:8787/dashboard` (redirects to `/login`, issues an HMAC-si
 # Configure & execute fair multi-candidate sequential scheduling
 .venv/bin/python scripts/ops/candidates.py schedule-set MK-0002 --platforms ats --timezone America/Toronto --start-hour 9 --end-hour 18 --daily-limit 15 --mode dry_run
 .venv/bin/python scripts/ops/routine.py --multi-candidate
+
+# Shared public discovery catalog & deterministic candidate distribution (v1.0.28)
+.venv/bin/python scripts/ops/candidates.py shared-ingest public_jobs.json
+.venv/bin/python scripts/ops/candidates.py shared-distribute
 ```

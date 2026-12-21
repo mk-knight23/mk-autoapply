@@ -14,6 +14,8 @@ if str(ROOT_DIR) not in sys.path:
 
 from core.candidates import (  # noqa: E402
     CandidateRegistry,
+    distribute_shared_jobs,
+    ingest_shared_jobs,
     migrate_owner_to_mk0001,
     parse_resume_file,
     preview_owner_migration,
@@ -72,6 +74,12 @@ def main(argv: list[str] | None = None) -> int:
     p_sched.add_argument("--mode", choices=["dry_run", "live"], default="dry_run", help="Execution mode.")
 
     sub.add_parser("schedule-tick", help="Run one fair scheduler evaluation tick across enabled candidates.")
+
+    p_sing = sub.add_parser("shared-ingest", help="Ingest a JSON array of public jobs into the shared catalog.")
+    p_sing.add_argument("file", help="Path to JSON array file of public job records.")
+
+    p_sdist = sub.add_parser("shared-distribute", help="Distribute shared public jobs to matching candidates.")
+    p_sdist.add_argument("--candidate", action="append", dest="candidates", default=None, help="Target candidate ID(s).")
 
     p_exp = sub.add_parser("export", help="Export isolated candidate workspace zip.")
     p_exp.add_argument("candidate_id", help="Candidate ID.")
@@ -163,6 +171,15 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "schedule-tick":
         _print_json(run_scheduler_tick(reg))
+        return 0
+    if args.command == "shared-ingest":
+        raw_jobs = json.loads(Path(args.file).read_text(encoding="utf-8"))
+        if not isinstance(raw_jobs, list):
+            raise ValueError("shared-ingest file must contain a JSON array of job objects.")
+        _print_json(ingest_shared_jobs(reg, raw_jobs))
+        return 0
+    if args.command == "shared-distribute":
+        _print_json(distribute_shared_jobs(reg, candidate_ids=args.candidates))
         return 0
     if args.command == "export":
         out = reg.export_candidate(args.candidate_id, dest_dir=args.dest)

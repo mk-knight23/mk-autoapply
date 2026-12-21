@@ -10,17 +10,17 @@ records proof — across job boards and employer ATS platforms.
 [![Playwright](https://img.shields.io/badge/Playwright-CDP-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![Tests](https://img.shields.io/badge/tests-unittest-informational)](tests/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.0.27-success)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.0.28-success)](CHANGELOG.md)
 
-> Reference deployment: **3,180+ confirmed submissions**, 502-rule answer bank, 260-test
-> suite (245 unit + 15 Playwright Chromium integration tests), mandatory one-company = one-application
+> Reference deployment: **3,180+ confirmed submissions**, 502-rule answer bank, 266-test
+> suite (249 unit + 17 Playwright Chromium integration tests), mandatory one-company = one-application
 > guard + requisition-level duplicate prevention.
 > Every number comes from an append-only ledger, not a marketing page.
 
 **Live showcase:** https://mk-knight23.github.io/mk-autoapply/ — gold & sky-blue telemetry
-console built straight from `applications.csv` (snapshot refreshed 2026-12-18).
+console built straight from `applications.csv` (snapshot refreshed 2026-12-21).
 
-**Version:** `v1.0.27` — P0 multi-candidate isolation, admin authentication, PDF/DOCX onboarding, independent scheduling & Teamtailor/Workable ATS (2026-12-18). Authoritative source:
+**Version:** `v1.0.28` — Shared public discovery distribution, SmartRecruiters ATS driver, combobox city isolation & runner modularization (2026-12-21). Authoritative source:
 the repo-root [`VERSION`](VERSION); parity checked by
 `scripts/ops/version_sync.py --check`. Release history: [`CHANGELOG.md`](CHANGELOG.md) ·
 process: [`docs/RELEASE_PROCESS.md`](docs/RELEASE_PROCESS.md).
@@ -62,7 +62,7 @@ built the other way round:
 
 | Capability | Where |
 |---|---|
-| Multi-platform applying | `core/platforms/` — ZipRecruiter, MyGreenhouse, Wellfound, Indeed, Greenhouse, Lever, Ashby, Workable |
+| Multi-platform applying | `core/platforms/` — ZipRecruiter, MyGreenhouse, Wellfound, Indeed, Greenhouse, Lever, Ashby, Workable, Teamtailor, SmartRecruiters |
 | Screening questions | `core/common/answers.py` — exact → fuzzy (difflib > 0.85) → intent families |
 | Resume selection | `core/common/resumes.py` — per-role variants by job title |
 | Deduplication | `(platform, job_id)` ledger + requisition-level guard (`core/common/company_guard.py`: canonical URL, ATS requisition id, normalised company+title) + atomic `.ats_run.lock` |
@@ -70,7 +70,7 @@ built the other way round:
 | Discovery | Indeed GraphQL, SimplyHired `__NEXT_DATA__`, Greenhouse/Lever/Ashby board APIs |
 | Observability | CSV ledger + gold/sky-blue React showcase with a live API |
 | Answer-gap inbox | `scripts/ops/answer_gaps.py` — ranks every blank/unanswered screening question from the ledger + unknown bank, flags the ones the answer bank already covers |
-| Direct Career Apply | `core/direct/` — resolves offsite/employer application pages (Indeed, Wellfound/ZipRecruiter overflow), detects 18 ATS vendors, exact-matches the vacancy, applies via Greenhouse/Lever/Ashby/Workable or the generic form handler; see `docs/DIRECT_CAREER_APPLY.md` |
+| Direct Career Apply | `core/direct/` — resolves offsite/employer application pages (Indeed, Wellfound/ZipRecruiter overflow), detects 18 ATS vendors, exact-matches the vacancy, applies via Greenhouse/Lever/Ashby/Workable/Teamtailor/SmartRecruiters or the generic form handler; see `docs/DIRECT_CAREER_APPLY.md` |
 | Eligibility scan | `core/common/eligibility.py` — reads sponsorship / citizenship / clearance language from the posting; logs to `logs/eligibility_scan.jsonl` (opt-in skip via `MK_ELIGIBILITY_SKIP=1`) |
 | Protected-question guards | `core/common/guards.py` — self-ID, work auth, salary, consent, legal and export-control questions are answered only from the curated bank or a deterministic rule, never fuzzy-matched or written as prose |
 | Submission evidence | `core/common/evidence.py` — screenshot + index row per confirmed submission (`logs/evidence/`) |
@@ -146,7 +146,7 @@ Full guide: **[docs/SETUP_AND_CONFIG.md](docs/SETUP_AND_CONFIG.md)** · Runbook:
 | Glassdoor | ✅ Production | 24 of 25 in GB, zero failures — ten markets configured |
 | Indeed | ✅ Production | wizard fully drivable; **on-platform inventory exhausted** (offsite-only) |
 | Lever / Ashby | ⚠️ Partial | submits, confirmation text inconsistent |
-| Workable / Teamtailor | ⚠️ Partial | form prep, validation & confirmation baseline wired; live portals pending |
+| Workable / Teamtailor / SmartRecruiters | ⚠️ Partial | form prep, validation & confirmation baseline wired (Chromium fixtures); live portals pending |
 | Wellfound | ⛔ Capped | 275 active applications per account |
 | SimplyHired | ⚠️ Duplicate | listings resolve to Indeed jobs already submitted |
 | Dice / Built In | ⛔ Not started | login required |

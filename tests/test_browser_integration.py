@@ -300,3 +300,99 @@ class BrowserIntegrationSuite(unittest.TestCase):
             send=True,
         )
         self.assertEqual(res_wk["status"], "submitted")
+
+    def test_smartrecruiters_submit_and_validation_chromium(self) -> None:
+        from core.direct.engine import apply_direct_job
+        from core.platforms.ats import smartrecruiters
+
+        with tempfile.TemporaryDirectory() as tmp:
+            resume = Path(tmp) / "candidate_cv.pdf"
+            resume.write_bytes(b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n")
+            page = self._new_page()
+            ok_html = """
+            <html><body>
+              <h1>AI Platform Engineer</h1>
+              <form>
+                <input name="firstName" aria-label="First name">
+                <input name="lastName" aria-label="Last name">
+                <input name="email" type="email" aria-label="Email">
+                <input type="file" name="resume" aria-label="Resume">
+                <button type="submit" data-test="submit-application"
+                  onclick="document.body.innerHTML='<div>Thank you for applying! Your application was sent.</div>';">Submit</button>
+              </form>
+            </body></html>"""
+            page.route("**/*", lambda r: r.fulfill(content_type="text/html", body=ok_html))
+            res_ok = apply_direct_job(
+                page,
+                {
+                    "title": "AI Platform Engineer",
+                    "company": "Nordic AI",
+                    "external_url": "https://jobs.smartrecruiters.com/NordicAI/744000123",
+                },
+                {},
+                {
+                    "candidateId": "MK-0002",
+                    "firstName": "Elena",
+                    "lastName": "Rostova",
+                    "email": "elena@example.com",
+                    "city": "Toronto",
+                    "resumePath": str(resume),
+                },
+                send=True,
+            )
+            self.assertEqual(res_ok["status"], "submitted")
+            self.assertEqual(res_ok["ats"], "smartrecruiters")
+
+            # Validation error prevents false submission_unknown/submitted
+            page_err = self._new_page()
+            err_html = """
+            <html><body>
+              <h1>AI Platform Engineer</h1>
+              <form>
+                <input name="firstName" aria-label="First name">
+                <input name="email" type="email" aria-label="Email">
+                <div role="alert" id="errBox" style="display:none">Please upload a valid work permit</div>
+                <button type="submit" data-test="submit-application"
+                  onclick="document.getElementById('errBox').style.display='block';return false;">Submit</button>
+              </form>
+            </body></html>"""
+            page_err.route("**/*", lambda r: r.fulfill(content_type="text/html", body=err_html))
+            res_err = smartrecruiters.apply_to_job(
+                page_err,
+                "https://jobs.smartrecruiters.com/NordicAI/744000999",
+                {},
+                {"firstName": "Elena", "email": "elena@example.com"},
+                send=True,
+            )
+            self.assertEqual(res_err["status"], "failed")
+            self.assertIn("work permit", res_err["reason"].lower())
+
+    def test_non_owner_combobox_never_uses_hardcoded_owner_city(self) -> None:
+        from core.common.form_filler import fill_form_fields
+
+        page = self._new_page()
+        html = """
+        <html><body>
+          <form>
+            <div class="field">
+              <label for="locCombo">Current Location (City)</label>
+              <div class="select__control">
+                <input id="locCombo" role="combobox" aria-label="Current Location (City)"
+                  oninput="window.__typedValues = (window.__typedValues || []); window.__typedValues.push(this.value);">
+              </div>
+            </div>
+          </form>
+          <script>window.__typedValues = [];</script>
+        </body></html>"""
+        page.route("**/*", lambda r: r.fulfill(content_type="text/html", body=html))
+        page.goto("https://boards.greenhouse.io/acme/jobs/101", wait_until="domcontentloaded")
+        fill_form_fields(
+            page,
+            page,
+            {},
+            {"candidateId": "MK-0002", "city": "Austin", "country": "United States"},
+            require_all_required=False,
+        )
+        typed = page.evaluate("window.__typedValues")
+        joined = " ".join(str(x) for x in typed).lower()
+        self.assertNotIn("mumbai", joined)

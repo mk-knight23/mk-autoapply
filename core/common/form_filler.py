@@ -1451,7 +1451,7 @@ def fill_form_fields(
                 # is the keyboard path react-select always supports.
                 _fw = re.split(r"[\s,—-]+", ans.strip())[0]
                 _type_str = _fw if _fw.lower() in {"yes", "no", "india", "male", "asian"} else (
-                    "Mumbai" if "location" in label_text.lower() and "working" not in label_text.lower() else ans[:24]
+                    str(profile.get("city") or ans or "")[:24] if "location" in label_text.lower() and "working" not in label_text.lower() else ans[:24]
                 )
                 if _keyboard_pick(cb, page, root, _type_str, ans.strip().lower(), cb_id=cb_id):
                     filled += 1
@@ -1475,7 +1475,7 @@ def fill_form_fields(
             if not picked and str(cb.evaluate("e => e.tagName") or "INPUT").upper() == "INPUT":
                 fw = re.split(r"[\s,—-]+", ans.strip())[0]
                 type_str = fw if fw.lower() in {"yes", "no", "india", "male", "asian"} else (
-                    "Mumbai" if "location" in label_text.lower() and "working" not in label_text.lower() else ans[:24]
+                    str(profile.get("city") or ans or "")[:24] if "location" in label_text.lower() and "working" not in label_text.lower() else ans[:24]
                 )
                 try:
                     cb.fill(type_str)

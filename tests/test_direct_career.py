@@ -42,7 +42,8 @@ class TestAtsDetection(unittest.TestCase):
         self.assertEqual(ats.detect_ats("https://careers.acme.com/apply", "<div data-lever></div>"), "custom")
 
     def test_supported_set_matches_real_drivers(self) -> None:
-        self.assertEqual(set(ats.SUPPORTED_ATS), {"greenhouse", "lever", "ashby", "workable", "teamtailor"})
+        self.assertEqual(set(ats.SUPPORTED_ATS), {"greenhouse", "lever", "ashby", "workable", "teamtailor", "smartrecruiters"})
+        self.assertTrue(ats.is_supported_ats("smartrecruiters"))
         self.assertTrue(ats.is_supported_ats("greenhouse"))
         self.assertFalse(ats.is_supported_ats("workday"))
 

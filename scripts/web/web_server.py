@@ -24,7 +24,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from core.candidates import CandidateRegistry, resolve_candidate_context  # noqa: E402
+from core.candidates import CandidateRegistry, distribute_shared_jobs, ingest_shared_jobs, resolve_candidate_context  # noqa: E402
 from core.common.errors import record_suppressed  # noqa: E402
 from core.common.metrics import compute_operational_metrics  # noqa: E402
 from core.common.milestones import load_ledger, summarize  # noqa: E402
@@ -634,12 +634,20 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
 
         _is_private_api = (
             parsed.path.startswith("/api/candidates")
+            or parsed.path.startswith("/api/shared-jobs")
             or parsed.path in {"/api/control", "/api/milestone"}
             or bool(cand_param)
         )
         if parsed.path.startswith("/api/") and _is_private_api:
             if not self._require_auth(html_redirect=False):
                 return
+
+        if parsed.path == "/api/shared-jobs":
+            reg = _registry(self.data_dir)
+            plat = (qs.get("platform") or [""])[0]
+            include_expired = (qs.get("expired") or [""])[0] == "1"
+            self._send_json({"ok": True, "jobs": reg.list_shared_jobs(source_platform=plat, include_expired=include_expired, limit=200)})
+            return
 
         if parsed.path == "/api/candidates":
             reg = _registry(self.data_dir)
@@ -758,6 +766,21 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
             return
 
         if not self._require_auth(html_redirect=False):
+            return
+
+        if parsed.path == "/api/shared-jobs/ingest":
+            reg = _registry(self.data_dir)
+            raw_jobs = body.get("jobs") if isinstance(body, dict) else None
+            if not isinstance(raw_jobs, list):
+                self._send_json({"ok": False, "message": "jobs array is required"}, status=400)
+                return
+            self._send_json({"ok": True, **ingest_shared_jobs(reg, raw_jobs)})
+            return
+
+        if parsed.path == "/api/shared-jobs/distribute":
+            reg = _registry(self.data_dir)
+            cids = body.get("candidate_ids") if isinstance(body, dict) and isinstance(body.get("candidate_ids"), list) else None
+            self._send_json({"ok": True, "distribution": distribute_shared_jobs(reg, candidate_ids=cids)})
             return
 
         if parsed.path == "/api/candidates":

@@ -86,7 +86,7 @@ def apply_to_job(
             'form, button[type="submit"], a[href*="/applications/new"], a:has-text("Apply")',
             timeout=5000,
         )
-    except Exception:
+    except PlaywrightError:
         pass
     page.wait_for_timeout(600)
 

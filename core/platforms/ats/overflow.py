@@ -12,7 +12,7 @@ from core.common.logger import get_logger
 from core.common.resumes import select_resume_for_job
 from core.direct.ats import detect_ats
 from core.direct.engine import apply_direct_job
-from core.platforms.ats import ashby, greenhouse, lever, teamtailor, workable
+from core.platforms.ats import ashby, greenhouse, lever, smartrecruiters, teamtailor, workable
 
 logger = get_logger(__name__)
 _OVERFLOW_LOCK = threading.Lock()
@@ -22,6 +22,7 @@ _ATS_DRIVERS = {
     "ashby": ashby,
     "workable": workable,
     "teamtailor": teamtailor,
+    "smartrecruiters": smartrecruiters,
 }
 
 
