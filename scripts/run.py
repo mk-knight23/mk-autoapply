@@ -814,6 +814,10 @@ def run_indeed(
     if not queries:
         queries = [keywords]
     location = str(in_cfg.get("location") or "Remote")
+    raw_locs = in_cfg.get("locations")
+    locations = [str(loc).strip() for loc in raw_locs if str(loc).strip()] if isinstance(raw_locs, list) else []
+    if not locations:
+        locations = [location]
     easily_apply_only = bool(in_cfg.get("easily_apply_only", True))
     fromage = in_cfg.get("fromage")
     base_url = str(in_cfg.get("base_url") or "https://www.indeed.com")
@@ -832,6 +836,13 @@ def run_indeed(
     with get_context(profile_dir=profile_dir, headless=False, port=cdp_port, keep_open=True, tab_domain="indeed.com") as (_ctx, in_page):
         def _on_result(item: dict[str, Any]) -> None:
             status = str(item.get("status") or "failed")
+            csv_status = (
+                status
+                if status in ("dry_run", "failed", "skipped", "submitted", "submission_unknown")
+                else "skipped"
+            )
+            reason_str = str(item.get("reason") or "")
+            csv_reason = reason_str or (status if csv_status != status else "")
             job_id = str(item.get("job_id") or "")
             title = str(item.get("title") or "")
             company = str(item.get("company") or "")
@@ -844,52 +855,59 @@ def run_indeed(
                 title=title,
                 company=company,
                 url=str(item.get("url") or ""),
-                status=status,
-                reason=str(item.get("reason") or ""),
+                status=csv_status,
+                reason=csv_reason,
                 application_id=str(item.get("application_id") or ""),
                 csv_path=csv_path,
             )
             counts[status] = counts.get(status, 0) + 1
-            reason_str = str(item.get("reason") or "")
-            if status != "submitted" and not is_ambiguous_outcome(status, reason_str):
+            if csv_status != "submitted" and not is_ambiguous_outcome(csv_status, csv_reason):
                 company_guard.release_company(company, csv_path=csv_path, title=title, url=str(item.get("url") or ""), job_id=job_id)
-            if status == "submitted" or is_ambiguous_outcome(status, reason_str):
+            if csv_status == "submitted" or is_ambiguous_outcome(csv_status, csv_reason):
                 state.mark_completed("indeed", job_id)
-            if status == "submitted":
+            if csv_status == "submitted":
                 throttle.record_apply()
             target_str = f"/{target_sent}" if target_sent else ""
             print(
                 f"[IN sent={counts['submitted']}{target_str} skip={counts['skipped']} dry={counts['dry_run']}] "
-                f"{status}: {title} @ {company} {('(' + item.get('reason', '') + ')') if item.get('reason') else ''}",
+                f"{status}: {title} @ {company} {('(' + csv_reason + ')') if csv_reason else ''}",
                 flush=True,
             )
 
-        res = indeed.apply_from_search_pages(
-            page=in_page,
-            keywords_list=queries,
-            location=location,
-            easily_apply_only=easily_apply_only,
-            fromage=int(fromage) if fromage else None,
-            base_url=base_url,
-            max_pages=max_pages,
-            answer_bank=answers,
-            profile=profile,
-            send=send or assisted,
-            assisted=assisted,
-            answers_path=answers_path,
-            already_ids=already,
-            limit=limit,
-            target_sent=target_sent,
-            title_keywords=title_keywords if isinstance(title_keywords, list) else None,
-            stop_check=lambda: Path("STOP").exists() or not throttle.can_apply(),
-            on_result=_on_result,
-            wait_fn=throttle.wait,
-            csv_path=csv_path,
-        )
-        if res.get("blocked"):
-            reason = str(res["blocked"])
-            log_health("indeed", f"blocked_{reason}", f"Halted on {reason}")
-            print(f"HALTED: Indeed {reason} detected — complete login/verification manually via setup_login.py --platform indeed.", flush=True)
+        for loc_item in locations:
+            if Path("STOP").exists() or not throttle.can_apply():
+                break
+            rem_limit = (max(0, int(limit) - sum(counts.values()))) if limit is not None else None
+            rem_target = (max(0, int(target_sent) - counts["submitted"])) if target_sent is not None else None
+            if (rem_limit is not None and rem_limit <= 0) or (rem_target is not None and rem_target <= 0):
+                break
+            res = indeed.apply_from_search_pages(
+                page=in_page,
+                keywords_list=queries,
+                location=loc_item,
+                easily_apply_only=easily_apply_only,
+                fromage=int(fromage) if fromage else None,
+                base_url=base_url,
+                max_pages=max_pages,
+                answer_bank=answers,
+                profile=profile,
+                send=send or assisted,
+                assisted=assisted,
+                answers_path=answers_path,
+                already_ids=already,
+                limit=rem_limit,
+                target_sent=rem_target,
+                title_keywords=title_keywords if isinstance(title_keywords, list) else None,
+                stop_check=lambda: Path("STOP").exists() or not throttle.can_apply(),
+                on_result=_on_result,
+                wait_fn=throttle.wait,
+                csv_path=csv_path,
+            )
+            if res.get("blocked"):
+                reason = str(res["blocked"])
+                log_health("indeed", f"blocked_{reason}", f"Halted on {reason}")
+                print(f"HALTED: Indeed {reason} detected — complete login/verification manually via setup_login.py --platform indeed.", flush=True)
+                break
 
     return counts
 
@@ -1034,7 +1052,9 @@ def main() -> int:
         config["indeed"]["base_url"] = str(entry.get("base_url") or config["indeed"].get("base_url") or "")
         if entry.get("location"):
             config["indeed"]["location"] = str(entry["location"])
-        print(f"[region] {cc}: {config['indeed']['base_url']} location={config['indeed'].get('location')}", flush=True)
+        if entry.get("locations"):
+            config["indeed"]["locations"] = list(entry["locations"])
+        print(f"[region] {cc}: {config['indeed']['base_url']} location={config['indeed'].get('locations') or config['indeed'].get('location')}", flush=True)
     profile = ctx.load_profile()
     answers = ctx.load_answers()
 

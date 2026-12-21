@@ -7,7 +7,7 @@ import re
 import time
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlparse
 
 from playwright.sync_api import Error as PlaywrightError, FrameLocator, Locator, Page
 
@@ -217,11 +217,21 @@ def _essay_fallback(label_text: str, company: str = "", job_title: str = "") -> 
 
 
 def _resolve_apply_root(page: Page) -> Page | FrameLocator:
-    """Return the SmartApply iframe FrameLocator if embedded, otherwise the page itself."""
+    """Return the innermost SmartApply iframe FrameLocator if embedded, else ``page``."""
     try:
-        frame_sel = 'iframe[src*="smartapply"], iframe[id*="indeed-apply-widget"]'
+        frame_sel = (
+            'iframe[src*="smartapply"], iframe[id*="indeed-apply-widget"], '
+            'iframe[id^="indeedapply-modal-preload"]'
+        )
         if page.locator(frame_sel).count() > 0:
-            return page.frame_locator(frame_sel).first
+            outer = page.frame_locator(frame_sel).first
+            try:
+                inner_sel = 'iframe[title*="application" i], iframe[src*="smartapply"]'
+                if outer.locator(inner_sel).count() > 0:
+                    return outer.frame_locator(inner_sel).first
+            except Exception:
+                pass
+            return outer
     except Exception:
         pass
     return page
@@ -249,7 +259,29 @@ def _extract_field_label(root: Page | FrameLocator, field: Locator) -> str:
     return ""
 
 
-def _value_for_named_field(name: str, profile: dict[str, Any]) -> str:
+def _local_phone_digits(phone: str, prefix: str) -> str:
+    """Strip the dial code prefix when the phone country dropdown already supplies it."""
+    clean = _sanitize_phone(phone)
+    if prefix and clean.startswith(prefix):
+        return clean[len(prefix):]
+    return clean
+
+
+def _dial_prefix_for(phone: str) -> str:
+    """Return the matching E.164 prefix (+1, +91, +971, ...) for a phone number."""
+    clean = _sanitize_phone(phone)
+    for prefix in sorted(PHONE_COUNTRY_BY_PREFIX, key=len, reverse=True):
+        if clean.startswith(prefix):
+            return prefix
+    return ""
+
+
+def _value_for_named_field(
+    name: str,
+    profile: dict[str, Any],
+    answer_bank: dict[str, str] | None = None,
+    strip_dial_prefix: str = "",
+) -> str:
     """Map Indeed's `name` attributes to profile values.
 
     SmartApply inputs carry stable names (`names-first-name`, `phone`) but often no
@@ -266,13 +298,26 @@ def _value_for_named_field(name: str, profile: dict[str, Any]) -> str:
     if "middle" in n:
         return ""
     if "phone" in n:
-        # One dialable number only — never a comma-joined list of every profile phone.
         raw = str(profile.get("phone") or "")
-        return re.sub(r"[^\d+]", "", raw.split(",")[0]) if raw else ""
+        if not raw:
+            return ""
+        return _local_phone_digits(raw, strip_dial_prefix) if strip_dial_prefix else _sanitize_phone(raw)
     if "email" in n:
         return str(profile.get("email") or "")
-    if n in ("city", "location") or "city" in n:
-        return str(profile.get("city") or "")
+    if n in ("city", "location", "location-locality") or "city" in n or "locality" in n:
+        city = str(profile.get("city") or "").strip()
+        if city and city.lower() != "remote":
+            return city
+        if answer_bank:
+            for key in ("Current location", "City", "City*"):
+                cand = str(answer_bank.get(key) or "").strip()
+                if cand:
+                    return cand
+        return city
+    if "postal" in n or "zip" in n:
+        return str(profile.get("postalCode") or profile.get("zip") or "").strip()
+    if "address" in n or "street" in n:
+        return str(profile.get("address") or "").strip()
     return ""
 
 
@@ -334,32 +379,38 @@ def _replace_value(field: Locator, value: str) -> bool:
         return False
 
 
-def _ensure_phone_country(page: Page, root: Page | FrameLocator, profile: dict[str, Any]) -> bool:
+def _ensure_phone_country(page: Page, root: Page | FrameLocator, profile: dict[str, Any]) -> str:
     """Point the dial-code selector at the number's own country.
 
-    The selector defaults to the job's country (e.g. +44 for a UK posting) while the
-    candidate's number is +91/+1/+971. Validation then rejects the phone and Continue
-    does nothing, which looks exactly like a CAPTCHA gate. Match the *number's* country,
-    never the posting's.
+    Returns the matched E.164 calling prefix (e.g. ``"+1"`` or ``"+91"``) when the
+    dropdown holds that prefix so the caller can pass local digits without
+    duplicating the country code inside masked ``<input name="phone">`` fields.
     """
-    target_country = _phone_country_for(str(profile.get("phone") or ""))
+    raw_phone = str(profile.get("phone") or "")
+    target_country = _phone_country_for(raw_phone)
+    dial_prefix = _dial_prefix_for(raw_phone)
     if not target_country:
-        return False
+        return ""
     try:
-        combos = root.locator('[role="combobox"], button[aria-haspopup="listbox"]')
+        combos = root.locator(
+            '[role="combobox"], button[aria-haspopup="listbox"], button[aria-label*="country" i]'
+        )
         for i in range(min(combos.count(), 12)):
             combo = combos.nth(i)
             if not combo.is_visible():
                 continue
             current = (combo.inner_text() or "").strip()
-            if not re.match(r"^\+\d", current):
+            aria = (combo.get_attribute("aria-label") or "").strip()
+            combined = f"{current} {aria}".strip()
+            if not re.search(r"\+\d", combined):
                 continue
-            if _phone_country_for(current) == target_country:
-                return True
+            if _phone_country_for(current) == target_country or (
+                target_country.lower() in combined.lower() and dial_prefix in combined
+            ):
+                return dial_prefix
             combo.scroll_into_view_if_needed(timeout=1500)
             combo.click(timeout=3000)
             page.wait_for_timeout(500)
-            # Searchable listbox: type to filter when nothing renders.
             opts = page.locator('[role="option"]:visible')
             if opts.count() == 0:
                 try:
@@ -373,11 +424,11 @@ def _ensure_phone_country(page: Page, root: Page | FrameLocator, profile: dict[s
                 if target_country.lower() in text.lower():
                     opts.nth(oi).click(timeout=2500)
                     page.wait_for_timeout(500)
-                    return True
+                    return dial_prefix
             page.keyboard.press("Escape")
     except Exception:
-        return False
-    return False
+        return ""
+    return ""
 
 
 def _fill_smartapply_step(
@@ -389,6 +440,7 @@ def _fill_smartapply_step(
     job_title: str = "",
     company: str = "",
     never_skip: bool = False,
+    listing_url: str = "",
 ) -> tuple[bool, str]:
     """Fill visible resume, input, select, radio, and checkbox controls on one SmartApply step."""
     # 1. File upload or saved resume radio selection
@@ -417,7 +469,28 @@ def _fill_smartapply_step(
                 pass
 
     # Align the dial-code selector with the number itself before validation runs.
-    _ensure_phone_country(page, root, profile)
+    matched_prefix = _ensure_phone_country(page, root, profile)
+
+    # On SmartApply profile-location, align Country with profile country before filling city/zip.
+    on_profile_location = False
+    try:
+        cur_u = (page.url or "").lower()
+        body_probe = (page.evaluate("() => document.body ? document.body.innerText.slice(0, 600) : ''") or "").lower()
+        on_profile_location = "/profile-location" in cur_u or "add your location" in body_probe
+        target_country_name = str(profile.get("country") or "").strip()
+        if on_profile_location and target_country_name and target_country_name.lower() not in body_probe:
+            chg = root.locator('button:has-text("Change"), a:has-text("Change")').first
+            if chg.count() > 0 and chg.is_visible():
+                chg.click(timeout=2500)
+                page.wait_for_timeout(500)
+                sel_c = root.locator("select").first
+                if sel_c.count() > 0 and sel_c.is_visible():
+                    try:
+                        sel_c.select_option(label=target_country_name)
+                    except Exception:
+                        pass
+    except Exception:
+        pass
 
     # 2. Text / numeric / date / textarea inputs
     inputs = root.locator(
@@ -429,13 +502,18 @@ def _fill_smartapply_step(
             continue
         name_attr = field.get_attribute("name") or ""
         current_value = (field.input_value() or "").strip()
-        named_val = _value_for_named_field(name_attr, profile)
+        named_val = _value_for_named_field(
+            name_attr,
+            profile,
+            answer_bank=answer_bank,
+            strip_dial_prefix=matched_prefix,
+        )
         if named_val:
-            # Replace even when a value is already present: Indeed pre-fills contact
-            # fields, and a previous run can leave a contaminated value (three phone
-            # numbers comma-joined) that validation rejects forever. Skipping non-empty
-            # fields is what kept the step frozen at 13%.
-            target_val = _sanitize_phone(named_val) if "phone" in name_attr.lower() else str(named_val).strip()
+            target_val = (
+                named_val
+                if matched_prefix and "phone" in name_attr.lower()
+                else (_sanitize_phone(named_val) if "phone" in name_attr.lower() else str(named_val).strip())
+            )
             _replace_value(field, target_val)
             continue
         if current_value:
@@ -453,10 +531,6 @@ def _fill_smartapply_step(
         else:
             record_unknown(label_text, answer_bank, path=answers_path)
             if field.get_attribute("required") is not None or field.get_attribute("aria-required") == "true":
-                # Never-skip ladder, last rung: a required free-text field with no answer
-                # gets a declined-answer marker, never an invented fact. Only for text
-                # inputs/textareas — a yes/no, clearance, salary or self-identification
-                # question is a claim about the user and must stay unanswered.
                 if never_skip and field.evaluate("el => el.tagName === 'TEXTAREA' || el.type === 'text'"):
                     try:
                         field.fill("N/A")
@@ -485,8 +559,6 @@ def _fill_smartapply_step(
                 continue
             if current and "select" not in current.lower():
                 continue
-            # The phone is a +1 number, so the phone's country is United States;
-            # this is the dialling code, not a claim about residence.
             desired = "United States" if str(profile.get("phone") or "").startswith("+1") else str(profile.get("country") or "")
             if not desired:
                 continue
@@ -516,7 +588,12 @@ def _fill_smartapply_step(
         label_text = _extract_field_label(root, sel)
         if not label_text:
             continue
+        policy = _authorization_policy(label_text, page, profile, listing_url=listing_url)
+        if policy == "No":
+            return False, "ineligible_work_authorization"
         ans = resolve_field_answer(label_text, answer_bank, profile, company=company, job_title=job_title) or _match_profile(label_text, profile)
+        if policy == "Yes" and (not ans or str(ans).strip().lower() == "no"):
+            ans = "Yes"
         if ans:
             try:
                 opt_texts = [
@@ -529,7 +606,6 @@ def _fill_smartapply_step(
             try:
                 sel.select_option(label=chosen_label or ans)
             except Exception:
-                # Partial option text fallback
                 opts = sel.locator("option")
                 chosen = False
                 for j in range(opts.count()):
@@ -556,10 +632,6 @@ def _fill_smartapply_step(
             continue
         if any(radios.nth(i).is_checked() for i in range(radios.count())):
             continue
-        # Resume preview pagination is not a question. The page chooser renders as a
-        # radio group named `<id>-page` whose options read "Page 1"/"Page 2", labelled by
-        # an sr-only "Select a page". Treating it as a required answer skipped every New
-        # Zealand application with "unanswered_required_question: Select a page".
         group_name = (radios.nth(0).get_attribute("name") or "").lower()
         if group_name.endswith("-page") or group_name.endswith("_page"):
             continue
@@ -571,17 +643,17 @@ def _fill_smartapply_step(
             q_text = (grp.get_attribute("aria-label") or "").strip()
         if not q_text:
             continue
-        ans = resolve_field_answer(q_text, answer_bank, profile, company=company, job_title=job_title) or _match_profile(q_text, profile)
-        policy = _authorization_policy(q_text, page, profile)
+        policy = _authorization_policy(q_text, page, profile, listing_url=listing_url)
         if policy == "No":
             # Truthful and ineligible: skip rather than submit a self-disqualifying claim.
             return False, "ineligible_work_authorization"
-        if not ans and policy:
-            ans = policy
+        ans = resolve_field_answer(q_text, answer_bank, profile, company=company, job_title=job_title) or _match_profile(q_text, profile)
+        if policy == "Yes" and (not ans or str(ans).strip().lower() == "no"):
+            ans = "Yes"
+        elif _is_home_country_sponsorship_no(q_text, page, profile, listing_url=listing_url):
+            if not ans or str(ans).strip().lower() == "yes":
+                ans = "No"
         if ans:
-            # Read each radio's own option text (label[for], aria-label, or parent text),
-            # then pick the semantically correct option instead of a blind has-text query —
-            # a bare label:has-text("Yes") misses options worded "Yes, I am authorized…".
             option_texts: list[str] = []
             clickers: list[Locator] = []
             for ri in range(radios.count()):
@@ -655,36 +727,120 @@ _AUTH_MARKERS = (
 )
 
 
-def _job_country(page_url: str) -> str:
-    """Country of the market being applied to, from the Indeed host."""
-    host = (page_url or "").lower()
-    for frag, cc in (
-        ("in.indeed", "IN"), ("uk.indeed", "GB"), ("ca.indeed", "CA"), ("au.indeed", "AU"),
-        ("de.indeed", "DE"), ("sg.indeed", "SG"), ("ae.indeed", "AE"), ("ie.indeed", "IE"),
-        ("nz.indeed", "NZ"), ("fr.indeed", "FR"), ("www.indeed", "US"),
-    ):
-        if frag in host:
+_TEXT_COUNTRY_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\bunited states\b|\bu\.s\.a?\b|\busa\b", re.I), "US"),
+    (re.compile(r"\bunited kingdom\b|\bgreat britain\b|\bu\.k\.\b|\buk\b", re.I), "GB"),
+    (re.compile(r"\bunited arab emirates\b|\buae\b", re.I), "AE"),
+    (re.compile(r"\bnew zealand\b", re.I), "NZ"),
+    (re.compile(r"\bindia\b", re.I), "IN"),
+    (re.compile(r"\bcanada\b", re.I), "CA"),
+    (re.compile(r"\baustralia\b", re.I), "AU"),
+    (re.compile(r"\bireland\b", re.I), "IE"),
+    (re.compile(r"\bgermany\b", re.I), "DE"),
+    (re.compile(r"\bsingapore\b", re.I), "SG"),
+    (re.compile(r"\bfrance\b", re.I), "FR"),
+)
+
+
+def _country_from_text(text: str) -> str:
+    raw = text or ""
+    for pat, cc in _TEXT_COUNTRY_PATTERNS:
+        if pat.search(raw):
             return cc
+    if re.search(r"\bin US\b", raw):
+        return "US"
     return ""
 
 
-def _authorization_policy(q_text: str, page: Page, profile: dict[str, Any]) -> str | None:
+def _job_country(
+    page_url: str,
+    listing_url: str = "",
+    q_text: str = "",
+    page_text: str = "",
+) -> str:
+    """Country of the market being applied to (question text > banner > listing host > page URL)."""
+    from_q = _country_from_text(q_text)
+    if from_q:
+        return from_q
+    banner_match = re.search(r"this job is located in ([^\n.]{2,40})", page_text or "", re.I)
+    if banner_match:
+        from_banner = _country_from_text(banner_match.group(1))
+        if from_banner:
+            return from_banner
+    for url_cand in (listing_url, page_url):
+        host = (url_cand or "").lower()
+        for frag, cc in (
+            ("in.indeed", "IN"), ("uk.indeed", "GB"), ("ca.indeed", "CA"), ("au.indeed", "AU"),
+            ("de.indeed", "DE"), ("sg.indeed", "SG"), ("ae.indeed", "AE"), ("ie.indeed", "IE"),
+            ("nz.indeed", "NZ"), ("fr.indeed", "FR"), ("www.indeed", "US"),
+        ):
+            if frag in host:
+                return cc
+    # Pingback co= query fallback only when host didn't resolve a market
+    try:
+        qs = parse_qs(urlparse(page_url or "").query)
+        co = (qs.get("co") or [""])[0].strip().upper()
+        if co in set(_COUNTRY_CODES.values()):
+            return co
+    except Exception:
+        pass
+    return ""
+
+
+def _home_country(profile: dict[str, Any]) -> str:
+    home = str(profile.get("country") or "").strip().lower()
+    return _COUNTRY_CODES.get(home, home.upper()[:2] if home else "")
+
+
+def _page_body_snippet(page: Page) -> str:
+    try:
+        val = page.evaluate("() => document.body ? document.body.innerText.slice(0, 1200) : ''")
+        return val if isinstance(val, str) else ""
+    except Exception:
+        return ""
+
+
+def _authorization_policy(
+    q_text: str,
+    page: Page,
+    profile: dict[str, Any],
+    listing_url: str = "",
+) -> str | None:
     """Answer 'authorized to work here?' from the profile's own country of record.
 
-    Only ever returns a truthful verdict: yes when the job's market is the country the
-    profile states, no otherwise. A 'no' means the application is ineligible, so the
-    caller skips the job instead of submitting a self-disqualifying claim or inventing a
-    'yes' that would surface at offer stage.
+    Handles wording like 'Are you authorized to work in India without visa sponsorship?'
+    on SmartApply's /form/ooc-question module as well as regional host context passed via
+    ``listing_url`` when SmartApply was opened through www.indeed.com/viewjob.
     """
     q = (q_text or "").lower()
-    if "sponsor" in q or not any(m in q for m in _AUTH_MARKERS):
+    if not any(m in q for m in _AUTH_MARKERS):
         return None
-    job_cc = _job_country(page.url)
-    home = str(profile.get("country") or "").strip().lower()
-    home_cc = _COUNTRY_CODES.get(home, home.upper()[:2] if home else "")
+    if "sponsor" in q and "without" not in q:
+        return None
+    page_text = _page_body_snippet(page)
+    page_url = page.url if isinstance(getattr(page, "url", ""), str) else ""
+    job_cc = _job_country(page_url, listing_url=listing_url, q_text=q_text, page_text=page_text)
+    home_cc = _home_country(profile)
     if not job_cc or not home_cc:
         return None
     return "Yes" if job_cc == home_cc else "No"
+
+
+def _is_home_country_sponsorship_no(
+    q_text: str,
+    page: Page,
+    profile: dict[str, Any],
+    listing_url: str = "",
+) -> bool:
+    """Return True when a pure visa-sponsorship question explicitly targets the candidate's home country."""
+    q = (q_text or "").lower()
+    if "sponsor" not in q or any(m in q for m in _AUTH_MARKERS):
+        return False
+    page_url = page.url if isinstance(getattr(page, "url", ""), str) else ""
+    page_text = _page_body_snippet(page)
+    job_cc = _job_country(page_url, listing_url=listing_url, q_text=q_text, page_text=page_text)
+    home_cc = _home_country(profile)
+    return bool(job_cc and home_cc and job_cc == home_cc)
 
 
 def _is_rate_limited(page: Page) -> bool:
@@ -807,6 +963,21 @@ def _is_submitted(page: Page, baseline: SubmissionBaseline | None = None) -> boo
         return False
 
 
+def _dismiss_portal_overlays(page: Page) -> None:
+    """Clear cookie banners and empty <ifl-portal> elements that intercept card clicks."""
+    dismiss_cookie_consent(page)
+    try:
+        page.evaluate(
+            """() => {
+              document.querySelectorAll('ifl-portal').forEach(p => {
+                if (!(p.innerText || '').trim()) p.remove();
+              });
+            }"""
+        )
+    except Exception:
+        pass
+
+
 def apply_to_job(
     page: Page,
     target: str,
@@ -814,47 +985,49 @@ def apply_to_job(
     profile: dict[str, Any] | None = None,
     send: bool = False,
     answers_path: str | None = "answers.json",
-    max_steps: int = 10,
+    max_steps: int = 15,
     job_title: str = "",
     company: str = "",
     assisted: bool = False,
     never_skip: bool = False,
     csv_path: str | Path = "applications.csv",
+    listing_url: str = "",
     **_kwargs: Any,
 ) -> dict[str, Any]:
     """Open an Indeed job or SmartApply URL and run dry-run or live multi-step submission."""
     prof = profile or {}
-    job_id = extract_job_id_from_url(target) or ""
+    job_id = extract_job_id_from_url(target) or extract_job_id_from_url(listing_url) or ""
     is_smartapply = "smartapply.indeed.com" in (target or "").lower()
     url = target if (target or "").startswith("http") else f"https://www.indeed.com/viewjob?jk={target}"
+    market_url = listing_url or url
 
-    _gate = company_guard_reason(company, csv_path, title=job_title, url=url)
+    _gate = company_guard_reason(company, csv_path, title=job_title, url=market_url)
     if _gate:
-        return {"status": "skipped", "reason": _gate, "application_id": "", "url": url, "company": company}
+        return {"status": "skipped", "reason": _gate, "application_id": "", "url": market_url, "company": company}
 
     if not send:
         return {
             "status": "ready",
             "reason": "",
             "application_id": "",
-            "url": url,
+            "url": market_url,
             "company": company,
-            "payload": {"job_id": job_id, "title": job_title, "company": company, "url": url, "smartapply": is_smartapply},
+            "payload": {"job_id": job_id, "title": job_title, "company": company, "url": market_url, "smartapply": is_smartapply},
         }
 
     page.goto(url, wait_until="domcontentloaded", timeout=30000)
     page.wait_for_timeout(1200)
-    # SmartApply is a React SPA that mounts well after DOMContentLoaded — the
-    # contact-info module was measured appearing ~15s in. Without this wait every
-    # step looks empty and the walk reports "modal_incomplete_after_submit".
+    # SmartApply is a React SPA whose preflight-check or form controls mount after DOMContentLoaded.
     try:
         page.wait_for_selector(
-            'input[name="names-first-name"], input[name*="first" i], form input',
-            timeout=25000,
+            'input[name="names-first-name"], input[name*="first" i], form input, '
+            'button:has-text("Continue"), button[data-testid*="submit-application"], '
+            '[data-testid="viewjob-indeed-apply"], [data-testid="viewjob-apply"]',
+            timeout=12000,
         )
     except Exception:
         pass
-    page.wait_for_timeout(600)
+    page.wait_for_timeout(500)
 
     if is_blocked(page):
         return {"status": "skipped", "reason": "blocked_captcha", "url": page.url, "company": company}
@@ -864,29 +1037,50 @@ def apply_to_job(
 
     # If started on /viewjob, inspect apply trigger before stepping SmartApply
     if not is_smartapply:
-        if page.locator('[data-testid="viewjob-indeed-apply"], button:has-text("Apply now"), a:has-text("Apply with Indeed")').count() == 0:
+        trigger_sel = (
+            '[data-testid="viewjob-indeed-apply"], a:has-text("Apply with Indeed"), '
+            'button:has-text("Apply with Indeed"):not([disabled]), button:has-text("Apply now"):not([disabled])'
+        )
+        # Regional hosts (e.g. in.indeed.com) can leave viewjob-indeed-apply-loading disabled; wait briefly then try www.
+        if page.locator('[data-testid="viewjob-indeed-apply-loading"]').count() > 0:
+            try:
+                page.wait_for_selector(trigger_sel, timeout=2000)
+            except Exception:
+                pass
+        if (
+            page.locator(trigger_sel).count() == 0
+            and page.locator('[data-testid="viewjob-apply"]').count() == 0
+            and job_id
+            and "www.indeed.com" not in (page.url or "").lower()
+        ):
+            page.goto(f"https://www.indeed.com/viewjob?jk={job_id}", wait_until="domcontentloaded", timeout=30000)
+            try:
+                page.wait_for_selector(f'{trigger_sel}, [data-testid="viewjob-apply"]', timeout=4000)
+            except Exception:
+                pass
+        if page.locator(trigger_sel).count() == 0:
             ext = page.locator('[data-testid="viewjob-apply"]').first
             offsite_url = (ext.get_attribute("href") or "") if ext.count() > 0 else ""
             if offsite_url and "secure.indeed.com/auth" in offsite_url:
-                return {"status": "skipped", "reason": "login_required", "url": url, "company": company}
+                return {"status": "skipped", "reason": "login_required", "url": market_url, "company": company}
             return {
                 "status": "skipped",
                 "reason": "unavailable_offsite_ats",
-                "url": url,
+                "url": market_url,
                 "company": company,
                 "offsite_url": offsite_url,
             }
-        trigger = page.locator('[data-testid="viewjob-indeed-apply"], a:has-text("Apply with Indeed"), button:has-text("Apply now")').first
+        trigger = page.locator(trigger_sel).first
         href = trigger.get_attribute("href") or ""
         if href:
             page.goto(href, wait_until="domcontentloaded", timeout=30000)
         else:
-            trigger.click()
+            try:
+                trigger.click(timeout=5000)
+            except PlaywrightError:
+                trigger.evaluate("el => el.click()")
         page.wait_for_timeout(1400)
 
-    # The apply flow often opens its own tab. Driving the original page reloads the
-    # module and loses its state — and worse, the confirmation lands in the tab we are
-    # not watching, so a real submission gets recorded as a failure.
     page = _await_apply_tab(page)
 
     if is_blocked(page):
@@ -897,127 +1091,132 @@ def apply_to_job(
     submit_clicked = False
     submit_baseline: SubmissionBaseline | None = None
     for _step in range(max_steps):
-        # Success first: a confirmation page must never be read as "already applied".
-        if submit_clicked and _is_submitted_anywhere(page, baseline=submit_baseline):
-            evidence.save_submission_evidence(page, url, "indeed", "indeed_submitted")
-            return {"status": "submitted", "reason": "", "application_id": job_id, "url": url, "company": company}
-        if _already_applied(page):
-            return {
-                "status": "skipped",
-                "reason": "already_applied",
-                "application_id": job_id,
-                "url": url,
-                "company": company,
-            }
-        if is_blocked(page):
-            return {"status": "blocked", "reason": "blocked_captcha", "url": page.url, "company": company}
-        if _is_rate_limited(page):
-            return {"status": "blocked", "reason": "rate_limited", "url": page.url, "company": company}
-
-        root = _resolve_apply_root(page)
-        ok, err_reason = _fill_smartapply_step(
-            root=root,
-            page=page,
-            answer_bank=answer_bank,
-            profile=prof,
-            never_skip=never_skip,
-            answers_path=answers_path,
-            job_title=job_title,
-            company=company,
-        )
-        if not ok:
-            return {"status": "skipped", "reason": err_reason, "url": url, "company": company}
-
-        if assisted:
-            # Hand the step to the human immediately. Clicking Continue here is what
-            # made this look like a broken driver: the transition is reCAPTCHA-gated,
-            # so the click re-renders the same module until max_steps is exhausted.
-            return {
-                "status": "awaiting_submit",
-                "reason": "step_filled_hand_off",
-                "application_id": job_id,
-                "url": page.url,
-                "company": company,
-            }
-
-        submit_btn = root.locator(
-            'button[data-testid*="submit-application"], button:has-text("Submit your application"), button:has-text("Submit application")'
-        ).first
-        if submit_btn.count() > 0 and submit_btn.is_visible():
-            dismiss_cookie_consent(page)
-            submit_baseline = capture_submission_baseline(root, page)
-            clicked = False
-            try:
-                submit_btn.scroll_into_view_if_needed(timeout=2500)
-                submit_btn.click(timeout=6000)
-                clicked = True
-            except PlaywrightError:
-                # A pointer-intercepted button (overlay, sticky footer) still accepts a
-                # direct DOM click. Measured on SimplyHired's handed-off review module,
-                # where the normal click timed out on every job.
-                try:
-                    submit_btn.evaluate("el => el.click()")
-                    clicked = True
-                except PlaywrightError:
-                    clicked = False
-            if not clicked:
+        try:
+            # Success first: a confirmation page must never be read as "already applied".
+            if submit_clicked and _is_submitted_anywhere(page, baseline=submit_baseline):
+                evidence.save_submission_evidence(page, market_url, "indeed", "indeed_submitted")
+                return {"status": "submitted", "reason": "", "application_id": job_id, "url": market_url, "company": company}
+            if _already_applied(page):
                 return {
-                    "status": "failed",
-                    "reason": "submit_click_intercepted",
+                    "status": "skipped",
+                    "reason": "already_applied",
+                    "application_id": job_id,
+                    "url": market_url,
+                    "company": company,
+                }
+            if is_blocked(page):
+                return {"status": "blocked", "reason": "blocked_captcha", "url": page.url, "company": company}
+            if _is_rate_limited(page):
+                return {"status": "blocked", "reason": "rate_limited", "url": page.url, "company": company}
+
+            root = _resolve_apply_root(page)
+            ok, err_reason = _fill_smartapply_step(
+                root=root,
+                page=page,
+                answer_bank=answer_bank,
+                profile=prof,
+                never_skip=never_skip,
+                answers_path=answers_path,
+                job_title=job_title,
+                company=company,
+                listing_url=market_url,
+            )
+            if not ok:
+                return {"status": "skipped", "reason": err_reason, "url": market_url, "company": company}
+
+            if assisted:
+                return {
+                    "status": "awaiting_submit",
+                    "reason": "step_filled_hand_off",
+                    "application_id": job_id,
                     "url": page.url,
                     "company": company,
                 }
-            submit_clicked = True
-            page.wait_for_timeout(2500)
-            if _is_submitted_anywhere(page, baseline=submit_baseline):
-                evidence.save_submission_evidence(page, url, "indeed", "indeed_submitted")
-                return {"status": "submitted", "reason": "", "application_id": job_id, "url": url, "company": company}
-            if is_blocked(page):
-                return {"status": "blocked", "reason": "captcha_after_submit", "url": page.url, "company": company}
-            err_text = extract_visible_validation_error(root, page)
-            if err_text:
-                return {"status": "failed", "reason": f"indeed_validation: {err_text}", "url": page.url, "company": company}
-            continue
 
-        # One visible Continue among many hidden responsive duplicates: `.first` can be
-        # an invisible copy, which made the step look unadvanceable (modal_incomplete).
-        next_btn = None
-        for cand in root.locator(
-            'button[data-testid="continue-button"], button:has-text("Continue"), '
-            'button:has-text("Review your application"), button:has-text("Next")'
-        ).all():
-            try:
-                if cand.is_visible() and cand.is_enabled():
-                    next_btn = cand
-                    break
-            except Exception:
-                continue
-        if next_btn is not None:
-            try:
-                next_btn.click(timeout=5000)
-            except Exception:
+            submit_btn = root.locator(
+                'button[data-testid*="submit-application"], button:has-text("Submit your application"), button:has-text("Submit application")'
+            ).first
+            if submit_btn.count() > 0 and submit_btn.is_visible():
+                dismiss_cookie_consent(page)
+                submit_baseline = capture_submission_baseline(root, page)
+                clicked = False
                 try:
-                    next_btn.evaluate("el => el.click()")
+                    submit_btn.scroll_into_view_if_needed(timeout=2500)
+                    submit_btn.click(timeout=6000)
+                    clicked = True
+                except PlaywrightError:
+                    try:
+                        submit_btn.evaluate("el => el.click()")
+                        clicked = True
+                    except PlaywrightError:
+                        clicked = False
+                if not clicked:
+                    return {
+                        "status": "failed",
+                        "reason": "submit_click_intercepted",
+                        "url": page.url,
+                        "company": company,
+                    }
+                submit_clicked = True
+                page.wait_for_timeout(2500)
+                if _is_submitted_anywhere(page, baseline=submit_baseline):
+                    evidence.save_submission_evidence(page, market_url, "indeed", "indeed_submitted")
+                    return {"status": "submitted", "reason": "", "application_id": job_id, "url": market_url, "company": company}
+                if is_blocked(page):
+                    return {"status": "blocked", "reason": "captcha_after_submit", "url": page.url, "company": company}
+                err_text = extract_visible_validation_error(root, page)
+                if err_text:
+                    return {"status": "failed", "reason": f"indeed_validation: {err_text}", "url": page.url, "company": company}
+                continue
+
+            next_btn = None
+            for cand in root.locator(
+                'button[data-testid="continue-button"], button:has-text("Continue"), '
+                'button:has-text("Review your application"), button:has-text("Next")'
+            ).all():
+                try:
+                    if cand.is_visible() and cand.is_enabled():
+                        next_btn = cand
+                        break
+                except Exception:
+                    continue
+            if next_btn is not None:
+                pre_url = page.url or ""
+                try:
+                    next_btn.click(timeout=5000)
+                except Exception:
+                    try:
+                        next_btn.evaluate("el => el.click()")
+                    except Exception:
+                        pass
+                # SmartApply transitions can run async (reCAPTCHA / location save) before URL changes.
+                for _ in range(9):
+                    page.wait_for_timeout(600)
+                    if (page.url or "") != pre_url:
+                        break
+                    if root.locator('button[data-testid*="submit-application"], button:has-text("Submit your application")').count() > 0:
+                        break
+                try:
+                    page.wait_for_selector("form input, fieldset, [data-testid], button:has-text('Submit')", timeout=6000)
                 except Exception:
                     pass
-            page.wait_for_timeout(1500)
-            # Each module is its own mount; give it time to paint before the next
-            # inspection pass, otherwise fields are read as empty.
-            try:
-                page.wait_for_selector("form input, fieldset, [data-testid]", timeout=12000)
-            except Exception:
-                pass
-            page.wait_for_timeout(900)
-            continue
+                page.wait_for_timeout(400)
+                continue
 
-        break
+            break
+        except PlaywrightError as exc:
+            if "has been closed" in str(exc).lower():
+                if submit_clicked:
+                    return {"status": "submission_unknown", "reason": "apply_tab_closed_after_submit", "url": market_url, "company": company}
+                return {"status": "failed", "reason": "apply_tab_closed", "url": market_url, "company": company}
+            raise
 
     if submit_clicked and _is_submitted_anywhere(page, baseline=submit_baseline):
-        evidence.save_submission_evidence(page, url, "indeed", "indeed_submitted")
-        return {"status": "submitted", "reason": "", "application_id": job_id, "url": url, "company": company}
+        evidence.save_submission_evidence(page, market_url, "indeed", "indeed_submitted")
+        return {"status": "submitted", "reason": "", "application_id": job_id, "url": market_url, "company": company}
     if submit_clicked:
-        return {"status": "submission_unknown", "reason": "modal_incomplete_after_submit", "url": url, "company": company}
-    return {"status": "skipped", "reason": "modal_incomplete_after_submit", "url": url, "company": company}
+        return {"status": "submission_unknown", "reason": "modal_incomplete_after_submit", "url": market_url, "company": company}
+    return {"status": "skipped", "reason": "modal_incomplete_after_submit", "url": market_url, "company": company}
 
 
 def search_jobs(
@@ -1184,11 +1383,13 @@ def apply_from_search_pages(
                           return {
                             title: (titleEl?.innerText || el.innerText || '').trim(),
                             company: (compEl?.innerText || '').trim(),
+                            cardText: (box?.innerText || '').trim(),
                           };
                         }"""
                     )
                     title = str(container_meta.get("title") or "")
                     company = str(container_meta.get("company") or "")
+                    card_easily_apply = "easily apply" in str(container_meta.get("cardText") or "").lower()
                     dedupe_key = _job_dedupe_key(title, company)
                     if dedupe_key in seen or not _matches_ai_title(title, title_keywords):
                         seen.add(jk)
@@ -1213,11 +1414,23 @@ def apply_from_search_pages(
                             on_result(res)
                         continue
 
-                    card.scroll_into_view_if_needed()
-                    card.click(timeout=5000)
+                    _dismiss_portal_overlays(page)
+                    click_target = page.locator(f'a[data-jk="{jk}"]').first
+                    if click_target.count() == 0:
+                        click_target = card
+                    click_target.scroll_into_view_if_needed()
+                    try:
+                        click_target.click(timeout=4000)
+                    except PlaywrightError:
+                        _dismiss_portal_overlays(page)
+                        click_target.click(force=True, timeout=4000)
                     page.wait_for_timeout(1200)
 
-                    pane = page.locator("#jobsearch-ViewjobPaneWrapper, main").last
+                    pane = (
+                        page.locator("#jobsearch-ViewjobPaneWrapper").last
+                        if page.locator("#jobsearch-ViewjobPaneWrapper").count() > 0
+                        else page
+                    )
                     if pane.locator('button:has-text("Applied"), span:has-text("Applied")').count() > 0:
                         res = {
                             "job_id": jk,
@@ -1233,12 +1446,19 @@ def apply_from_search_pages(
                             on_result(res)
                         continue
 
-                    ea_btn = pane.locator('[data-testid="viewjob-indeed-apply"], a:has-text("Apply with Indeed")').first
-                    if ea_btn.count() == 0:
+                    ea_btn = pane.locator(
+                        '[data-testid="viewjob-indeed-apply"], a:has-text("Apply with Indeed"), '
+                        'button:has-text("Apply with Indeed"):not([disabled]), button:has-text("Apply now"):not([disabled])'
+                    ).first
+                    ea_loading = pane.locator('[data-testid="viewjob-indeed-apply-loading"]').count() > 0
+                    if ea_btn.count() == 0 and not (
+                        (ea_loading or card_easily_apply)
+                        and "www.indeed.com" not in base_url.lower()
+                        and pane.locator('[data-testid="viewjob-apply"]').count() == 0
+                    ):
                         ext_btn = pane.locator('[data-testid="viewjob-apply"]').first
                         offsite_url = (ext_btn.get_attribute("href") or "") if ext_btn.count() > 0 else ""
-                        # Direct Career Apply: click through to the employer's own application
-                        # page (the offsite target) and apply there via its ATS driver.
+                        # Direct Career Apply: follow /applystart redirect before ATS dispatch.
                         direct_res: dict[str, Any] | None = None
                         if offsite_url and send and not assisted:
                             try:
@@ -1250,12 +1470,22 @@ def apply_from_search_pages(
                                         wait_fn()
                                     _off_tab = page.context.new_page()
                                     try:
+                                        target_ext_url = offsite_url
+                                        if any(frag in offsite_url.lower() for frag in ("indeed.com/applystart", "indeed.com/rc/clk")):
+                                            try:
+                                                _off_tab.goto(offsite_url, wait_until="domcontentloaded", timeout=25000)
+                                                _off_tab.wait_for_timeout(2200)
+                                                landed = (_off_tab.url or "").strip()
+                                                if landed and "indeed.com/" not in landed.lower():
+                                                    target_ext_url = landed
+                                            except Exception:
+                                                pass
                                         direct_res = apply_direct_job(
                                             page=_off_tab,
                                             job={
                                                 "title": title,
                                                 "company": company,
-                                                "external_url": offsite_url,
+                                                "external_url": target_ext_url,
                                                 "listing_url": view_url,
                                                 "source": "indeed",
                                                 "job_id": jk,
@@ -1316,7 +1546,15 @@ def apply_from_search_pages(
                             on_result(res)
                         continue
 
-                    smart_href = (ea_btn.get_attribute("href") or "").strip() or view_url
+                    smart_href = ""
+                    if ea_btn.count() > 0:
+                        smart_href = (ea_btn.get_attribute("href") or "").strip()
+                    if not smart_href:
+                        smart_href = (
+                            f"https://www.indeed.com/viewjob?jk={jk}"
+                            if (ea_loading or card_easily_apply) and "www.indeed.com" not in base_url.lower()
+                            else view_url
+                        )
                     if not send:
                         res = {
                             "job_id": jk,
@@ -1349,6 +1587,7 @@ def apply_from_search_pages(
                             job_title=title,
                             company=company,
                             assisted=assisted,
+                            listing_url=view_url,
                         )
                         # In assisted mode the filled form must stay on screen for
                         # the human to review and submit; closing the tab would

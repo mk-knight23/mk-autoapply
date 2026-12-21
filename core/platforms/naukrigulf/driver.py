@@ -116,22 +116,26 @@ def complete_profile_gate(page: Any) -> bool:
     return False
 
 
-def _find_apply_button(page: Any) -> Any | None:
-    try:
-        btn = page.locator("button:has-text('Easy Apply')").first
-        if btn.count():
-            return btn
-    except Exception:
-        pass
-    try:
-        for b in page.locator("button").all():
-            try:
-                if re.match(r"^\s*Apply(\s+now)?\s*$", (b.inner_text() or "").strip(), re.I) and b.is_visible():
-                    return b
-            except Exception:
-                continue
-    except Exception:
-        pass
+def _find_apply_button(page: Any, timeout_s: float = 8.0) -> Any | None:
+    """Poll for the Apply / Easy Apply button (the page hydrates after domcontentloaded)."""
+    deadline = time.time() + timeout_s
+    while time.time() < deadline:
+        try:
+            btn = page.locator("button:has-text('Easy Apply')").first
+            if btn.count() and btn.is_visible():
+                return btn
+        except Exception:
+            pass
+        try:
+            for b in page.locator("button").all():
+                try:
+                    if re.match(r"^\s*Apply(\s+now)?\s*$", (b.inner_text() or "").strip(), re.I) and b.is_visible():
+                        return b
+                except Exception:
+                    continue
+        except Exception:
+            pass
+        time.sleep(0.5)
     return None
 
 
@@ -189,11 +193,22 @@ def apply_from_queue(
         except Exception:
             years = 3
 
+        # 0) fast ledger check — closed companies are skipped WITHOUT opening their page
+        pre_guard = company_guard.guard_reason(
+            company, csv_path=csv_path, title=title, url=url, job_id=job_id, platform="naukrigulf",
+        )
+        if pre_guard:
+            counts["skipped"] += 1
+            log_application(platform="naukrigulf", job_id=job_id, title=title, company=company, url=url,
+                            status="skipped", reason=pre_guard, csv_path=str(csv_path))
+            print(f"[NG skip] {title[:45]} @ {company[:20]} ({pre_guard})", flush=True)
+            continue
+
         # 1) open the job page and run no-attempt eligibility checks before any claim/click
         try:
-            time.sleep(random.uniform(2.0, 4.5))
+            time.sleep(random.uniform(1.5, 3.5))
             page.goto(url, wait_until="domcontentloaded", timeout=45000)
-            page.wait_for_timeout(2200)
+            page.wait_for_timeout(2000)
             pre_body = page.locator("body").first.inner_text(timeout=5000)
         except Exception as exc:
             msg = str(exc).splitlines()[0][:100]

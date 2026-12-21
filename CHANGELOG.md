@@ -1,3 +1,18 @@
+## [1.0.37] — 2026-12-21
+
+### NaukriGulf apply-flow research findings applied
+
+- Researched the live site: Applied Jobs page (`/mnj/userProfile/whtma`) shows 14 applied
+  (8 Easy / 6 External) all "Application Submitted" — our submissions are genuine.
+  `myHome` "Applies (50)" recommendations are mostly 5–10 yr roles vs profile 3 yrs.
+- `_find_apply_button` now polls up to 8 s for the hydrated `Apply` / `Easy Apply` button
+  — fixes the false `no_apply_button` skips (Murphy AI, Crucifer) caused by checking
+  before React renders the button.
+- Fast pre-claim ledger check: closed companies are skipped WITHOUT opening their job
+  page (queue sweeps sped up ~5×; privacy/no extra load).
+- NaukriGulf + Indeed supervisors relaunched (5 platforms live: naukrigulf, indeed,
+  ziprecruiter, mygreenhouse, simplyhired).
+
 ## [1.0.36] — 2026-12-21
 
 ### NaukriGulf rate-limit resilience
