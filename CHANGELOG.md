@@ -1,3 +1,11 @@
+## [1.0.31] — 2026-12-21
+
+### SmartRecruiters OneClick UI CTA, multi-step wizard & public feed URL fix
+
+- **SmartRecruiters Public Feed URLs (`core/platforms/ats_secondary/client.py`, `core/platforms/ats/smartrecruiters.py`)**:
+  - Updated `smartrecruiters_feed()` to emit interactive `https://jobs.smartrecruiters.com/{company}/{id}` URLs instead of JSON API endpoints, and added `_normalize_smartrecruiters_url()` in `smartrecruiters.py` so legacy queued `api.smartrecruiters.com` URLs resolve seamlessly.
+  - Added `#st-apply`, `a[href*="oneclick-ui"]`, OneClick UI multi-step `footer-next` transition, and `<oc-button>`/`<spl-button>` submit selectors.
+
 ## [1.0.30] — 2026-12-21
 
 ### Live run reliability fixes (ATS SmartRecruiters routing, start-date phrasing, clean supervisor exit)

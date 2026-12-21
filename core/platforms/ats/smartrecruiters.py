@@ -34,10 +34,20 @@ _CONFIRM_RE = re.compile(
 )
 _SMARTRECRUITERS_SUBMIT_SELECTORS = (
     'button[data-test="submit-application"]',
+    'oc-button[data-test*="submit"], spl-button[data-test*="submit"]',
+    'oc-button:has-text("Submit"), spl-button:has-text("Submit")',
     'button[type="submit"]:has-text("Submit")',
     'button:has-text("Submit application")',
     'input[type="submit"]',
 )
+
+
+def _normalize_smartrecruiters_url(job_url: str) -> str:
+    """Convert SmartRecruiters public JSON API URLs into the interactive web posting URL."""
+    m = re.match(r"^https?://api\.smartrecruiters\.com/v1/companies/([^/]+)/postings/([^/?#]+)", (job_url or "").strip(), re.I)
+    if m:
+        return f"https://jobs.smartrecruiters.com/{m.group(1)}/{m.group(2)}"
+    return (job_url or "").strip()
 
 
 def _extract_company_from_url(job_url: str) -> str:
@@ -82,11 +92,11 @@ def apply_to_job(
     company: str = "",
 ) -> dict[str, Any]:
     """Navigate to a SmartRecruiters application page, fill fields, and submit if send=True."""
-    target_url = job_url.strip()
+    target_url = _normalize_smartrecruiters_url(job_url)
     goto_with_retry(page, target_url)
     try:
         page.wait_for_selector(
-            'form, input[name="firstName"], a[data-test="apply-button"], button:has-text("I\'m interested")',
+            'form, input[name="firstName"], #st-apply, a[href*="oneclick-ui"], a[data-test="apply-button"], oc-button[data-test="footer-next"]',
             timeout=5000,
         )
     except PlaywrightError:
@@ -105,16 +115,24 @@ def apply_to_job(
 
     if find_visible_submit_button(page, _SMARTRECRUITERS_SUBMIT_SELECTORS) is None:
         apply_cta = page.locator(
-            'a[data-test="apply-button"], button:has-text("I\'m interested"), a:has-text("I\'m interested"), a[href*="/application"]'
+            '#st-apply, a[href*="oneclick-ui"], a[data-test="apply-button"], a[href*="/application"]'
         ).first
         if apply_cta.count() and apply_cta.is_visible():
             try:
                 apply_cta.click()
-                page.wait_for_timeout(1000)
+                page.wait_for_timeout(1200)
+            except PlaywrightError:
+                pass
+        else:
+            interested = page.get_by_role("link", name=re.compile("interested|apply", re.I)).first
+            try:
+                if interested.count() and interested.is_visible():
+                    interested.click()
+                    page.wait_for_timeout(1200)
             except PlaywrightError:
                 pass
 
-    comp = company or _extract_company_from_url(job_url)
+    comp = company or _extract_company_from_url(target_url)
     title = job_title
     if not title:
         try:
@@ -140,6 +158,28 @@ def apply_to_job(
 
     if is_visible_captcha(page):
         return {"status": "blocked", "reason": "captcha_challenge", "url": job_url, "filled": filled}
+
+    if find_visible_submit_button(page, _SMARTRECRUITERS_SUBMIT_SELECTORS) is None:
+        next_btn = page.locator('oc-button[data-test="footer-next"], spl-button:has-text("Next"), button:has-text("Next")').first
+        if next_btn.count() and next_btn.is_visible() and not first_empty_required(page):
+            try:
+                next_btn.click()
+                page.wait_for_timeout(1200)
+                ok2, filled2, skip2 = fill_form_fields(
+                    page,
+                    page,
+                    answer_bank,
+                    profile,
+                    answers_path=answers_path,
+                    job_title=title,
+                    company=comp,
+                    require_all_required=False,
+                )
+                filled += filled2
+                if not ok2:
+                    return {"status": "skipped", "reason": skip2 or "form_incomplete", "url": job_url, "filled": filled}
+            except PlaywrightError:
+                pass
 
     empty_required = first_empty_required(page)
     if empty_required:

@@ -186,8 +186,13 @@ class TestV1028Upgrades(unittest.TestCase):
 
     def test_smartrecruiters_registered_and_runner_modularized(self) -> None:
         from core.common.form_filler import _option_matches, resolve_field_answer
+        from core.platforms.ats.smartrecruiters import _normalize_smartrecruiters_url
 
         self.assertTrue(is_supported_ats("smartrecruiters"))
+        self.assertEqual(
+            _normalize_smartrecruiters_url("https://api.smartrecruiters.com/v1/companies/CDPROJEKTRED/postings/744000165"),
+            "https://jobs.smartrecruiters.com/CDPROJEKTRED/744000165",
+        )
         for fn in (_run_card_board, run_dice, run_builtin, run_linkedin, run_mygreenhouse, run_aggregator):
             self.assertTrue(callable(fn))
         self.assertLess(len(Path("scripts/run.py").read_text(encoding="utf-8").splitlines()), 1450)

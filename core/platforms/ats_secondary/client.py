@@ -65,7 +65,7 @@ def smartrecruiters_feed(company: str, limit: int = 100) -> list[dict[str, str]]
     for it in data.get("content") or []:
         title = str(it.get("name") or "").strip()
         jid = str(it.get("id") or "").strip()
-        url = str(it.get("ref") or f"https://jobs.smartrecruiters.com/{company}/{jid}").strip()
+        url = f"https://jobs.smartrecruiters.com/{company}/{jid}" if jid else str(it.get("ref") or "").strip()
         if not title or not jid:
             continue
         loc = it.get("location") or {}
