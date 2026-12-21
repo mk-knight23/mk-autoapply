@@ -1,4 +1,4 @@
-## [1.0.38] — 2026-12-21
+## [1.0.39] — 2026-12-21
 
 ### NaukriGulf deep research → API-first applier + docs
 

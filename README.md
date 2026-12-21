@@ -20,7 +20,7 @@ records proof — across job boards and employer ATS platforms.
 **Live showcase:** https://mk-knight23.github.io/mk-autoapply/ — gold & sky-blue telemetry
 console built straight from `applications.csv` (snapshot refreshed 2026-12-21).
 
-**Version:** `v1.0.38` — Indeed India SmartApply, Direct ATS redirect, and rate-limit cooldown fixes (2026-12-21). Authoritative source:
+**Version:** `v1.0.39` — NaukriGulf API-first applier (spapply/v2), fast ledger prefilter, tab resilience (2026-12-21). Authoritative source:
 the repo-root [`VERSION`](VERSION); parity checked by
 `scripts/ops/version_sync.py --check`. Release history: [`CHANGELOG.md`](CHANGELOG.md) ·
 process: [`docs/RELEASE_PROCESS.md`](docs/RELEASE_PROCESS.md).

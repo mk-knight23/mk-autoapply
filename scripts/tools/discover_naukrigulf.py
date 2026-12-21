@@ -100,7 +100,7 @@ def main() -> int:
         return args[args.index(name) + 1] if name in args else default
 
     keywords = [k.strip() for k in (arg("--keywords", "") or "").split(",") if k.strip()] or list(DEFAULT_KEYWORDS)
-    locations = [l.strip() for l in (arg("--locations", "") or "").split(",") if l.strip()] or list(DEFAULT_LOCATIONS)
+    locations = [loc.strip() for loc in (arg("--locations", "") or "").split(",") if loc.strip()] or list(DEFAULT_LOCATIONS)
     limit = int(arg("--limit", "150") or 150)
     max_pages = int(arg("--max-pages", "3") or 3)
 
