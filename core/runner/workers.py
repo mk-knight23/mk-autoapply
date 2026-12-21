@@ -594,14 +594,34 @@ def run_naukrigulf(
     from core.platforms.naukrigulf import driver as ng
 
     target = int(target_sent or 100)
-    # Refresh the queue first so every run works on fresh companies.
+    # Refresh the queue only when fresh (unblocked) queued jobs run low — discovery is slow
+    # and heavy, so it must not run before every apply pass.
     try:
+        import json as _json
         import subprocess as _sp
         import sys as _sys
 
-        disc = Path(__file__).resolve().parent.parent.parent / "scripts" / "tools" / "discover_naukrigulf.py"
-        if disc.exists():
-            _sp.run([_sys.executable, "-u", str(disc), "--limit", "150", "--max-pages", "3"], timeout=480, check=False)
+        qpath = Path(queue_dir) / "portal_naukrigulf.jsonl"
+        free = 0
+        if qpath.exists():
+            idx = company_guard._applied_index("applications.csv")
+            blocked = set(idx["by_company_id"]) | set(idx["by_company_attempted"])
+            for line in qpath.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    try:
+                        rec = _json.loads(line)
+                    except Exception:
+                        continue
+                    ids = company_guard.company_identifiers(rec.get("company", ""), rec.get("url", ""))
+                    if not any(i in blocked for i in ids):
+                        free += 1
+        if free < 20:
+            disc = Path(__file__).resolve().parent.parent.parent / "scripts" / "tools" / "discover_naukrigulf.py"
+            if disc.exists():
+                print(f"[naukrigulf] fresh queue low ({free}) — refreshing discovery", flush=True)
+                _sp.run([_sys.executable, "-u", str(disc), "--limit", "100", "--max-pages", "2"], timeout=480, check=False)
+        else:
+            print(f"[naukrigulf] {free} fresh queued jobs — skipping discovery", flush=True)
     except Exception as _exc:  # noqa: BLE001 - discovery must never break applying
         print(f"[naukrigulf] discovery skipped: {str(_exc)[:100]}", flush=True)
     with get_context_fn(profile_dir=profile_dir, headless=False, port=cdp_port, keep_open=True) as (_ctx, page):

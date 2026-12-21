@@ -17,7 +17,9 @@ Per job, in the logged-in persistent Chrome session:
 from __future__ import annotations
 
 import json
+import random
 import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +27,8 @@ from core.common import company_guard
 from core.common.logger import get_submitted_job_ids, log_application
 
 SUBMITTED_MARKER = "successfully applied"
+COOLDOWN_PATH = Path("logs/naukrigulf_cooldown.txt")
+COOLDOWN_SECONDS = 15 * 60
 
 _EXP_RE = re.compile(r"experience\s*\n?\s*(\d+)\s*-\s*(\d+)\s*years", re.I)
 _EXPIRED_MARKERS = (
@@ -143,6 +147,16 @@ def apply_from_queue(
 ) -> dict[str, int]:
     """Apply to queued NaukriGulf jobs up to ``target`` confirmed submissions."""
     counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
+    # Back off when NaukriGulf throttles us (network aborts) so the account isn't spammed.
+    try:
+        if COOLDOWN_PATH.exists():
+            age = time.time() - COOLDOWN_PATH.stat().st_mtime
+            if age < COOLDOWN_SECONDS:
+                print(f"[naukrigulf] cooling down ({int(COOLDOWN_SECONDS - age)}s left) — skipping pass.", flush=True)
+                return counts
+    except Exception:
+        pass
+    consecutive_nav_errors = 0
     qp = Path(queue_path)
     if not qp.exists():
         print(f"[naukrigulf] no queue at {qp}", flush=True)
@@ -177,6 +191,7 @@ def apply_from_queue(
 
         # 1) open the job page and run no-attempt eligibility checks before any claim/click
         try:
+            time.sleep(random.uniform(2.0, 4.5))
             page.goto(url, wait_until="domcontentloaded", timeout=45000)
             page.wait_for_timeout(2200)
             pre_body = page.locator("body").first.inner_text(timeout=5000)
@@ -185,10 +200,19 @@ def apply_from_queue(
             counts["failed"] += 1
             log_application(platform="naukrigulf", job_id=job_id, title=title, company=company, url=url,
                             status="failed", reason=f"naukrigulf_nav_error: {msg}", csv_path=str(csv_path))
-            if "has been closed" in msg.lower() or "targetclosed" in msg.lower():
-                print("[naukrigulf] browser page closed mid-run — aborting this pass.", flush=True)
-                break
+            low_msg = msg.lower()
+            if "has been closed" in low_msg or "targetclosed" in low_msg or "net::err" in low_msg or "nav_error" in low_msg:
+                consecutive_nav_errors += 1
+                if consecutive_nav_errors >= 3:
+                    try:
+                        COOLDOWN_PATH.parent.mkdir(parents=True, exist_ok=True)
+                        COOLDOWN_PATH.write_text(str(time.time()), encoding="utf-8")
+                    except Exception:
+                        pass
+                    print("[naukrigulf] network/browser errors — 15 min cooldown, aborting pass.", flush=True)
+                    break
             continue
+        consecutive_nav_errors = 0
         elig = eligibility_skip_reason(pre_body, years)
         if elig:
             counts["skipped"] += 1

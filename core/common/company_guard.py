@@ -64,6 +64,12 @@ _INFRA_FAILURE_MARKERS = (
     "page.evaluate: target page",
     "page.title: target page",
     "page.url: target page",
+    "net::err_",
+    "err_aborted",
+    "err_connection",
+    "err_timed_out",
+    "err_name_not_resolved",
+    "err_internet_disconnected",
 )
 
 # Discovery-level skips that never opened the employer's application form.

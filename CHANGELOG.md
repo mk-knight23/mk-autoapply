@@ -1,3 +1,21 @@
+## [1.0.36] — 2026-12-21
+
+### NaukriGulf rate-limit resilience
+
+- Discovery burst (100+ page loads) triggered a transient NaukriGulf throttle: 90 rows
+  logged `naukrigulf_nav_error: net::ERR_ABORTED`. Fixes:
+  - Network/browser infra failures (`net::err_*`, `err_aborted`, `err_connection`,
+    `err_timed_out`, `err_name_not_resolved`) are now company_guard infra markers → they
+    never burn a company (all 90 fresh jobs recovered as unblocked).
+  - Driver: polite 2–4.5 s pacing per job, abort pass + write a 15-minute cooldown
+    (`logs/naukrigulf_cooldown.txt`) after 3 consecutive network/browser errors; skips
+    the pass while the cooldown is active.
+  - Discovery now runs only when fewer than 20 fresh (unblocked) queued jobs exist, with
+    lighter bounds (`--limit 100 --max-pages 2`), so routine passes stop hammering the
+    site.
+- Fresh queue: 121 NaukriGulf jobs queued, **90 unblocked** (Stellar, Crucifer AI,
+  Fortinet, Talabat, Murphy AI …). Site reachable again in Chrome; session intact.
+
 ## [1.0.35] — 2026-12-21
 
 ### NaukriGulf auto-apply overhaul (why it stalled + fixes)
