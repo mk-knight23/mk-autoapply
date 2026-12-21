@@ -1,3 +1,15 @@
+## [1.0.29] — 2026-12-21
+
+### Live form-filler upgrades, Teamtailor Stimulus dropdowns & MyGreenhouse profile forwarding
+
+- **Teamtailor Stimulus Dropdown Support (`core/platforms/ats/teamtailor.py`, `core/common/form_filler.py`)**:
+  - Added `_fill_teamtailor_dropdowns()` to answer Teamtailor `data-common--dropdown-target="hiddenInput"` Stimulus controls via `trigger-dropdown` menu selection.
+  - Upgraded `_EMPTY_REQUIRED_JS` in `core/common/form_filler.py` to inspect outer question wrappers and validation attributes instead of returning bare `"INPUT"` for hidden Stimulus backing inputs.
+- **Screening Answer & Option Matching (`core/common/form_filler.py`, `core/platforms/mygreenhouse/driver.py`)**:
+  - Extended `_option_matches()` numeric range and `N+` year matching beyond `"3"` to any numeric years string (`"4-6 years"`, `"3+ years"`, en/em-dash ranges).
+  - Added privacy statement / candidate privacy acknowledgement rules and onboarding/start-date availability matching (`available to onboard`, `earliest start date`).
+  - Passed candidate `profile` into `generate_cover_letter()` inside `core/platforms/mygreenhouse/driver.py`.
+
 ## [1.0.28] — 2026-12-21
 
 ### Shared discovery distribution, SmartRecruiters ATS driver, combobox city isolation & runner modularization

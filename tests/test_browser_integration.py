@@ -396,3 +396,68 @@ class BrowserIntegrationSuite(unittest.TestCase):
         typed = page.evaluate("window.__typedValues")
         joined = " ".join(str(x) for x in typed).lower()
         self.assertNotIn("mumbai", joined)
+
+    def test_teamtailor_stimulus_dropdown_and_descriptive_required_label_chromium(self) -> None:
+        from core.platforms.ats import teamtailor
+
+        page = self._new_page()
+        tt_html = """
+        <html><body>
+          <h1>AI Platform Engineer</h1>
+          <form>
+            <input name="candidate[first_name]" aria-label="First name">
+            <input name="candidate[email]" aria-label="Email">
+            <div class="field">
+              <label>Are you open to relocation?*</label>
+              <div data-controller="common--dropdown">
+                <input class="sr-only" required="required" aria-hidden="true" data-common--dropdown-target="hiddenInput" id="hi_reloc">
+                <button type="button" id="trigger-dropdown-reloc" aria-haspopup="menu"
+                  onclick="document.getElementById('menu_reloc').style.display='block';">Select an option</button>
+                <div id="menu_reloc" style="display:none">
+                  <div role="menuitem" onclick="document.getElementById('hi_reloc').value='Yes';">Yes</div>
+                  <div role="menuitem" onclick="document.getElementById('hi_reloc').value='No';">No</div>
+                </div>
+              </div>
+            </div>
+            <button type="submit" onclick="document.body.innerHTML='<div>Thank you for applying</div>';">Submit application</button>
+          </form>
+        </body></html>"""
+        page.route("**/*", lambda r: r.fulfill(content_type="text/html", body=tt_html))
+        res_ok = teamtailor.apply_to_job(
+            page,
+            "https://nordic.teamtailor.com/jobs/99",
+            {"Are you open to relocation?": "Yes"},
+            {"candidateId": "MK-0002", "firstName": "Elena", "email": "elena@example.com"},
+            send=True,
+        )
+        self.assertEqual(res_ok["status"], "submitted")
+
+        # When required Stimulus dropdown remains unanswered, report descriptive label (never raw 'INPUT')
+        page_miss = self._new_page()
+        tt_miss = """
+        <html><body>
+          <h1>AI Platform Engineer</h1>
+          <form>
+            <input name="candidate[first_name]" aria-label="First name">
+            <input name="candidate[email]" aria-label="Email">
+            <div class="field">
+              <label>Custom Clearance Group*</label>
+              <div data-controller="common--dropdown">
+                <input class="sr-only" required="required" aria-hidden="true" data-common--dropdown-target="hiddenInput" data-validation-message="You must select an option">
+                <button type="button" id="trigger-dropdown-miss" aria-haspopup="menu">Select an option</button>
+              </div>
+            </div>
+            <button type="submit">Submit application</button>
+          </form>
+        </body></html>"""
+        page_miss.route("**/*", lambda r: r.fulfill(content_type="text/html", body=tt_miss))
+        res_miss = teamtailor.apply_to_job(
+            page_miss,
+            "https://nordic.teamtailor.com/jobs/100",
+            {},
+            {"candidateId": "MK-0002", "firstName": "Elena", "email": "elena@example.com"},
+            send=False,
+        )
+        self.assertEqual(res_miss["status"], "skipped")
+        self.assertIn("Custom Clearance Group", res_miss["reason"])
+        self.assertNotEqual(res_miss["reason"], "required_field_empty: INPUT")

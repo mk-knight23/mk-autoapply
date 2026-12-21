@@ -348,6 +348,8 @@ def _resolve_field_answer(
             "agreement to arbitrate",
             "privacy acknowledgement",
             "privacy acknowledgment",
+            "privacy statement",
+            "candidate privacy",
             "applicant privacy acknowledgement",
             "applicant privacy acknowledgment",
         )
@@ -512,7 +514,7 @@ def _resolve_field_answer(
         return "No"
     if "relatives or household members" in low and "working" in low:
         return "No"
-    if "how soon can you join" in low:
+    if "how soon can you join" in low or any(k in low for k in ("available to onboard", "available to start", "earliest start date", "when can you start")):
         avail = str(profile.get("noticePeriod") or profile.get("availability") or "").strip()
         return avail or ("Immediately" if _is_legacy_owner else None)
     if "which cloud platform" in low and any(k in low for k in ("aws", "azure", "gcp")) and _is_legacy_owner:
@@ -914,10 +916,18 @@ def _option_matches(opt_txt: str, ans_low: str) -> bool:
         elif len(all_nums) == 1 and abs(all_nums[0] - 120000) <= 30000:
             sal_match = True
     yrs_range_match = False
-    if ans_low == "3":
-        rng = re.search(r"(\d+)\s*(?:-|to)\s*(\d+)", opt_txt)
-        if rng and int(rng.group(1)) <= 3 <= int(rng.group(2)):
+    m_yrs = re.match(r"^(\d+)(?:\s*\+|\s*(?:years?|yrs?))?$", ans_low)
+    yrs_num = int(m_yrs.group(1)) if m_yrs else None
+    if yrs_num is not None:
+        rng = re.search(r"(\d+)\s*(?:-|–|—|to)\s*(\d+)", opt_txt)
+        if rng and int(rng.group(1)) <= yrs_num <= int(rng.group(2)):
             yrs_range_match = True
+        else:
+            plus = re.search(r"(\d+)\s*\+|at least\s+(\d+)|(\d+)\s+or more", opt_txt)
+            if plus:
+                bound = int(next(g for g in plus.groups() if g is not None))
+                if bound <= yrs_num <= bound + 2:
+                    yrs_range_match = True
     opt_base = re.sub(r"\s*\(\+\d+\)\s*$", "", opt_txt).strip()
     ans_base = re.sub(r"\s*\(\+\d+\)\s*$", "", ans_low).strip()
     return bool(
@@ -955,10 +965,15 @@ _EMPTY_REQUIRED_JS = """() => {
     }
     if (!t) t = el.getAttribute('aria-label') || '';
     if (!t) {
-      const c = el.closest('.select__container, .select, [class*="fieldEntry"], .application-question, .field, .ashby-application-form-field-entry');
+      const c = el.closest('[data-controller*="dropdown"], .select__container, .select, [class*="fieldEntry"], .application-question, .field, .ashby-application-form-field-entry, fieldset, li');
       const l = c ? c.querySelector('label, legend') : null;
       if (l) t = l.innerText || '';
+      if (!t && c && c.parentElement) {
+        const outerLabel = c.parentElement.querySelector('label, legend, p, span[class*="label"], div[class*="label"]');
+        if (outerLabel) t = outerLabel.innerText || '';
+      }
     }
+    if (!t) t = el.getAttribute('placeholder') || el.getAttribute('data-validation-message') || '';
     return t.replace(/\\s+/g, ' ').trim();
   };
   const els = document.querySelectorAll(

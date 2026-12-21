@@ -10,14 +10,17 @@ from urllib.parse import urlparse
 from playwright.sync_api import Error as PlaywrightError, Page
 
 from core.common import eligibility, evidence
+from core.common.answers import record_unknown
 from core.common.browser import goto_with_retry
 from core.common.form_filler import (
+    _option_matches,
     dismiss_cookie_banner,
     fill_form_fields,
     find_visible_submit_button,
     first_empty_required,
     is_expired_posting,
     is_visible_captcha,
+    resolve_field_answer,
     safe_fill_text,
 )
 from core.common.lifecycle import (
@@ -66,6 +69,67 @@ def _fill_teamtailor_core_fields(page: Page, profile: dict[str, Any]) -> None:
                 safe_fill_text(loc, value, page)
         except PlaywrightError:
             pass
+
+
+def _fill_teamtailor_dropdowns(
+    page: Page,
+    answer_bank: dict[str, str],
+    profile: dict[str, Any],
+    *,
+    answers_path: str = "logs/unknown_questions.json",
+    job_title: str = "",
+    company: str = "",
+) -> int:
+    """Resolve and select Teamtailor Stimulus dropdowns backed by sr-only hiddenInput elements."""
+    filled = 0
+    hidden_inputs = page.locator('[data-common--dropdown-target="hiddenInput"]')
+    for idx in range(hidden_inputs.count()):
+        hi = hidden_inputs.nth(idx)
+        try:
+            if (hi.input_value() or "").strip():
+                continue
+            meta = hi.evaluate(
+                """el => {
+                  const wrap = el.closest('[data-controller]')?.parentElement?.parentElement || el.closest('[data-controller]')?.parentElement || el.parentElement;
+                  const lbl = wrap?.querySelector('label, legend, p, span[class*="label"]');
+                  const btn = (el.closest('[data-controller]') || wrap)?.querySelector('button[aria-haspopup="menu"], button[id^="trigger-dropdown-"], button');
+                  return {label: (lbl?.innerText || '').trim(), btnId: btn?.id || ''};
+                }"""
+            ) or {}
+        except PlaywrightError:
+            continue
+        label_text = str(meta.get("label") or "").strip()
+        btn_id = str(meta.get("btnId") or "").strip()
+        if not label_text or not btn_id:
+            continue
+        ans = resolve_field_answer(label_text, answer_bank, profile, company=company, job_title=job_title)
+        if not ans:
+            record_unknown(label_text, answer_bank, path=answers_path)
+            continue
+        btn = page.locator(f"#{btn_id}").first
+        if not btn.count() or not btn.is_visible():
+            continue
+        try:
+            btn.click(timeout=2000)
+            page.wait_for_timeout(250)
+            opts = page.locator('[role="menuitem"], [role="option"], [data-common--dropdown-target="option"]')
+            ans_low = ans.strip().lower()
+            for j in range(min(opts.count(), 40)):
+                opt = opts.nth(j)
+                if not opt.is_visible():
+                    continue
+                txt = (opt.inner_text() or "").strip()
+                if txt and _option_matches(txt.lower(), ans_low):
+                    opt.click(timeout=1500)
+                    page.wait_for_timeout(150)
+                    if (hi.input_value() or "").strip():
+                        filled += 1
+                    break
+            else:
+                page.keyboard.press("Escape")
+        except PlaywrightError:
+            pass
+    return filled
 
 
 def apply_to_job(
@@ -129,6 +193,14 @@ def apply_to_job(
         job_title=title,
         company=comp,
         require_all_required=False,
+    )
+    filled += _fill_teamtailor_dropdowns(
+        page,
+        answer_bank,
+        profile,
+        answers_path=answers_path,
+        job_title=title,
+        company=comp,
     )
     if not ok:
         return {"status": "skipped", "reason": skip_reason or "form_incomplete", "url": job_url, "filled": filled}

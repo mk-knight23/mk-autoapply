@@ -683,7 +683,7 @@ def apply_to_job(
             page.wait_for_timeout(200)
             cl_box = form_root.locator('textarea[id*="cover" i], textarea[name*="cover" i]').first
             if cl_box.count() and cl_box.is_visible() and not (cl_box.input_value() or "").strip():
-                cl_box.fill(generate_cover_letter(company=company or "your team", role=title or "AI Engineer"))
+                cl_box.fill(generate_cover_letter(company=company or "your team", role=title or "AI Engineer", profile=profile))
         except Exception:
             pass
 

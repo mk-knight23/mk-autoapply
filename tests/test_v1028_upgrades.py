@@ -185,10 +185,16 @@ class TestV1028Upgrades(unittest.TestCase):
                 srv.server_close()
 
     def test_smartrecruiters_registered_and_runner_modularized(self) -> None:
+        from core.common.form_filler import _option_matches, resolve_field_answer
+
         self.assertTrue(is_supported_ats("smartrecruiters"))
         for fn in (_run_card_board, run_dice, run_builtin, run_linkedin, run_mygreenhouse, run_aggregator):
             self.assertTrue(callable(fn))
         self.assertLess(len(Path("scripts/run.py").read_text(encoding="utf-8").splitlines()), 1450)
+        self.assertEqual(resolve_field_answer("DEPT® Privacy Statement*", {}, {}), "Yes")
+        self.assertEqual(resolve_field_answer("Earliest start date*", {}, {}), "Immediately")
+        self.assertTrue(_option_matches("4-6 years", "5"))
+        self.assertTrue(_option_matches("3+ years", "4"))
 
 
 if __name__ == "__main__":

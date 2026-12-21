@@ -1,10 +1,15 @@
 {
-  "generatedAt": "2026-12-21T11:48:37",
+  "generatedAt": "2026-12-21T12:54:38",
   "projectName": "MK AutoApply",
-  "version": "1.0.28",
+  "version": "1.0.29",
   "repositoryUrl": "https://github.com/mk-knight23/mk-autoapply",
   "siteUrl": "https://mk-knight23.github.io/mk-autoapply/",
   "releaseHistory": [
+    {
+      "version": "1.0.29",
+      "date": "2026-12-21",
+      "summary": "Teamtailor Stimulus Dropdown Support (`core/platforms/ats/teamtailor.py`, `core/common/form_filler.py`)**:"
+    },
     {
       "version": "1.0.28",
       "date": "2026-12-21",
@@ -49,26 +54,21 @@
       "version": "1.0.20",
       "date": "2026-12-18",
       "summary": "New package `core/direct/`:"
-    },
-    {
-      "version": "1.0.19",
-      "date": "2026-12-18",
-      "summary": "Portaled `react-select` menus & MyGreenhouse fixes** (`core/common/form_filler.py`):"
     }
   ],
   "totals": {
-    "loggedEvents": 40232,
+    "loggedEvents": 40246,
     "submitted": 3180,
-    "skipped": 33539,
+    "skipped": 33551,
     "failed": 3458,
-    "dryRun": 41,
+    "dryRun": 43,
     "blocked": 4,
     "overallConversionPct": 7.9,
     "uniqueCompaniesSubmitted": 1604,
     "answersCount": 502,
-    "unknownQuestionsLogged": 504,
+    "unknownQuestionsLogged": 511,
     "totalQueued": 8775,
-    "unitTestsCount": 266
+    "unitTestsCount": 267
   },
   "daily": [
     {
@@ -219,6 +219,14 @@
         "wellfound": 1,
         "ziprecruiter": 68
       }
+    },
+    {
+      "date": "2026-12-21",
+      "submitted": 0,
+      "skipped": 12,
+      "failed": 0,
+      "dryRun": 2,
+      "platformsSubmitted": {}
     }
   ],
   "hourly": [
@@ -1115,6 +1123,12 @@
       "submitted": 0,
       "skipped": 18,
       "failed": 0
+    },
+    {
+      "hour": "2026-12-21T12:00",
+      "submitted": 0,
+      "skipped": 12,
+      "failed": 0
     }
   ],
   "platforms": [
@@ -1125,10 +1139,10 @@
       "driverPath": "core/platforms/ziprecruiter/driver.py",
       "status": "Production Live",
       "counts": {
-        "dry_run": 18,
+        "dry_run": 19,
         "submitted": 2252,
         "failed": 48,
-        "skipped": 22085
+        "skipped": 22086
       },
       "conversionPct": 9.2,
       "highlights": [
@@ -1167,8 +1181,8 @@
       "driverPath": "core/platforms/mygreenhouse/driver.py",
       "status": "Production Live (9/9 Profile Complete)",
       "counts": {
-        "skipped": 5543,
-        "dry_run": 3,
+        "skipped": 5550,
+        "dry_run": 4,
         "failed": 44,
         "submitted": 334
       },
@@ -1190,7 +1204,7 @@
       "counts": {
         "submitted": 220,
         "failed": 1927,
-        "skipped": 1708,
+        "skipped": 1712,
         "dry_run": 1,
         "submission_unknown": 10
       },
@@ -1272,6 +1286,9 @@
       "failed": 49,
       "skipped": 234
     },
+    "teamtailor": {
+      "skipped": 4
+    },
     "workable": {
       "dry_run": 1,
       "failed": 33,
@@ -1281,11 +1298,11 @@
   "topSkipReasons": [
     {
       "reason": "unanswered_required_question",
-      "count": 19379
+      "count": 19381
     },
     {
       "reason": "company_already_applied",
-      "count": 6035
+      "count": 6038
     },
     {
       "reason": "unavailable_offsite_ats",
@@ -1293,7 +1310,7 @@
     },
     {
       "reason": "company_already_attempted",
-      "count": 1619
+      "count": 1624
     },
     {
       "reason": "red_qualification_blocker",
@@ -1313,7 +1330,7 @@
     },
     {
       "reason": "required_field_empty",
-      "count": 331
+      "count": 333
     },
     {
       "reason": "no_submit_button",
@@ -3617,6 +3634,160 @@
   ],
   "recentApplications": [
     {
+      "timestamp": "2026-12-21T12:51:08",
+      "day": "2026-12-21",
+      "platform": "ziprecruiter",
+      "job_id": "db541a2023b04350",
+      "title": "Full Stack Engineer",
+      "company": "Bjak",
+      "url": "https://www.ziprecruiter.com/jobs-search?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote",
+      "status": "skipped",
+      "reason": "company_already_applied"
+    },
+    {
+      "timestamp": "2026-12-21T12:51:06",
+      "day": "2026-12-21",
+      "platform": "ziprecruiter",
+      "job_id": "OZ7if8rpktuDacKJjCb0GA",
+      "title": "Full-Stack Software Engineer (Junior)",
+      "company": "Human Resources Research Organization",
+      "url": "https://www.ziprecruiter.com/jobs-search?search=Full+Stack+AI+Engineer&location=United+States&refine_by_location_type=remote&lk=OZ7if8rpktuDacKJjCb0GA",
+      "status": "dry_run",
+      "reason": "dry_run"
+    },
+    {
+      "timestamp": "2026-12-21T12:50:49",
+      "day": "2026-12-21",
+      "platform": "ats",
+      "job_id": "7390c061e7a43a07",
+      "title": "Senior AI Platform Engineer",
+      "company": "Tibber",
+      "url": "https://tibber.teamtailor.com/jobs/8277004-senior-ai-platform-engineer",
+      "status": "skipped",
+      "reason": "required_field_empty: INPUT"
+    },
+    {
+      "timestamp": "2026-12-21T12:50:37",
+      "day": "2026-12-21",
+      "platform": "ats",
+      "job_id": "d2470d06c6f2b7d1",
+      "title": "Senior Machine Learning Engineer",
+      "company": "Virtasant",
+      "url": "https://virtasant.teamtailor.com/jobs/8845255-senior-machine-learning-engineer",
+      "status": "skipped",
+      "reason": "company_already_applied"
+    },
+    {
+      "timestamp": "2026-12-21T12:50:35",
+      "day": "2026-12-21",
+      "platform": "ats",
+      "job_id": "c989b389987588ec",
+      "title": "Software Engineering Manager I (Platform)",
+      "company": "Henry Schein One",
+      "url": "https://henryscheinone.teamtailor.com/jobs/8657701-software-engineering-manager-i-platform",
+      "status": "skipped",
+      "reason": "company_already_attempted"
+    },
+    {
+      "timestamp": "2026-12-21T12:50:34",
+      "day": "2026-12-21",
+      "platform": "ats",
+      "job_id": "553b7fb5deb551b7",
+      "title": "Software Engineer (12 month contract)",
+      "company": "Henry Schein One",
+      "url": "https://henryscheinone.teamtailor.com/jobs/8763576-software-engineer-12-month-contract",
+      "status": "skipped",
+      "reason": "required_field_empty: INPUT"
+    },
+    {
+      "timestamp": "2026-12-21T12:49:54",
+      "day": "2026-12-21",
+      "platform": "mygreenhouse",
+      "job_id": "stealthtechnologycompany:4737519006",
+      "title": "Lead AI Platform Engineer",
+      "company": "Stealth Technology Company",
+      "url": "https://my.greenhouse.io/jobs/stealthtechnologycompany/4737519006",
+      "status": "dry_run",
+      "reason": "send_disabled"
+    },
+    {
+      "timestamp": "2026-12-21T12:49:17",
+      "day": "2026-12-21",
+      "platform": "mygreenhouse",
+      "job_id": "mirakllabs:6267127004",
+      "title": "AI Engineer, Agentic Software Development",
+      "company": "Mirakl - Labs",
+      "url": "https://my.greenhouse.io/jobs/mirakllabs/6267127004",
+      "status": "skipped",
+      "reason": "company_already_attempted"
+    },
+    {
+      "timestamp": "2026-12-21T12:49:10",
+      "day": "2026-12-21",
+      "platform": "mygreenhouse",
+      "job_id": "pivotpointsolutions:4560971009",
+      "title": "Expert AI Engineer \u2013 LLMOps & Agentic AI Evaluation",
+      "company": "Pivot Point Solutions",
+      "url": "https://my.greenhouse.io/jobs/pivotpointsolutions/4560971009",
+      "status": "skipped",
+      "reason": "unanswered_required_question: How many years of professional software, ML, or AI engineering experience do you have?*"
+    },
+    {
+      "timestamp": "2026-12-21T12:47:57",
+      "day": "2026-12-21",
+      "platform": "mygreenhouse",
+      "job_id": "fanaticsfbg:4559756009",
+      "title": "Generative Video Specialist, AI - US (remote)",
+      "company": "Fanatics Betting & Gaming",
+      "url": "https://my.greenhouse.io/jobs/fanaticsfbg/4559756009",
+      "status": "skipped",
+      "reason": "company_already_attempted"
+    },
+    {
+      "timestamp": "2026-12-21T12:47:52",
+      "day": "2026-12-21",
+      "platform": "mygreenhouse",
+      "job_id": "thinkofus:4736218006",
+      "title": "Data Engineer",
+      "company": "Think of Us",
+      "url": "https://my.greenhouse.io/jobs/thinkofus/4736218006",
+      "status": "skipped",
+      "reason": "company_already_attempted"
+    },
+    {
+      "timestamp": "2026-12-21T12:47:51",
+      "day": "2026-12-21",
+      "platform": "mygreenhouse",
+      "job_id": "thinkofus:4736229006",
+      "title": "Data-Focused Software Engineer",
+      "company": "Think of Us",
+      "url": "https://my.greenhouse.io/jobs/thinkofus/4736229006",
+      "status": "skipped",
+      "reason": "company_already_attempted"
+    },
+    {
+      "timestamp": "2026-12-21T12:47:38",
+      "day": "2026-12-21",
+      "platform": "mygreenhouse",
+      "job_id": "thinkofus:4736228006",
+      "title": "AI- Enabled Full-Stack Engineer",
+      "company": "Think of Us",
+      "url": "https://my.greenhouse.io/jobs/thinkofus/4736228006",
+      "status": "skipped",
+      "reason": "unanswered_required_question: Which best describes your experience developing and maintaining software applications?*"
+    },
+    {
+      "timestamp": "2026-12-21T12:46:54",
+      "day": "2026-12-21",
+      "platform": "mygreenhouse",
+      "job_id": "steercrm:5331160007",
+      "title": "Principal Engineer, Agentic AI",
+      "company": "Steer",
+      "url": "https://my.greenhouse.io/jobs/steercrm/5331160007",
+      "status": "skipped",
+      "reason": "company_already_applied"
+    },
+    {
       "timestamp": "2026-12-18T18:40:02",
       "day": "2026-12-18",
       "platform": "indeed",
@@ -5397,160 +5568,6 @@
       "url": "https://www.ziprecruiter.com/jobs-search/8?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
       "status": "skipped",
       "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:37:37",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "a8b5da0c10451610",
-      "title": "Data Scientist",
-      "company": "NewGen Technologies",
-      "url": "https://www.ziprecruiter.com/jobs-search/8?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:37:35",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "96ec4521064946bb",
-      "title": "Lead Data Scientist",
-      "company": "Revolutional, LLC",
-      "url": "https://www.ziprecruiter.com/jobs-search/8?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:37:30",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "acf4d85dc55ffddd",
-      "title": "Senior Manager Data Science & AI",
-      "company": "Bollinger Shipyards",
-      "url": "https://www.ziprecruiter.com/jobs-search/7?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:37:29",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "e28807edf4a9c2f9",
-      "title": "Senior Data Scientist",
-      "company": "CIM Group, LP",
-      "url": "https://www.ziprecruiter.com/jobs-search/7?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_attempted"
-    },
-    {
-      "timestamp": "2026-12-18T16:37:28",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "29549ce187599df9",
-      "title": "Principal Data Scientist - AI, ML & Fraud Detection | Remote",
-      "company": "RHODES FINANCIAL SERVICES LLC",
-      "url": "https://www.ziprecruiter.com/jobs-search/7?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_attempted"
-    },
-    {
-      "timestamp": "2026-12-18T16:37:26",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "9ca910e56b83489d",
-      "title": "Scientific Data Architect - Central US",
-      "company": "TetraScience",
-      "url": "https://www.ziprecruiter.com/jobs-search/7?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_attempted"
-    },
-    {
-      "timestamp": "2026-12-18T16:37:25",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "76af98705820a379",
-      "title": "Pharmaceutical Data Scientist",
-      "company": "Eurofins USA PSS Insourcing Solutions",
-      "url": "https://www.ziprecruiter.com/jobs-search/7?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:37:23",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "791ecd964b64f4ce",
-      "title": "Data Scientist",
-      "company": "Planet Technologies",
-      "url": "https://www.ziprecruiter.com/jobs-search/7?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_attempted"
-    },
-    {
-      "timestamp": "2026-12-18T16:37:22",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "279e6fd2ed41f084",
-      "title": "Sr. Applied Data Scientist",
-      "company": "Bright Metro",
-      "url": "https://www.ziprecruiter.com/jobs-search/7?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:37:20",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "764acfc9a20e299d",
-      "title": "Artificial Intelligence Analyst (Data Scientist)",
-      "company": "Ardent Principles, Inc.",
-      "url": "https://www.ziprecruiter.com/jobs-search/7?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:37:15",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "149468295409a9c9",
-      "title": "Data Scientist",
-      "company": "Hammerhead AI",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_attempted"
-    },
-    {
-      "timestamp": "2026-12-18T16:37:14",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "1721fa01ca148368",
-      "title": "Foundational Model Research Data Scientist",
-      "company": "Sapience AI Corporation",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:37:13",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "v8duhQwGq9NKpM_kY6sNpA",
-      "title": "Data Scientist",
-      "company": "Noetic Strategies",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote&lk=v8duhQwGq9NKpM_kY6sNpA",
-      "status": "skipped",
-      "reason": "company_already_applied"
-    },
-    {
-      "timestamp": "2026-12-18T16:37:07",
-      "day": "2026-12-18",
-      "platform": "ziprecruiter",
-      "job_id": "86283d478fd0ce0b",
-      "title": "Senior Data Scientist, Oswell",
-      "company": "Oscar Health",
-      "url": "https://www.ziprecruiter.com/jobs-search/6?search=Data+Scientist+AI&location=United+States&refine_by_location_type=remote",
-      "status": "skipped",
-      "reason": "company_already_attempted"
     },
     {
       "timestamp": "2026-12-18T14:33:26",
@@ -7554,7 +7571,29 @@
     "day": "2026-12-21",
     "submittedToday": 0,
     "answerBankSize": 502,
-    "platforms": [],
+    "platforms": [
+      {
+        "platform": "mygreenhouse",
+        "submitted": 0,
+        "skipped": 7,
+        "failed": 0,
+        "blocked": 0
+      },
+      {
+        "platform": "ats",
+        "submitted": 0,
+        "skipped": 4,
+        "failed": 0,
+        "blocked": 0
+      },
+      {
+        "platform": "ziprecruiter",
+        "submitted": 0,
+        "skipped": 1,
+        "failed": 0,
+        "blocked": 0
+      }
+    ],
     "changes": [
       {
         "area": "ZipRecruiter",
