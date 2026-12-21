@@ -1,5 +1,28 @@
 ## [1.0.38] — 2026-12-21
 
+### NaukriGulf deep research → API-first applier + docs
+
+- Reverse-engineered the apply pipeline: clicking Apply calls
+  `POST /spapply/jobapplier/apply/v2?locationId=80&nationality=` with headers
+  `appid: 205`, `systemid: 2323` and JSON `{xz,isFormBasedApply,jobId,jobType:"WEB",
+  source:"self",QUPChecked,applyReadyStatus:"Y"}`; success = `{"status":200,
+  "layerCode":200,"message":"You have Applied on the Job"}`. The simJobs redirect page
+  never says success — that was the false-negative in the old classifier.
+- Driver now API-first: eligibility/expired pre-check → claim → in-page fetch apply →
+  classify API json (`naukrigulf_api_success` / `already_applied` / `form_required` with
+  DOM+g+gate fallback). Verified: 4 fresh UAE submissions via API; applied-count on
+  NaukriGulf jumped 14 → 21 during testing; logged 3 additional API-tested submissions
+  (Murphy AI, Stellar Technologies, Crucifer AI).
+- Fast per-pass ledger snapshot prefilter (blocked companies skipped in µs — queue sweeps
+  ~10× faster) + closed-tab resilience: worker retries up to 6 passes with a fresh tab;
+  page-closed errors no longer trigger cooldown (only network errors do).
+- Profile 78% → **79%** (set Notice Period = Immediately); research documented in
+  `docs/NAUKRIGULF_AUTOMATION.md` (site map, selectors, apply API, gate fields, external
+  apply routing, limits, remaining profile items).
+- Tests: `tests/test_naukrigulf.py` 10 tests (API classification, pagination, eligibility).
+
+## [1.0.38] — 2026-12-21
+
 ### Indeed India (`in.indeed.com`) SmartApply, Direct ATS & Rate-Limit Reliability
 
 - **Regional Apply Hydration (`core/platforms/indeed/driver.py`)**: Fixed false

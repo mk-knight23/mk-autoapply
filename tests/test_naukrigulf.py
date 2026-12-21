@@ -25,6 +25,17 @@ class TestNaukriGulfDriver(unittest.TestCase):
         self.assertEqual(eligibility_skip_reason("This job is no longer available", 3), "job_expired")
         self.assertIsNone(parse_experience_range("no range here"))
 
+    def test_classify_api_result(self) -> None:
+        from core.platforms.naukrigulf.driver import classify_api_result
+        ok = {"status": 200, "json": {"status": 200, "layerCode": 200, "message": "You have Applied on the Job", "layerData": None, "cqData": None}}
+        self.assertEqual(classify_api_result(ok), ("submitted", "naukrigulf_api_success"))
+        already = {"status": 200, "json": {"status": 200, "message": "You have already applied on the Job"}}
+        self.assertEqual(classify_api_result(already), ("skipped", "already_applied"))
+        form = {"status": 200, "json": {"status": 200, "layerCode": 201, "message": "Questions", "cqData": {"q": 1}}}
+        self.assertEqual(classify_api_result(form), ("form_required", "naukrigulf_form_required"))
+        err = {"status": 400, "json": {"message": "Please provide the valid App Id"}}
+        self.assertTrue(classify_api_result(err)[0] == "skipped")
+
     def test_classify_success(self) -> None:
         from core.platforms.naukrigulf.driver import classify_apply_result
         st, r = classify_apply_result(

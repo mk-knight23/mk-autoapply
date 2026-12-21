@@ -624,15 +624,39 @@ def run_naukrigulf(
             print(f"[naukrigulf] {free} fresh queued jobs — skipping discovery", flush=True)
     except Exception as _exc:  # noqa: BLE001 - discovery must never break applying
         print(f"[naukrigulf] discovery skipped: {str(_exc)[:100]}", flush=True)
-    with get_context_fn(profile_dir=profile_dir, headless=False, port=cdp_port, keep_open=True) as (_ctx, page):
-        counts = ng.apply_from_queue(
-            page,
-            Path(queue_dir) / "portal_naukrigulf.jsonl",
-            answer_bank=None,
-            profile=None,
-            send=send,
-            target=target,
-        )
+    counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
+    with get_context_fn(profile_dir=profile_dir, headless=False, port=cdp_port, keep_open=True) as (ctx, _page):
+        # Up to 6 passes with a FRESH tab each time: another runner occasionally closes tabs
+        # in the shared Chrome; aborting the pass and reopening makes the queue resilient.
+        for _pass in range(6):
+            if counts["submitted"] >= target:
+                break
+            if Path("STOP").exists():
+                break
+            try:
+                tab = ctx.new_page()
+            except Exception as exc:
+                print(f"[naukrigulf] could not open a tab: {str(exc)[:80]}", flush=True)
+                break
+            try:
+                pass_counts = ng.apply_from_queue(
+                    tab,
+                    Path(queue_dir) / "portal_naukrigulf.jsonl",
+                    answer_bank=None,
+                    profile=None,
+                    send=send,
+                    target=target - counts["submitted"],
+                )
+            finally:
+                try:
+                    tab.close()
+                except Exception:
+                    pass
+            for k in counts:
+                counts[k] += pass_counts.get(k, 0)
+            # nothing happened in this pass → stop retrying
+            if not any(pass_counts.values()):
+                break
     print(
         f"\nSummary: submitted={counts['submitted']} skipped={counts['skipped']} "
         f"failed={counts['failed']} dry_run={counts['dry_run']}",

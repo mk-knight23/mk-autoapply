@@ -82,6 +82,60 @@ def classify_apply_result(url: str, body_text: str) -> tuple[str, str]:
     return "skipped", "naukrigulf_no_confirmation"
 
 
+API_HEADERS = {
+    "content-type": "application/json",
+    "accept": "application/json",
+    "appid": "205",
+    "systemid": "2323",
+    "locationid": "80",
+    "device-type": "desktop",
+    "client-type": "web",
+}
+API_URL = "/spapply/jobapplier/apply/v2?locationId=80&nationality="
+_API_JS = """async ([url, jid, headers]) => {
+    const r = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({xz: "", isFormBasedApply: "0", jobId: jid, jobType: "WEB", source: "self", QUPChecked: "0", applyReadyStatus: "Y"}),
+      credentials: "include"
+    });
+    let j = null; try { j = await r.json(); } catch (e) {}
+    return {status: r.status, json: j};
+}"""
+
+
+def classify_api_result(resp: dict[str, Any]) -> tuple[str, str]:
+    """Classify the /spapply/jobapplier/apply/v2 response.
+
+    Confirmed live contract (2026-12-21):
+      {"status":200,"layerCode":200,"message":"You have Applied on the Job"}  -> submitted
+      layerData / cqData present or is_form marker -> the job wants a questionnaire/gate:
+      returns ("form_required", ...) so the caller falls back to the DOM flow.
+    """
+    status_code = int(resp.get("status") or 0)
+    payload = resp.get("json") or {}
+    msg = str(payload.get("message") or payload.get("layerType") or "")
+    low = msg.lower()
+    if payload.get("cqData") or (payload.get("layerData") not in (None, False, {}, "")):
+        return "form_required", "naukrigulf_form_required"
+    if status_code == 200 and "applied" in low and "already" not in low:
+        return "submitted", "naukrigulf_api_success"
+    if "already" in low and "applied" in low:
+        return "skipped", "already_applied"
+    if status_code == 200:
+        return "submitted", "naukrigulf_api_success"
+    return "skipped", f"naukrigulf_api_{status_code or 'error'}: {msg[:60]}".replace(":", "_", 1)
+
+
+def apply_via_api(page: Any, job_id: str) -> dict[str, Any]:
+    """Call NaukriGulf's apply API from the job page context (same session cookies)."""
+    jid = str(job_id or "").split(":")[-1]
+    try:
+        return page.evaluate(_API_JS, [API_URL, jid, API_HEADERS]) or {}
+    except Exception as exc:
+        return {"status": 0, "json": {"message": f"api_exception {str(exc).splitlines()[0][:80]}"}}
+
+
 def complete_profile_gate(page: Any) -> bool:
     """Fill NaukriGulf's "complete profile to apply" gate and submit it."""
     try:
@@ -174,6 +228,17 @@ def apply_from_queue(
                 continue
     done = get_submitted_job_ids("naukrigulf", str(csv_path))
     stop_path = Path("STOP")
+    # One ledger snapshot per pass: fast company-level prefilter so blocked queue entries are
+    # skipped in microseconds without re-reading the CSV or opening pages. The authoritative
+    # check is still claim_for_application() right before the API call.
+    applied_ids: set[str] = set()
+    attempted_ids: set[str] = set()
+    try:
+        _idx = company_guard._applied_index(csv_path)
+        applied_ids = set(_idx["by_company_id"])
+        attempted_ids = set(_idx["by_company_attempted"])
+    except Exception:
+        pass
 
     for rec in records:
         if counts["submitted"] >= target:
@@ -194,9 +259,15 @@ def apply_from_queue(
             years = 3
 
         # 0) fast ledger check — closed companies are skipped WITHOUT opening their page
-        pre_guard = company_guard.guard_reason(
-            company, csv_path=csv_path, title=title, url=url, job_id=job_id, platform="naukrigulf",
-        )
+        _ids = company_guard.company_identifiers(company, url)
+        if _ids & applied_ids:
+            pre_guard = company_guard.BLOCK_REASON
+        elif _ids & attempted_ids:
+            pre_guard = company_guard.ATTEMPTED_REASON
+        else:
+            pre_guard = company_guard.guard_reason(
+                company, csv_path=csv_path, title=title, url=url, job_id=job_id, platform="naukrigulf",
+            )
         if pre_guard:
             counts["skipped"] += 1
             log_application(platform="naukrigulf", job_id=job_id, title=title, company=company, url=url,
@@ -216,7 +287,11 @@ def apply_from_queue(
             log_application(platform="naukrigulf", job_id=job_id, title=title, company=company, url=url,
                             status="failed", reason=f"naukrigulf_nav_error: {msg}", csv_path=str(csv_path))
             low_msg = msg.lower()
-            if "has been closed" in low_msg or "targetclosed" in low_msg or "net::err" in low_msg or "nav_error" in low_msg:
+            if "has been closed" in low_msg or "targetclosed" in low_msg:
+                # The tab/browser was closed by something else — caller reopens a page and retries.
+                print("[naukrigulf] browser page closed mid-run — aborting pass.", flush=True)
+                break
+            if "net::err" in low_msg or "nav_error" in low_msg:
                 consecutive_nav_errors += 1
                 if consecutive_nav_errors >= 3:
                     try:
@@ -224,7 +299,7 @@ def apply_from_queue(
                         COOLDOWN_PATH.write_text(str(time.time()), encoding="utf-8")
                     except Exception:
                         pass
-                    print("[naukrigulf] network/browser errors — 15 min cooldown, aborting pass.", flush=True)
+                    print("[naukrigulf] network errors — 15 min cooldown, aborting pass.", flush=True)
                     break
             continue
         consecutive_nav_errors = 0
@@ -255,24 +330,29 @@ def apply_from_queue(
 
         status, reason = "failed", ""
         try:
-            btn = _find_apply_button(page)
-            if btn is None:
-                status, reason = "skipped", "no_apply_button"
-            else:
-                btn.click(force=True)
-                status, reason = "skipped", "naukrigulf_no_confirmation"
-                for _ in range(6):
-                    page.wait_for_timeout(1000)
-                    body = page.locator("body").first.inner_text(timeout=5000)
-                    status, reason = classify_apply_result(page.url, body)
-                    if status == "gate":
-                        if complete_profile_gate(page):
-                            body = page.locator("body").first.inner_text(timeout=5000)
-                            status, reason = classify_apply_result(page.url, body)
+            # API-first: POST /spapply/jobapplier/apply/v2 from the job page context.
+            api_resp = apply_via_api(page, job_id)
+            status, reason = classify_api_result(api_resp)
+            if status == "form_required":
+                # Questionnaire / gate job → fall back to the DOM apply flow.
+                btn = _find_apply_button(page)
+                if btn is None:
+                    status, reason = "skipped", "no_apply_button"
+                else:
+                    btn.click(force=True)
+                    status, reason = "skipped", "naukrigulf_no_confirmation"
+                    for _ in range(6):
+                        page.wait_for_timeout(1000)
+                        body = page.locator("body").first.inner_text(timeout=5000)
+                        status, reason = classify_apply_result(page.url, body)
                         if status == "gate":
-                            status, reason = "skipped", "naukrigulf_profile_gate_not_passed"
-                    if status in ("submitted",):
-                        break
+                            if complete_profile_gate(page):
+                                body = page.locator("body").first.inner_text(timeout=5000)
+                                status, reason = classify_apply_result(page.url, body)
+                            if status == "gate":
+                                status, reason = "skipped", "naukrigulf_profile_gate_not_passed"
+                        if status in ("submitted",):
+                            break
         except Exception as exc:
             status, reason = "failed", f"naukrigulf_exception: {str(exc).splitlines()[0][:120]}"
 
