@@ -98,7 +98,14 @@ def main() -> int:
             log_text = ""
         if done <= prev_done and any(
             marker in log_text
-            for marker in ("active-app cap reached", "wellfound security check — pausing", "security_check")
+            for marker in (
+                "active-app cap reached",
+                "wellfound security check — pausing",
+                "security_check",
+                "halted: indeed rate_limited",
+                "indeed cooldown active",
+                "you have been rate limited",
+            )
         ):
             print(f"[supervise:{args.platform}] platform blocked (cap/security check) — backing off to next tick.", flush=True)
             return 0

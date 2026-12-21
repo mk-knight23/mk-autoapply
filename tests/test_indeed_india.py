@@ -91,6 +91,18 @@ class TestIndeedIndiaFixes(unittest.TestCase):
         resolved = indeed_driver._resolve_apply_root(page)
         self.assertIs(resolved, inner_frame)
 
+    def test_pick_auth_option_verbose_right_to_work(self) -> None:
+        opts = [
+            "I am not authorized to work in this location",
+            "I require sponsorship to work in this location",
+            "Citizen or Permanent Resident (no sponsorship required)",
+        ]
+        self.assertEqual(
+            indeed_driver._pick_auth_option(opts, "Yes"),
+            "Citizen or Permanent Resident (no sponsorship required)",
+        )
+        self.assertIsNone(indeed_driver._pick_auth_option(opts[:2], "Yes"))
+
     def test_run_indeed_normalizes_awaiting_submit_and_loops_locations(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
@@ -135,6 +147,61 @@ class TestIndeedIndiaFixes(unittest.TestCase):
             with csv_path.open("r", encoding="utf-8") as fh:
                 rows = list(csv.DictReader(fh))
             self.assertEqual([r["status"] for r in rows], ["skipped", "skipped"])
+
+    def test_indeed_cooldown_records_and_halts_run_indeed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            cd_path = tmp_dir / "indeed_cooldown.txt"
+            csv_path = tmp_dir / "applications.csv"
+            state_path = tmp_dir / "queue_state.json"
+
+            @contextmanager
+            def _fake_ctx(**_kwargs):
+                yield object(), object()
+
+            throttle = Throttle(min_delay_sec=0.0, jitter_pct=0.0, max_per_day=50, csv_path=str(csv_path), platform="indeed")
+            # Active rate_limited result writes cooldown and halts further locations
+            with patch("scripts.run.get_context", side_effect=_fake_ctx), patch(
+                "scripts.run.indeed.apply_from_search_pages",
+                return_value={"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0, "blocked": "rate_limited"},
+            ) as mock_loop:
+                run_indeed(
+                    config={"indeed": {"queries": ["AI Engineer"], "locations": ["India", "Remote"]}},
+                    profile={},
+                    answers={},
+                    throttle=throttle,
+                    send=True,
+                    limit=5,
+                    csv_path=str(csv_path),
+                    queue_state_path=str(state_path),
+                    cooldown_path=str(cd_path),
+                )
+                self.assertEqual(mock_loop.call_count, 1)
+                self.assertGreater(indeed_driver.cooldown_remaining(cd_path), 0)
+
+            # Subsequent send=True run must short-circuit without opening browser context
+            with patch("scripts.run.get_context", side_effect=AssertionError("should not open Chrome during cooldown")):
+                counts = run_indeed(
+                    config={"indeed": {"queries": ["AI Engineer"], "location": "India"}},
+                    profile={},
+                    answers={},
+                    throttle=throttle,
+                    send=True,
+                    limit=5,
+                    csv_path=str(csv_path),
+                    queue_state_path=str(state_path),
+                    cooldown_path=str(cd_path),
+                )
+                self.assertEqual(counts["submitted"], 0)
+
+    def test_is_config_error_and_rate_limit_halt(self) -> None:
+        cfg_page = MagicMock()
+        cfg_page.evaluate.return_value = "Something went wrong\nWe're unable to process the application for this job.\nShow configuration error"
+        self.assertTrue(indeed_driver._is_config_error(cfg_page))
+
+        ok_page = MagicMock()
+        ok_page.evaluate.return_value = "Complete your application\nContinue to contact information"
+        self.assertFalse(indeed_driver._is_config_error(ok_page))
 
 
 @unittest.skipUnless(os.environ.get("MK_BROWSER_TESTS") == "1", "Set MK_BROWSER_TESTS=1 to run real Chromium tests")

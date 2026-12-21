@@ -681,6 +681,8 @@ def _fill_smartapply_step(
                 option_texts.append(txt)
                 clickers.append(lbl_loc if lbl_loc is not None else r)
             chosen_opt = pick_option_text(option_texts, str(ans))
+            if chosen_opt is None and policy == "Yes":
+                chosen_opt = _pick_auth_option(option_texts, policy)
             if chosen_opt is not None:
                 for oi, txt in enumerate(option_texts):
                     if txt == chosen_opt:
@@ -695,6 +697,72 @@ def _fill_smartapply_step(
                 continue
         record_unknown(q_text, answer_bank, path=answers_path)
         return False, f"unanswered_required_question: {q_text}"
+
+    # 4b. Multi-select checkbox question fieldsets (e.g. compensation bands / skills)
+    for idx in range(groups.count()):
+        grp = groups.nth(idx)
+        if not grp.is_visible():
+            continue
+        if grp.locator('input[type="radio"]').count() > 0:
+            continue
+        cboxes = grp.locator('input[type="checkbox"]')
+        if cboxes.count() == 0:
+            continue
+        if any(cboxes.nth(i).is_checked() for i in range(cboxes.count())):
+            continue
+        legend = grp.locator("legend, [id*='question'], span, p").first
+        q_text = (legend.inner_text() or "").strip() if legend.count() > 0 else ""
+        if not q_text:
+            q_text = (grp.get_attribute("aria-label") or "").strip()
+        if not q_text:
+            continue
+        policy = _authorization_policy(q_text, page, profile, listing_url=listing_url)
+        if policy == "No":
+            return False, "ineligible_work_authorization"
+        ans = resolve_field_answer(q_text, answer_bank, profile, company=company, job_title=job_title) or _match_profile(q_text, profile)
+        if policy == "Yes" and (not ans or str(ans).strip().lower() == "no"):
+            ans = "Yes"
+        option_texts = []
+        clickers = []
+        for ci in range(cboxes.count()):
+            cb = cboxes.nth(ci)
+            cid = cb.get_attribute("id") or ""
+            txt = ""
+            lbl_loc = None
+            if cid:
+                try:
+                    cand = root.locator(f'label[for="{cid}"]')
+                    if cand.count() > 0:
+                        lbl_loc = cand.first
+                        txt = (lbl_loc.inner_text() or "").strip()
+                except PlaywrightError:
+                    lbl_loc = None
+            if not txt:
+                txt = (cb.get_attribute("aria-label") or "").strip()
+            option_texts.append(txt)
+            clickers.append(lbl_loc if lbl_loc is not None else cb)
+        if ans:
+            chosen_opt = pick_option_text(option_texts, str(ans))
+            if chosen_opt is None and policy == "Yes":
+                chosen_opt = _pick_auth_option(option_texts, policy)
+            if chosen_opt is not None:
+                for oi, txt in enumerate(option_texts):
+                    if txt == chosen_opt:
+                        try:
+                            clickers[oi].click(timeout=3000)
+                        except Exception:
+                            try:
+                                cboxes.nth(oi).check(force=True)
+                            except Exception:
+                                pass
+                        break
+                continue
+        grp_blob = (grp.inner_text() or "").lower()
+        is_req = "*" in q_text or "required" in grp_blob or cboxes.nth(0).get_attribute("required") is not None
+        if is_req:
+            clean_q = q_text.replace("\nrequired", "").strip()
+            record_unknown(clean_q, answer_bank, path=answers_path)
+            return False, f"unanswered_required_question: {clean_q}"
 
     # 5. Required affirmation / consent checkboxes
     boxes = root.locator('input[type="checkbox"]:visible')
@@ -841,6 +909,64 @@ def _is_home_country_sponsorship_no(
     job_cc = _job_country(page_url, listing_url=listing_url, q_text=q_text, page_text=page_text)
     home_cc = _home_country(profile)
     return bool(job_cc and home_cc and job_cc == home_cc)
+
+
+def _pick_auth_option(options: list[str], policy: str) -> str | None:
+    """Match verbose work-authorization radio/checkbox options (e.g. 'Citizen / Permanent Resident')."""
+    if policy != "Yes":
+        return None
+    for opt in options:
+        low = (opt or "").strip().lower()
+        if not low:
+            continue
+        if any(neg in low for neg in ("not authorized", "not authorised", "no right", "unable to work", "do not have")):
+            continue
+        no_spons = bool(re.search(r"\b(?:without|no|not|don't|do not)\b[^.]{0,18}\bsponsorship\b", low))
+        if not no_spons and any(req in low for req in ("require sponsorship", "need sponsorship", "requires sponsorship")):
+            continue
+        if no_spons or any(
+            pos in low
+            for pos in (
+                "citizen",
+                "permanent resident",
+                "unrestricted right",
+                "full right to work",
+                "authorized to work",
+                "authorised to work",
+                "indefinite",
+                "legally permitted",
+            )
+        ):
+            return opt
+    return None
+
+
+def _is_config_error(page: Page) -> bool:
+    """True when SmartApply renders 'Something went wrong / unable to process the application'."""
+    low = _page_body_snippet(page).lower()
+    return "something went wrong" in low and (
+        "unable to process the application" in low or "show configuration error" in low
+    )
+
+
+def cooldown_remaining(path: str | Path = "logs/indeed_cooldown.txt") -> int:
+    """Return remaining seconds of an active Indeed rate-limit cooldown, or 0."""
+    p = Path(path)
+    if not p.exists():
+        return 0
+    try:
+        until = float(p.read_text(encoding="utf-8").strip().splitlines()[0])
+    except (OSError, ValueError, IndexError):
+        return 0
+    rem = int(until - time.time())
+    return rem if rem > 0 else 0
+
+
+def record_cooldown(path: str | Path = "logs/indeed_cooldown.txt", minutes: int = 10) -> None:
+    """Persist an epoch timestamp marking when Indeed requests may resume."""
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(f"{time.time() + max(1, int(minutes)) * 60:.0f}\n", encoding="utf-8")
 
 
 def _is_rate_limited(page: Page) -> bool:
@@ -1090,6 +1216,8 @@ def apply_to_job(
 
     submit_clicked = False
     submit_baseline: SubmissionBaseline | None = None
+    last_step_url = ""
+    same_url_streak = 0
     for _step in range(max_steps):
         try:
             # Success first: a confirmation page must never be read as "already applied".
@@ -1108,6 +1236,8 @@ def apply_to_job(
                 return {"status": "blocked", "reason": "blocked_captcha", "url": page.url, "company": company}
             if _is_rate_limited(page):
                 return {"status": "blocked", "reason": "rate_limited", "url": page.url, "company": company}
+            if _is_config_error(page):
+                return {"status": "skipped", "reason": "indeed_configuration_error", "url": market_url, "company": company}
 
             root = _resolve_apply_root(page)
             ok, err_reason = _fill_smartapply_step(
@@ -1196,6 +1326,22 @@ def apply_to_job(
                         break
                     if root.locator('button[data-testid*="submit-application"], button:has-text("Submit your application")').count() > 0:
                         break
+                post_url = page.url or ""
+                if post_url == pre_url:
+                    same_url_streak = (same_url_streak + 1) if pre_url == last_step_url else 1
+                    last_step_url = pre_url
+                    if same_url_streak >= 2:
+                        err_text = extract_visible_validation_error(root, page)
+                        if err_text:
+                            return {
+                                "status": "skipped",
+                                "reason": f"indeed_step_validation: {err_text}",
+                                "url": market_url,
+                                "company": company,
+                            }
+                else:
+                    same_url_streak = 0
+                    last_step_url = post_url
                 try:
                     page.wait_for_selector("form input, fieldset, [data-testid], button:has-text('Submit')", timeout=6000)
                 except Exception:
@@ -1471,16 +1617,23 @@ def apply_from_search_pages(
                                     _off_tab = page.context.new_page()
                                     try:
                                         target_ext_url = offsite_url
+                                        rate_limited_offsite = False
                                         if any(frag in offsite_url.lower() for frag in ("indeed.com/applystart", "indeed.com/rc/clk")):
                                             try:
                                                 _off_tab.goto(offsite_url, wait_until="domcontentloaded", timeout=25000)
                                                 _off_tab.wait_for_timeout(2200)
-                                                landed = (_off_tab.url or "").strip()
-                                                if landed and "indeed.com/" not in landed.lower():
-                                                    target_ext_url = landed
+                                                if _is_rate_limited(_off_tab):
+                                                    rate_limited_offsite = True
+                                                else:
+                                                    landed = (_off_tab.url or "").strip()
+                                                    if landed and "indeed.com/" not in landed.lower():
+                                                        target_ext_url = landed
                                             except Exception:
                                                 pass
-                                        direct_res = apply_direct_job(
+                                        if rate_limited_offsite:
+                                            direct_res = {"status": "blocked", "reason": "rate_limited"}
+                                        else:
+                                            direct_res = apply_direct_job(
                                             page=_off_tab,
                                             job={
                                                 "title": title,
@@ -1506,6 +1659,20 @@ def apply_from_search_pages(
                                     "status": "failed",
                                     "reason": f"direct_career_error: {str(_direct_exc).splitlines()[0][:140]}",
                                 }
+                        if direct_res is not None and direct_res.get("reason") == "rate_limited":
+                            res = {
+                                "job_id": jk,
+                                "title": title,
+                                "company": company,
+                                "url": view_url,
+                                "status": "blocked",
+                                "reason": "rate_limited",
+                            }
+                            processed += 1
+                            if on_result:
+                                on_result(res)
+                            blocked_reason = "rate_limited"
+                            return _result_payload()
                         if direct_res is not None and not (
                             str(direct_res.get("status") or "") == "skipped"
                             and str(direct_res.get("reason") or "").startswith(("unsupported_ats_", "career_target_"))
@@ -1600,24 +1767,24 @@ def apply_from_search_pages(
                             except Exception:
                                 pass
 
-                    if apply_res.get("reason") in ("blocked_captcha", "login_required"):
-                        blocked_reason = str(apply_res["reason"])
-                        return _result_payload()
-
                     st = str(apply_res.get("status") or "failed")
+                    rsn = str(apply_res.get("reason") or "")
                     res = {
                         "job_id": jk,
                         "title": title,
                         "company": company,
                         "url": view_url,
                         "status": st,
-                        "reason": str(apply_res.get("reason") or ""),
+                        "reason": rsn,
                         "application_id": str(apply_res.get("application_id") or ""),
                     }
                     counts[st] = counts.get(st, 0) + 1
                     processed += 1
                     if on_result:
                         on_result(res)
+                    if st == "blocked" or rsn in ("blocked_captcha", "login_required", "rate_limited"):
+                        blocked_reason = rsn or "blocked"
+                        return _result_payload()
                     if st == "awaiting_submit" and counts.get("awaiting_submit", 0) >= int(assisted_batch):
                         return _result_payload()
                 except Exception as exc:

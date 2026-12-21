@@ -797,6 +797,7 @@ def run_indeed(
     assisted: bool = False,
     cdp_port: int | None = None,
     overflow_queue_path: str = "queue/ats_overflow.jsonl",
+    cooldown_path: str = "logs/indeed_cooldown.txt",
 ) -> dict[str, int]:
     """Search Indeed and run split-pane SmartApply with throttle, QueueState, and CSV logging."""
     counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
@@ -806,6 +807,11 @@ def run_indeed(
     if not throttle.can_apply():
         print("daily cap reached")
         return counts
+    if send:
+        rem_cd = indeed.cooldown_remaining(cooldown_path)
+        if rem_cd > 0:
+            print(f"[IN] indeed cooldown active ({rem_cd}s remaining) — halting pass.", flush=True)
+            return counts
 
     in_cfg = config.get("indeed") or {}
     keywords = str(in_cfg.get("keywords") or "AI Engineer")
@@ -906,7 +912,11 @@ def run_indeed(
             if res.get("blocked"):
                 reason = str(res["blocked"])
                 log_health("indeed", f"blocked_{reason}", f"Halted on {reason}")
-                print(f"HALTED: Indeed {reason} detected — complete login/verification manually via setup_login.py --platform indeed.", flush=True)
+                if reason == "rate_limited":
+                    indeed.record_cooldown(cooldown_path, minutes=10)
+                    print("HALTED: Indeed rate_limited detected — cooldown active for 10m.", flush=True)
+                else:
+                    print(f"HALTED: Indeed {reason} detected — complete login/verification manually via setup_login.py --platform indeed.", flush=True)
                 break
 
     return counts

@@ -1,3 +1,29 @@
+## [1.0.38] — 2026-12-21
+
+### Indeed India (`in.indeed.com`) SmartApply, Direct ATS & Rate-Limit Reliability
+
+- **Regional Apply Hydration (`core/platforms/indeed/driver.py`)**: Fixed false
+  `unavailable_offsite_ats` skips on `in.indeed.com` where `[data-testid="viewjob-indeed-apply-loading"]`
+  remained disabled indefinitely while `www.indeed.com/viewjob?jk=<jk>` immediately resolves the
+  live `smartapply.indeed.com` link; search cards now preserve `listing_url` (`in.indeed.com`)
+  for accurate market authorization while resolving the SmartApply URL cleanly.
+- **India Work Authorization & Verbose Option Matching**: Fixed `_job_country` / `_authorization_policy`
+  so `SmartApply` `/form/ooc-question` prompts (`"Are you authorized to work in India without visa sponsorship?"`)
+  and `Right to work` option cards (`_pick_auth_option`) resolve truthfully to `"Yes"` from
+  `profile.country == "India"` + `listing_url`, instead of failing on `"sponsor"` substring matches
+  or inheriting international `"No"` defaults; added checkbox `<fieldset>` (`multi-select-question`)
+  and `location-locality` support, local-phone digit stripping when the dial-code dropdown matches,
+  nested preload+inner iframe piercing in `_resolve_apply_root`, and early `indeed_configuration_error`
+  / `indeed_step_validation` detection.
+- **Overlay Clicks, `/applystart` Redirects, Status & Cooldown**: Cleared inert `<ifl-portal>`
+  pointer-intercepting backdrops before card clicks; followed `indeed.com/applystart` / `rc/clk`
+  redirects before Direct Career Apply ATS detection; normalized `awaiting_submit` / `blocked` ledger
+  statuses in `scripts/run.py`; added multi-location `indeed_regions` (`locations`) and `--region`
+  forwarding in `scripts/ops/supervise.py`; halted immediately on `rate_limited` with a 10-minute
+  cooldown (`logs/indeed_cooldown.txt`) so supervisors back off cleanly.
+- **Regression Tests**: Added `tests/test_indeed_india.py` covering unit + real Chromium fixtures
+  (8 tests passing under `MK_BROWSER_TESTS=1`).
+
 ## [1.0.37] — 2026-12-21
 
 ### NaukriGulf apply-flow research findings applied
