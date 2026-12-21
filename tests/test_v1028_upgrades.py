@@ -193,6 +193,7 @@ class TestV1028Upgrades(unittest.TestCase):
         self.assertLess(len(Path("scripts/run.py").read_text(encoding="utf-8").splitlines()), 1450)
         self.assertEqual(resolve_field_answer("DEPT® Privacy Statement*", {}, {}), "Yes")
         self.assertEqual(resolve_field_answer("Earliest start date*", {}, {}), "Immediately")
+        self.assertEqual(resolve_field_answer("When could you start?", {}, {}), "Immediately")
         self.assertTrue(_option_matches("4-6 years", "5"))
         self.assertTrue(_option_matches("3+ years", "4"))
 

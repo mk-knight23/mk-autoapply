@@ -99,6 +99,12 @@ def main() -> int:
         ):
             print(f"[supervise:{args.platform}] platform blocked (cap/security check) — backing off to next tick.", flush=True)
             return 0
+        if proc.returncode == 0 and done <= prev_done and any(
+            marker in log_text
+            for marker in ("no pending wellfound jobs in queue", "overflow ats items are already completed")
+        ):
+            print(f"[supervise:{args.platform}] queue exhausted — stopping supervisor cleanly.", flush=True)
+            return 0
         prev_done = done
         time.sleep(20)
 

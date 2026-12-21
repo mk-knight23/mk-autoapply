@@ -1,3 +1,14 @@
+## [1.0.30] — 2026-12-21
+
+### Live run reliability fixes (ATS SmartRecruiters routing, start-date phrasing, clean supervisor exit)
+
+- **ATS Overflow Unified Routing (`scripts/run.py`)**:
+  - Updated `run_ats()` to validate `ats_kind` via `core.direct.ats.is_supported_ats()` so queued `smartrecruiters` jobs execute alongside Greenhouse, Lever, Ashby, Workable, and Teamtailor.
+- **Availability Phrasing (`core/common/form_filler.py`)**:
+  - Added `"when could you start"` to the immediate-availability rule (eliminating `"N/A"` fill-ins on ZipRecruiter modals).
+- **Supervisor Exhaustion Exit (`scripts/ops/supervise.py`)**:
+  - Stopped wasted 15-attempt retry loops when a runner exits cleanly with zero pending items (`no pending wellfound jobs in queue` / `overflow ats items are already completed`).
+
 ## [1.0.29] — 2026-12-21
 
 ### Live form-filler upgrades, Teamtailor Stimulus dropdowns & MyGreenhouse profile forwarding

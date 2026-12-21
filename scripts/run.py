@@ -21,6 +21,7 @@ if str(ROOT_DIR) not in sys.path:
 from core.candidates import CandidateContext, resolve_candidate_context
 from core.candidates.context import apply_candidate_preferences
 from core.common import company_guard
+from core.direct.ats import is_supported_ats
 from core.platforms import indeed, wellfound, ziprecruiter
 from core.platforms.ats import overflow
 from core.common.browser import ensure_chrome_open, get_context, session_is_alive
@@ -632,7 +633,7 @@ def run_ats(
             continue
         raw_ats = str(item.get("ats") or "").strip().lower()
         ats_kind = overflow.classify_ats(url) if raw_ats in ("", "other") else raw_ats
-        if ats_kind not in ("greenhouse", "lever", "ashby", "workable", "teamtailor"):
+        if not is_supported_ats(ats_kind):
             continue
         _excluded = {str(e).strip().lower() for e in (config.get("_excluded_employers") or []) if str(e).strip()}
         _comp_low = str(item.get("company") or "").strip().lower()

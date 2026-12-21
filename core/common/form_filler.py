@@ -514,7 +514,7 @@ def _resolve_field_answer(
         return "No"
     if "relatives or household members" in low and "working" in low:
         return "No"
-    if "how soon can you join" in low or any(k in low for k in ("available to onboard", "available to start", "earliest start date", "when can you start")):
+    if "how soon can you join" in low or any(k in low for k in ("available to onboard", "available to start", "earliest start date", "when can you start", "when could you start")):
         avail = str(profile.get("noticePeriod") or profile.get("availability") or "").strip()
         return avail or ("Immediately" if _is_legacy_owner else None)
     if "which cloud platform" in low and any(k in low for k in ("aws", "azure", "gcp")) and _is_legacy_owner:
