@@ -1,3 +1,12 @@
+## [1.0.33] — 2026-12-21
+
+### Migration integrity checksums & digest-verified resume extraction review
+
+- **Owner Migration Integrity & Fail-Closed Rollback (`core/candidates/migration.py`)**:
+  - Added full `workspace_checksums` and ledger SHA-256 verification on migration, rejected destructive `--force` overwrite on existing owner workspaces, and refused rollback if `migration_manifest.json` or workspace checksums were altered.
+- **Explicit Resume Review Workflow (`core/candidates/storage.py`, `scripts/web/web_server.py`)**:
+  - Added `_resume_review_digest()` SHA-256 binding, blocked direct `lastParsedResume` mutation via `PUT /api/candidates/<id>`, and added `POST /api/candidates/<id>/resume-review` plus dashboard review UI with async race guard.
+
 ## [1.0.32] — 2026-12-21
 
 ### Fail-closed isolation, public privacy hardening, timezone scheduler & PDF/DOCX safety

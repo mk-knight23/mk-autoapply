@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import os
 import re
@@ -28,6 +29,13 @@ _RESUME_VARIANT_RE = re.compile(r"^[a-zA-Z0-9_-]{1,32}$")
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def _resume_review_digest(candidate_id: str, resume_path: Path, review: dict[str, Any]) -> str:
+    """Bind review to the exact stored document and extracted facts."""
+    fields = {key: review.get(key) for key in ("file_name", "variant", "extracted", "missing_fields")}
+    payload = json.dumps(fields, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
+    return hashlib.sha256(candidate_id.encode() + b"\0" + resume_path.read_bytes() + b"\0" + payload).hexdigest()
 
 
 def default_data_dir(repo_root: Path | str = ".") -> Path:
@@ -422,6 +430,8 @@ class CandidateRegistry:
         ctx.ensure_directories()
 
         if profile is not None:
+            if "lastParsedResume" in profile:
+                raise ValueError("Resume review state can only be changed through the review workflow.")
             merged_prof = ctx.load_profile()
             merged_prof.update(profile)
             merged_prof["candidateId"] = cid
@@ -578,8 +588,31 @@ class CandidateRegistry:
             "manual_review_required": parsed["manual_review_required"],
             "verified": False,
         }
+        prof["lastParsedResume"]["reviewDigest"] = _resume_review_digest(ctx.candidate_id, dest, prof["lastParsedResume"])
         atomic_write_json(ctx.profile_path, prof)
         return {"path": str(dest), "variant": variant, "parsed": parsed}
+
+    def review_resume_extraction(self, candidate_id: str, *, expected_digest: str, confirmed: bool) -> dict[str, Any]:
+        """Record an explicit review of the current extraction; never approve answers."""
+        if confirmed is not True:
+            raise ValueError("Explicit review confirmation is required.")
+        ctx = self.get_context(candidate_id)
+        profile = ctx.load_profile()
+        review = profile.get("lastParsedResume")
+        if not isinstance(review, dict):
+            raise ValueError("No extracted resume to review.")
+        path = safe_resolve_under(ctx.resumes_dir, str(review.get("file_name") or ""))
+        try:
+            current = _resume_review_digest(ctx.candidate_id, path, review)
+        except OSError as exc:
+            raise ValueError("Resume is unavailable for review.") from exc
+        if not expected_digest or current != expected_digest or current != review.get("reviewDigest"):
+            raise ValueError("Resume or extracted information changed; review it again.")
+        review["verified"] = True
+        review["manual_review_required"] = False
+        review["reviewedAt"] = _utc_now_iso()
+        atomic_write_json(ctx.profile_path, profile)
+        return review
 
     def restore_candidate(self, candidate_id: str) -> dict[str, Any]:
         """Restore an archived candidate back to paused state (never silently approves auth)."""

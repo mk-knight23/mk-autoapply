@@ -32,6 +32,14 @@ def _count_csv_rows(path: Path) -> int:
         return sum(1 for _ in csv.DictReader(handle))
 
 
+def _workspace_checksums(workspace: Path) -> dict[str, str]:
+    return {
+        str(p.relative_to(workspace)): _sha256_file(p)
+        for p in sorted(workspace.rglob("*"))
+        if p.is_file() and p != workspace / "migration_manifest.json"
+    }
+
+
 def _copy_dir_contents(src: Path, dst: Path) -> int:
     if not src.is_dir():
         return 0
@@ -108,6 +116,11 @@ def migrate_owner_to_mk0001(
     except KeyError:
         exists = False
 
+    if exists and force:
+        raise RuntimeError("Forced owner migration is disabled: existing destination cannot be restored safely.")
+    if exists and not (reg.workspace_for(OWNER_CANDIDATE_ID) / "migration_manifest.json").is_file():
+        raise RuntimeError("Existing owner workspace has no migration manifest; inspect it before retrying.")
+
     if exists and not force:
         ctx = reg.get_context(OWNER_CANDIDATE_ID)
         return {
@@ -178,6 +191,8 @@ def migrate_owner_to_mk0001(
     dst_csv_rows = _count_csv_rows(ctx.csv_path)
     if dst_csv_rows != src_csv_rows:
         raise RuntimeError(f"Migration verification failed: src CSV rows={src_csv_rows}, migrated={dst_csv_rows}")
+    if src_csv.is_file() and _sha256_file(src_csv) != _sha256_file(ctx.csv_path):
+        raise RuntimeError("Migration verification failed: application ledger checksum mismatch")
 
     manifest = {
         "candidate_id": OWNER_CANDIDATE_ID,
@@ -187,6 +202,7 @@ def migrate_owner_to_mk0001(
         "workspace_dir": str(ctx.workspace_dir),
         "backup_dir": str(backup_dir),
         "originals_preserved": True,
+        "workspace_checksums": _workspace_checksums(ctx.workspace_dir),
         "counts": {
             "csv_rows": dst_csv_rows,
             "answers": len(answers),
@@ -234,6 +250,12 @@ def rollback_owner_migration(manifest_path: Path | str) -> dict[str, Any]:
     manifest = json.loads(mpath.read_text(encoding="utf-8"))
     ddir = Path(manifest["data_dir"]).resolve()
     cid = str(manifest.get("candidate_id") or OWNER_CANDIDATE_ID)
+    workspace = ddir / "candidates" / cid
+    if cid != OWNER_CANDIDATE_ID or mpath != (workspace / "migration_manifest.json").resolve():
+        raise RuntimeError("Unexpected migration manifest location or candidate ID")
+    expected = manifest.get("workspace_checksums")
+    if not isinstance(expected, dict) or _workspace_checksums(workspace) != expected:
+        raise RuntimeError("Migration workspace changed or lacks integrity information; refusing rollback")
     reg = CandidateRegistry(data_dir=ddir, repo_root=Path(manifest.get("repo_root") or "."))
     try:
         reg.delete_candidate(cid, confirm=True)

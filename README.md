@@ -10,9 +10,9 @@ records proof — across job boards and employer ATS platforms.
 [![Playwright](https://img.shields.io/badge/Playwright-CDP-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![Tests](https://img.shields.io/badge/tests-unittest-informational)](tests/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.0.32-success)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.0.33-success)](CHANGELOG.md)
 
-> Reference deployment: **3,200+ confirmed submissions**, 502-rule answer bank, 303-test
+> Reference deployment: **3,200+ confirmed submissions**, 502-rule answer bank, 309-test
 > suite (including 18 Playwright Chromium integration tests), mandatory one-company = one-application
 > guard + requisition-level duplicate prevention.
 > Every number comes from an append-only ledger, not a marketing page.
@@ -20,7 +20,7 @@ records proof — across job boards and employer ATS platforms.
 **Live showcase:** https://mk-knight23.github.io/mk-autoapply/ — gold & sky-blue telemetry
 console built straight from `applications.csv` (snapshot refreshed 2026-12-21).
 
-**Version:** `v1.0.32` — Fail-closed isolation, public showcase privacy hardening, timezone-aware scheduler & strict PDF/DOCX parsing (2026-12-21). Authoritative source:
+**Version:** `v1.0.33` — Migration SHA-256 integrity checks & explicit digest-verified resume review workflow (2026-12-21). Authoritative source:
 the repo-root [`VERSION`](VERSION); parity checked by
 `scripts/ops/version_sync.py --check`. Release history: [`CHANGELOG.md`](CHANGELOG.md) ·
 process: [`docs/RELEASE_PROCESS.md`](docs/RELEASE_PROCESS.md).

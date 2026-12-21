@@ -153,6 +153,10 @@ _DASHBOARD_HTML = """<!doctype html>
     <div class="ctl"><input id="resFile" type="file" accept=".pdf,.docx" required><input id="resVar" value="default" placeholder="Variant" style="width:90px"></div>
     <button type="submit">Upload &amp; Extract Resume</button>
    </form>
+   <p>Review these extracted facts against the document before confirming. This does not approve application answers.</p>
+   <pre id="resumeReview">No extracted resume.</pre>
+   <label><input id="resumeReviewed" type="checkbox"> I reviewed these extracted facts against the resume</label>
+   <button type="button" onclick="confirmResumeReview()">Confirm resume review</button>
    <h3>Automation Schedule</h3>
    <form onsubmit="return saveSchedule(event)">
     <div class="ctl">
@@ -181,6 +185,7 @@ _DASHBOARD_HTML = """<!doctype html>
 
 <script>
 let selectedCid = '';
+let resumeReviewDigest = '';
 function cls(s){ if(s==='Target Achieved'||s==='Working'||s==='active'||s==='live_capable')return 'ok'; if(s==='Target Blocked'||s==='Externally Blocked'||s==='archived')return 'bad'; return s==='In Progress'||s==='Partially Working'||s==='paused'||s==='dry_run_only'?'warn':'mut'; }
 function esc(s){ return String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
 async function api(url, opts){
@@ -224,8 +229,13 @@ async function loadCandidates(){
 async function openInspector(cid){
   selectedCid = cid;
   const d = await api('/api/candidates/'+encodeURIComponent(cid));
+  if(cid !== selectedCid) return;
   document.getElementById('inspector').style.display = 'block';
   document.getElementById('inspTitle').textContent = `Manage ${cid} — ${d.candidate.full_name}`;
+  const review = d.profile.lastParsedResume;
+  resumeReviewDigest = review?.reviewDigest || '';
+  document.getElementById('resumeReview').textContent = review ? JSON.stringify({file: review.file_name, extracted: review.extracted, missing: review.missing_fields, verified: review.verified}, null, 2) : 'No extracted resume.';
+  document.getElementById('resumeReviewed').checked = false;
   document.getElementById('edName').value = d.profile.fullName || d.candidate.full_name || '';
   document.getElementById('edCountry').value = d.profile.country || '';
   document.getElementById('edCity').value = d.profile.city || '';
@@ -245,6 +255,7 @@ async function openInspector(cid){
   }
   const rep = await api('/api/candidates/'+encodeURIComponent(cid)+'/report');
   const apps = await api('/api/applications?candidate='+encodeURIComponent(cid)+'&limit=10');
+  if(cid !== selectedCid) return;
   document.getElementById('inspOutput').textContent = JSON.stringify({readiness: d.readiness, report: rep.metrics, recentApps: apps.rows || [], evidenceFiles: d.evidenceFiles}, null, 2);
 }
 async function saveEdit(ev){
@@ -284,6 +295,18 @@ async function uploadResumeUI(ev){
   document.getElementById('msg').textContent = d.ok ? `Uploaded ${f.name}` : (d.message || 'Upload error');
   loadCandidates(); openInspector(selectedCid);
   return false;
+}
+async function confirmResumeReview(){
+  if(!selectedCid || !resumeReviewDigest || !document.getElementById('resumeReviewed').checked){
+    document.getElementById('msg').textContent = 'Review the extracted facts and select the confirmation checkbox.';
+    return;
+  }
+  const d = await api('/api/candidates/'+encodeURIComponent(selectedCid)+'/resume-review', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({digest: resumeReviewDigest, confirmed: true}),
+  });
+  document.getElementById('msg').textContent = d.ok ? 'Resume extraction review recorded.' : (d.message || 'Review failed.');
+  if(d.ok) await openInspector(selectedCid);
 }
 async function saveSchedule(ev){
   ev.preventDefault();
@@ -861,6 +884,18 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
                         variant=str(body.get("variant") or "default"),
                     )
                     self._send_json({"ok": True, "candidate_id": parts[2], **res})
+                except (KeyError, ValueError) as exc:
+                    self._send_json({"ok": False, "message": str(exc)}, status=400)
+                return
+            if len(parts) == 4 and parts[3] == "resume-review":
+                try:
+                    reg = _registry(self.data_dir)
+                    review = reg.review_resume_extraction(
+                        parts[2],
+                        expected_digest=str(body.get("digest") or ""),
+                        confirmed=body.get("confirmed") is True,
+                    )
+                    self._send_json({"ok": True, "review": review})
                 except (KeyError, ValueError) as exc:
                     self._send_json({"ok": False, "message": str(exc)}, status=400)
                 return
