@@ -1,3 +1,29 @@
+## [1.0.35] — 2026-12-21
+
+### NaukriGulf auto-apply overhaul (why it stalled + fixes)
+
+- **Diagnosis**: today 97 naukrigulf rows → 4 submitted; the 30-job queue was 100% closed
+  companies (0 unblocked) so supervisors spun on skips; 11/16 real attempts failed as
+  "not eligible" because postings required 5–13 yrs (profile = 3 yrs); discovery lacked
+  pagination and only used 2 locations.
+- **Discovery v2 (`scripts/tools/discover_naukrigulf.py`)**: 12 AI/ML keywords × UAE
+  locations (dubai, abu-dhabi, uae) × paginated URLs (`<slug>-jobs-in-<loc>-N`), UAE-only
+  filter, AI-title regex, dedupe, and company-guard pre-filter (never queues closed
+  companies). First pass: 431 cards scanned → **60 new fresh UAE jobs queued** (queue
+  30 → 90). Discovery now runs automatically before every NaukriGulf apply pass
+  (`run_naukrigulf`).
+- **Driver pre-checks before claim/click** (`core/platforms/naukrigulf/driver.py`):
+  parse `Experience X - Y Years` and expired-posting text from the job page; skip
+  `naukrigulf_experience_mismatch` (min yrs > profile yrs) or `job_expired` without
+  burning the company (added to company_guard non-attempt skip reasons together with
+  `no_apply_button` / `naukrigulf_expired`). Confirmation polling (6 × 1 s) for
+  "successfully applied" toasts before classifying; abort cleanly when the browser page
+  is closed mid-pass instead of logging dozens of nav failures.
+- Verified on site: NaukriGulf's "Applied Jobs" page (14 applied — 8 Easy / 6 External)
+  lists our submissions as "Application Submitted".
+- Tests: `tests/test_naukrigulf.py` 8 tests (pagination URL, experience parse/eligibility,
+  classification).
+
 ## [1.0.34] — 2026-12-21
 
 ### NaukriGulf (Dubai) applier + SimplyHired apply path fixed

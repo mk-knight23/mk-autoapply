@@ -26,6 +26,42 @@ from core.common.logger import get_submitted_job_ids, log_application
 
 SUBMITTED_MARKER = "successfully applied"
 
+_EXP_RE = re.compile(r"experience\s*\n?\s*(\d+)\s*-\s*(\d+)\s*years", re.I)
+_EXPIRED_MARKERS = (
+    "this job is no longer available",
+    "job has expired",
+    "this job has expired",
+    "no longer accepting applications",
+    "position has been filled",
+)
+
+
+def parse_experience_range(body_text: str) -> tuple[int, int] | None:
+    """Parse the 'Experience\\n8 - 13 Years' block from a NaukriGulf job page."""
+    m = _EXP_RE.search(body_text or "")
+    if not m:
+        return None
+    try:
+        lo, hi = int(m.group(1)), int(m.group(2))
+        return (lo, hi) if lo <= hi else (hi, lo)
+    except Exception:
+        return None
+
+
+def is_expired_text(body_text: str) -> bool:
+    low = (body_text or "").lower()
+    return any(marker in low for marker in _EXPIRED_MARKERS)
+
+
+def eligibility_skip_reason(body_text: str, years_of_experience: int = 3) -> str:
+    """Pre-apply eligibility check: '' when eligible, else a no-attempt skip reason."""
+    if is_expired_text(body_text):
+        return "job_expired"
+    rng = parse_experience_range(body_text)
+    if rng and rng[0] > years_of_experience:
+        return "naukrigulf_experience_mismatch"
+    return ""
+
 
 def classify_apply_result(url: str, body_text: str) -> tuple[str, str]:
     """Map the post-click page to (status, reason)."""
@@ -133,6 +169,34 @@ def apply_from_queue(
         url = str(rec.get("url") or "")
         if not url or job_id in done:
             continue
+        years = 3
+        try:
+            years = int((profile or {}).get("yearsOfExperience") or 3)
+        except Exception:
+            years = 3
+
+        # 1) open the job page and run no-attempt eligibility checks before any claim/click
+        try:
+            page.goto(url, wait_until="domcontentloaded", timeout=45000)
+            page.wait_for_timeout(2200)
+            pre_body = page.locator("body").first.inner_text(timeout=5000)
+        except Exception as exc:
+            msg = str(exc).splitlines()[0][:100]
+            counts["failed"] += 1
+            log_application(platform="naukrigulf", job_id=job_id, title=title, company=company, url=url,
+                            status="failed", reason=f"naukrigulf_nav_error: {msg}", csv_path=str(csv_path))
+            if "has been closed" in msg.lower() or "targetclosed" in msg.lower():
+                print("[naukrigulf] browser page closed mid-run — aborting this pass.", flush=True)
+                break
+            continue
+        elig = eligibility_skip_reason(pre_body, years)
+        if elig:
+            counts["skipped"] += 1
+            log_application(platform="naukrigulf", job_id=job_id, title=title, company=company, url=url,
+                            status="skipped", reason=elig, csv_path=str(csv_path))
+            print(f"[NG pre-skip] {title[:42]} @ {company[:20]} ({elig})", flush=True)
+            continue
+
         gate_reason = company_guard.claim_for_application(
             company, csv_path=csv_path, owner=owner, title=title, url=url, job_id=job_id, platform="naukrigulf",
         )
@@ -152,22 +216,24 @@ def apply_from_queue(
 
         status, reason = "failed", ""
         try:
-            page.goto(url, wait_until="domcontentloaded", timeout=45000)
-            page.wait_for_timeout(2500)
             btn = _find_apply_button(page)
             if btn is None:
                 status, reason = "skipped", "no_apply_button"
             else:
                 btn.click(force=True)
-                page.wait_for_timeout(3500)
-                body = page.locator("body").first.inner_text(timeout=5000)
-                status, reason = classify_apply_result(page.url, body)
-                if status == "gate":
-                    if complete_profile_gate(page):
-                        body = page.locator("body").first.inner_text(timeout=5000)
-                        status, reason = classify_apply_result(page.url, body)
+                status, reason = "skipped", "naukrigulf_no_confirmation"
+                for _ in range(6):
+                    page.wait_for_timeout(1000)
+                    body = page.locator("body").first.inner_text(timeout=5000)
+                    status, reason = classify_apply_result(page.url, body)
                     if status == "gate":
-                        status, reason = "skipped", "naukrigulf_profile_gate_not_passed"
+                        if complete_profile_gate(page):
+                            body = page.locator("body").first.inner_text(timeout=5000)
+                            status, reason = classify_apply_result(page.url, body)
+                        if status == "gate":
+                            status, reason = "skipped", "naukrigulf_profile_gate_not_passed"
+                    if status in ("submitted",):
+                        break
         except Exception as exc:
             status, reason = "failed", f"naukrigulf_exception: {str(exc).splitlines()[0][:120]}"
 

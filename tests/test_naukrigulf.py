@@ -15,6 +15,16 @@ _SPEC.loader.exec_module(MOD)
 
 
 class TestNaukriGulfDriver(unittest.TestCase):
+    def test_parse_experience_and_eligibility(self) -> None:
+        from core.platforms.naukrigulf.driver import eligibility_skip_reason, parse_experience_range
+        body = "Experience\n\n8 - 13 Years\n\nJob Location\n\nDubai"
+        self.assertEqual(parse_experience_range(body), (8, 13))
+        self.assertEqual(eligibility_skip_reason(body, 3), "naukrigulf_experience_mismatch")
+        self.assertEqual(eligibility_skip_reason(body, 8), "")
+        self.assertEqual(eligibility_skip_reason("Experience\n\n2 - 5 Years", 3), "")
+        self.assertEqual(eligibility_skip_reason("This job is no longer available", 3), "job_expired")
+        self.assertIsNone(parse_experience_range("no range here"))
+
     def test_classify_success(self) -> None:
         from core.platforms.naukrigulf.driver import classify_apply_result
         st, r = classify_apply_result(
@@ -51,10 +61,15 @@ class TestNaukriGulfDiscovery(unittest.TestCase):
         self.assertEqual(rec["title"], "Machine Learning Engineer")
         self.assertEqual(rec["company"], "Dicetek LLC")
         self.assertEqual(rec["location"], "Dubai")
-        self.assertEqual(rec["apply_destination"], "naukrigulf_login_required")
+        self.assertEqual(rec["apply_destination"], "naukrigulf_easy_apply")
 
     def test_parse_card_rejects_missing_jid(self) -> None:
         self.assertIsNone(MOD.parse_card("https://www.naukrigulf.com/some-job", "AI Engineer"))
+
+    def test_build_search_url_pagination(self) -> None:
+        self.assertEqual(MOD.build_search_url("machine-learning", "dubai", 1), "https://www.naukrigulf.com/machine-learning-jobs-in-dubai")
+        self.assertEqual(MOD.build_search_url("machine-learning", "dubai", 2), "https://www.naukrigulf.com/machine-learning-jobs-in-dubai-2")
+        self.assertEqual(MOD.build_search_url("ai-engineer", "", 1), "https://www.naukrigulf.com/ai-engineer-jobs")
 
     def test_ai_title_filter(self) -> None:
         self.assertTrue(MOD._AI_TITLE.search("Staff Machine Learning Engineer"))

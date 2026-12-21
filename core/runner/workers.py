@@ -594,6 +594,16 @@ def run_naukrigulf(
     from core.platforms.naukrigulf import driver as ng
 
     target = int(target_sent or 100)
+    # Refresh the queue first so every run works on fresh companies.
+    try:
+        import subprocess as _sp
+        import sys as _sys
+
+        disc = Path(__file__).resolve().parent.parent.parent / "scripts" / "tools" / "discover_naukrigulf.py"
+        if disc.exists():
+            _sp.run([_sys.executable, "-u", str(disc), "--limit", "150", "--max-pages", "3"], timeout=480, check=False)
+    except Exception as _exc:  # noqa: BLE001 - discovery must never break applying
+        print(f"[naukrigulf] discovery skipped: {str(_exc)[:100]}", flush=True)
     with get_context_fn(profile_dir=profile_dir, headless=False, port=cdp_port, keep_open=True) as (_ctx, page):
         counts = ng.apply_from_queue(
             page,

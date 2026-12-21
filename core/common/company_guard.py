@@ -76,6 +76,10 @@ _NON_ATTEMPT_SKIPS = frozenset({
     "red_qualification_blocker",
     "unavailable_offsite_ats",
     "portal_no_apply_control",
+    "no_apply_button",
+    "job_expired",
+    "naukrigulf_expired",
+    "naukrigulf_experience_mismatch",
 })
 
 # Same set as scripts/ops/exclude_ambiguous.py — "the submit click probably landed".

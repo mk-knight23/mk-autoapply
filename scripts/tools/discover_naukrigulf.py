@@ -1,15 +1,12 @@
 """Discover Dubai / UAE jobs on NaukriGulf (browser-rendered) and queue them.
 
-NaukriGulf listings are JS-rendered, so this uses the shared persistent Chrome session.
-Each card is an anchor `a.info-position` whose href ends with `...-jid-<jobid>`; the URL
-itself carries location and company slug.
+NaukriGulf search pages are server-rendered for cards but paginate by URL suffix
+(``<keyword>-jobs-in-<city>-2`` = page 2), so we walk keywords x UAE locations x pages.
+Every card is an ``a.info-position`` anchor ending ``...-jid-<jobid>``; location and
+company slug live in the URL. AI/ML title filter + dedupe + mandatory company-guard
+pre-filter keep the queue fresh and clean.
 
-Native "Easy Apply" on NaukriGulf requires a logged-in NaukriGulf account; without a
-session the queued jobs are marked ``apply_destination: naukrigulf_login_required`` and
-the applier skips them (never fakes a login). Once a session exists in user_data/, the
-same queue can be submitted with the existing browser form engine.
-
-    .venv/bin/python scripts/tools/discover_naukrigulf.py --keywords ai-engineer,machine-learning --limit 30
+    .venv/bin/python scripts/tools/discover_naukrigulf.py --limit 150 --max-pages 3
 """
 
 from __future__ import annotations
@@ -25,9 +22,17 @@ if str(ROOT) not in sys.path:
 
 QUEUE = ROOT / "queue" / "portal_naukrigulf.jsonl"
 
+DEFAULT_KEYWORDS = (
+    "ai-engineer", "machine-learning", "data-scientist", "llm", "generative-ai",
+    "deep-learning", "nlp", "computer-vision", "mlops", "artificial-intelligence",
+    "ai-developer", "data-engineer",
+)
+DEFAULT_LOCATIONS = ("dubai", "abu-dhabi", "uae")
+UAE_LOC_MARKERS = ("dubai", "abu dhabi", "uae", "sharjah", "ajman", "al ain", "ras al khaimah", "fujairah", "remote")
+
 _AI_TITLE = re.compile(
     r"\b(ai|a\.i\.?|artificial intelligence|machine learning|ml engineer|deep learning|llm|genai|generative|"
-    r"data scientist|data science|nlp|computer vision|mlops|prompt engineer|agentic)\b",
+    r"data scientist|data science|nlp|computer vision|mlops|prompt engineer|agentic|ml\b|ai/ml)\b",
     re.I,
 )
 
@@ -62,7 +67,7 @@ def parse_card(href: str, text: str) -> dict | None:
         "company": company,
         "location": location or "UAE",
         "url": href,
-        "apply_destination": "naukrigulf_login_required",
+        "apply_destination": "naukrigulf_easy_apply",
     }
 
 
@@ -80,60 +85,87 @@ def load_existing_ids(path: Path = QUEUE) -> set[str]:
     return ids
 
 
+def build_search_url(keyword: str, location: str, page: int) -> str:
+    """NaukriGulf search URL for keyword/location/page (page>=2 uses the -N suffix)."""
+    kw = keyword.strip().strip("/")
+    loc = location.strip().strip("/")
+    base = f"https://www.naukrigulf.com/{kw}-jobs-in-{loc}" if loc else f"https://www.naukrigulf.com/{kw}-jobs"
+    return base if page <= 1 else f"{base}-{page}"
+
+
 def main() -> int:
     args = sys.argv[1:]
 
     def arg(name: str, default: str = "") -> str:
         return args[args.index(name) + 1] if name in args else default
 
-    keywords = [k.strip() for k in (arg("--keywords", "ai-engineer,machine-learning,data-scientist,llm") or "").split(",") if k.strip()]
-    limit = int(arg("--limit", "30") or 30)
-    location = arg("--location", "dubai").strip().lower() or "dubai"
+    keywords = [k.strip() for k in (arg("--keywords", "") or "").split(",") if k.strip()] or list(DEFAULT_KEYWORDS)
+    locations = [l.strip() for l in (arg("--locations", "") or "").split(",") if l.strip()] or list(DEFAULT_LOCATIONS)
+    limit = int(arg("--limit", "150") or 150)
+    max_pages = int(arg("--max-pages", "3") or 3)
 
+    from core.common import company_guard
     from core.common.browser import get_context
 
     existing = load_existing_ids()
+    try:
+        idx = company_guard._applied_index("applications.csv")
+        blocked_ids = set(idx["by_company_id"]) | set(idx["by_company_attempted"])
+    except Exception:
+        blocked_ids = set()
+
     added = 0
-    seen_total = 0
+    scanned = 0
     with get_context(profile_dir="./user_data", headless=False, keep_open=True, new_tab=True) as (_ctx, page):
+        page.set_default_timeout(8000)
         for kw in keywords:
-            for suffix in (f"-jobs-in-{location}", "-jobs"):
-                url = f"https://www.naukrigulf.com/{kw}{suffix}"
-                try:
-                    page.goto(url, wait_until="domcontentloaded", timeout=45000)
-                    page.wait_for_timeout(3500)
-                    cards = page.evaluate(
-                        "() => [...document.querySelectorAll('a.info-position')].map(a => ({href: a.href, text: (a.innerText || '').trim()}))"
-                    )
-                except Exception as exc:
-                    print(f"[naukrigulf] {url}: {str(exc).splitlines()[0][:100]}")
-                    continue
-                kept = 0
-                for card in cards or []:
-                    rec = parse_card(card.get("href") or "", card.get("text") or "")
-                    if not rec:
+            for loc in locations:
+                for pg in range(1, max_pages + 1):
+                    url = build_search_url(kw, loc, pg)
+                    try:
+                        page.goto(url, wait_until="domcontentloaded", timeout=45000)
+                        page.wait_for_timeout(2800)
+                        cards = page.evaluate(
+                            "() => [...document.querySelectorAll('a.info-position')].map(a => ({href: a.href, text: (a.innerText || '').trim()}))"
+                        )
+                    except Exception as exc:
+                        print(f"[naukrigulf] {url}: {str(exc).splitlines()[0][:95]}", flush=True)
                         continue
-                    seen_total += 1
-                    if not _AI_TITLE.search(rec["title"]):
-                        continue
-                    if rec["job_id"] in existing:
-                        continue
-                    rec["search_keyword"] = kw
-                    QUEE = QUEUE
-                    QUEE.parent.mkdir(parents=True, exist_ok=True)
-                    with QUEE.open("a", encoding="utf-8") as fh:
-                        fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
-                    existing.add(rec["job_id"])
-                    added += 1
-                    kept += 1
-                    if added >= limit:
+                    if not cards:
+                        break  # no further pages
+                    kept = 0
+                    for card in cards:
+                        rec = parse_card(card.get("href") or "", card.get("text") or "")
+                        if not rec:
+                            continue
+                        scanned += 1
+                        if not _AI_TITLE.search(rec["title"]):
+                            continue
+                        if not any(marker in rec["location"].lower() for marker in UAE_LOC_MARKERS):
+                            continue
+                        if rec["job_id"] in existing:
+                            continue
+                        ids = company_guard.company_identifiers(rec["company"], rec["url"])
+                        if any(i in blocked_ids for i in ids):
+                            continue
+                        rec["search_keyword"] = kw
+                        with QUEUE.open("a", encoding="utf-8") as fh:
+                            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                        existing.add(rec["job_id"])
+                        for i in ids:
+                            blocked_ids.add(i)
+                        added += 1
+                        kept += 1
+                        if added >= limit:
+                            break
+                    print(f"[naukrigulf] {kw}/{loc} p{pg}: cards={len(cards)} new={kept}", flush=True)
+                    if added >= limit or len(cards) < 5:
                         break
-                print(f"[naukrigulf] {url}: cards={len(cards or [])} AI-kept-new={kept}")
                 if added >= limit:
                     break
             if added >= limit:
                 break
-    print(f"[naukrigulf] scanned={seen_total} queued_new={added} -> {QUEUE.relative_to(ROOT)}")
+    print(f"[naukrigulf] scanned={scanned} queued_new={added} -> {QUEUE.relative_to(ROOT)}")
     return 0
 
 
