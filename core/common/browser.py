@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -66,22 +67,25 @@ def is_chrome_running(port: int | None = None) -> bool:
 
 def verify_cdp_profile_ownership(port: int, expected_profile_dir: str | Path) -> tuple[bool, str]:
     """Verify a running Chrome on `port` was not launched with a different candidate's user_data_dir."""
-    expected = str(Path(expected_profile_dir).resolve())
+    expected = Path(expected_profile_dir).resolve()
     try:
         out = subprocess.check_output(["ps", "-ax", "-o", "command="], text=True, timeout=2.0)
     except (OSError, subprocess.SubprocessError):
-        return True, "ps_unavailable"
-    port_flag = f"--remote-debugging-port={int(port)}"
-    for line in out.splitlines():
-        if port_flag not in line:
-            continue
-        if "--user-data-dir=" in line:
-            actual_dir = line.split("--user-data-dir=", 1)[1].split()[0].strip().strip('"').strip("'")
-            try:
-                if Path(actual_dir).resolve() != Path(expected).resolve():
-                    return False, f"cdp_port_{port}_owned_by_other_profile"
-            except OSError:
-                pass
+        return False, "ps_unavailable"
+    port_pattern = re.compile(r"(?:^|\s)--remote-debugging-port=" + str(int(port)) + r"(?=\s|$)")
+    matches = [line for line in out.splitlines() if port_pattern.search(line)]
+    if not matches:
+        return False, "cdp_process_not_found"
+    for line in matches:
+        profile = re.search(r"(?:^|\s)--user-data-dir=(.*?)(?=\s+--|$)", line)
+        if not profile:
+            return False, "cdp_profile_not_found"
+        actual = profile.group(1).strip().strip('"').strip("'")
+        try:
+            if Path(actual).resolve() != expected:
+                return False, f"cdp_port_{port}_owned_by_other_profile"
+        except OSError:
+            return False, "cdp_profile_unverifiable"
     return True, "ok"
 
 

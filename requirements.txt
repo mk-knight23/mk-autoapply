@@ -6,3 +6,5 @@ playwright==1.65.3
 pycparser==3.12
 python-dotenv==1.2.4
 PyYAML==6.0.4
+
+pypdf==6.21.4

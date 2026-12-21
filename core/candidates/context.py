@@ -227,6 +227,10 @@ class CandidateContext:
             return False, reason
         if self.is_stopped():
             return False, "candidate_stopped"
+        # Approval alone does not yet establish the required identity, browser,
+        # resume, scope and per-submission limit checks for another person.
+        if not self.is_owner or self.candidate_id != OWNER_CANDIDATE_ID:
+            return False, "non_owner_submission_not_verified"
         return True, "approved"
 
     def load_profile(self) -> dict[str, Any]:

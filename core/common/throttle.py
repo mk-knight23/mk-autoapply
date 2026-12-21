@@ -35,7 +35,9 @@ def _count_submissions(
             if ts.startswith(today_prefix):
                 today_count += 1
             try:
-                if datetime.fromisoformat(ts) >= one_hour_ago:
+                parsed = datetime.fromisoformat(ts)
+                cutoff = one_hour_ago.astimezone() if parsed.tzinfo is not None else one_hour_ago
+                if parsed >= cutoff:
                     hour_count += 1
             except ValueError:
                 pass

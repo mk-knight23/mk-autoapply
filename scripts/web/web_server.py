@@ -12,6 +12,7 @@ import os
 import secrets
 import subprocess
 import sys
+import threading
 import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -36,6 +37,8 @@ load_dotenv(ROOT_DIR / ".env")
 DIST_DIR = ROOT_DIR / "web" / "dist"
 _COOKIE_NAME = "mk_admin_session"
 _SESSION_TTL_SEC = 8 * 3600
+_ACTIVE_SESSIONS: dict[str, tuple[int, str]] = {}
+_SESSION_LOCK = threading.Lock()
 _STATIC_EXTS = {".js", ".mjs", ".css", ".map", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".json", ".woff", ".woff2", ".mp4"}
 
 _LOGIN_HTML = """<!doctype html>
@@ -425,7 +428,8 @@ def _candidate_action(
         return {"ok": True, "message": "Readiness verified.", "candidate": reg.readiness_summary(candidate_id)}
     if act == "dry_run":
         ctx = reg.get_context(candidate_id)
-        subprocess.Popen(
+        try:
+            subprocess.Popen(
             [
                 sys.executable,
                 "-u",
@@ -445,14 +449,17 @@ def _candidate_action(
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
-        )
-        return {"ok": True, "message": f"Dry-run started for {ctx.candidate_id} ({platform or 'ats'})."}
+            )
+        except OSError:
+            return {"ok": False, "message": "Automation launch failed."}
+        return {"ok": True, "message": f"Dry-run process launched for {ctx.candidate_id}; outcome unverified."}
     if act == "start_authorized":
         ctx = reg.get_context(candidate_id)
         ok_live, reason_live = ctx.can_submit(send=True)
         if not ok_live:
             return {"ok": False, "message": f"Live apply blocked: {reason_live}"}
-        subprocess.Popen(
+        try:
+            subprocess.Popen(
             [
                 sys.executable,
                 "-u",
@@ -472,8 +479,10 @@ def _candidate_action(
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
-        )
-        return {"ok": True, "message": f"Authorized live run started for {ctx.candidate_id}."}
+            )
+        except OSError:
+            return {"ok": False, "message": "Automation launch failed."}
+        return {"ok": True, "message": f"Authorized process launched for {ctx.candidate_id}; outcome unverified."}
     if act == "export":
         archive = reg.export_candidate(candidate_id)
         return {"ok": True, "message": f"Exported workspace archive: {archive.name}", "archive_path": str(archive)}
@@ -534,8 +543,12 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
             cookie: SimpleCookie = SimpleCookie()
             try:
                 cookie.load(raw_cookie)
-                if _COOKIE_NAME in cookie and _verify_session(secret, cookie[_COOKIE_NAME].value):
-                    return True
+                if _COOKIE_NAME in cookie:
+                    session = cookie[_COOKIE_NAME].value
+                    with _SESSION_LOCK:
+                        record = _ACTIVE_SESSIONS.get(session)
+                    if record and record[0] >= time.time() and hmac.compare_digest(record[1], hashlib.sha256(secret.encode()).hexdigest()):
+                        return True
             except Exception:
                 pass
         return False
@@ -586,7 +599,7 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
         clean = clean.lstrip("/") or "index.html"
         dist_root = DIST_DIR.resolve()
         target = (dist_root / clean).resolve()
-        if not str(target).startswith(str(dist_root)):
+        if not target.is_relative_to(dist_root):
             self.send_error(403, "Forbidden")
             return
         if not target.is_file():
@@ -635,7 +648,7 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
         _is_private_api = (
             parsed.path.startswith("/api/candidates")
             or parsed.path.startswith("/api/shared-jobs")
-            or parsed.path in {"/api/control", "/api/milestone"}
+            or parsed.path in {"/api/control", "/api/milestone", "/api/overview", "/api/applications"}
             or bool(cand_param)
         )
         if parsed.path.startswith("/api/") and _is_private_api:
@@ -749,7 +762,11 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "message": "Invalid administrator token."}, status=401)
                 return
             exp = int(time.time()) + _SESSION_TTL_SEC
-            sig = _sign_session(secret, exp)
+            sig = secrets.token_urlsafe(32)
+            with _SESSION_LOCK:
+                for expired in [key for key, record in _ACTIVE_SESSIONS.items() if record[0] < time.time()]:
+                    del _ACTIVE_SESSIONS[expired]
+                _ACTIVE_SESSIONS[sig] = (exp, hashlib.sha256(secret.encode()).hexdigest())
             self._send_json(
                 {"ok": True, "expiresAt": exp},
                 status=200,
@@ -758,6 +775,14 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/api/auth/logout":
+            cookie: SimpleCookie = SimpleCookie()
+            try:
+                cookie.load(self.headers.get("Cookie") or "")
+                if _COOKIE_NAME in cookie:
+                    with _SESSION_LOCK:
+                        _ACTIVE_SESSIONS.pop(cookie[_COOKIE_NAME].value, None)
+            except Exception:
+                pass
             self._send_json(
                 {"ok": True},
                 status=200,

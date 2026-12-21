@@ -84,7 +84,7 @@ export default function App() {
                 </span>
               </div>
               <p className="font-mono text-[11px] text-slate-400">
-                By Kazi Musharraf · Snapshot {data.generatedAt?.replace('T', ' ')}
+                Snapshot {data.generatedAt?.replace('T', ' ')}
               </p>
             </div>
           </div>
@@ -168,7 +168,7 @@ export default function App() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
             <div>
-              MK AutoApply v{data.version || '1.0.0'} — AI-Powered Job Application Automation · By Kazi Musharraf ·
+              MK AutoApply v{data.version || '1.0.0'} — AI-Powered Job Application Automation ·
               built from live repository logs (<code className="font-mono text-slate-400">applications.csv</code>,{' '}
               <code className="font-mono text-slate-400">answers.json</code>,{' '}
               <code className="font-mono text-slate-400">queue/</code>).

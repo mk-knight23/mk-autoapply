@@ -5,9 +5,11 @@ MK AutoApply supports isolated multi-candidate workspaces alongside the primary 
 ## Core Principles
 
 1. **Permanent Candidate IDs (`MK-XXXX`):** `MK-0001` is reserved for the existing repository owner. Additional candidates receive sequential validated IDs (`MK-0002`, `MK-0003`, ...).
-2. **Strict Isolation (`CandidateContext`):** Every candidate resolves isolated paths inside `$MK_DATA_DIR/candidates/<ID>/` (default: `../mk-autoapply-data`, outside the git repository and public website build). No candidate may read another candidate's profile, answer bank, resumes, queues, company claims, evidence, or Chrome CDP user data.
+2. **Candidate paths (`CandidateContext`):** Candidate workspaces reside inside `$MK_DATA_DIR/candidates/<ID>/` (default: `../mk-autoapply-data`, outside the git repository). These paths are intended to separate profiles, answers, resumes, queues and evidence; complete isolation, especially across browser sessions, has not been independently established.
 3. **Zero Owner Fallback:** Missing candidate facts (country, state, work authorization, salary, demographics, resume path, cover-letter identity) return `None` / empty cleanly rather than falling back to the owner's personal defaults.
-4. **Dry-Run Safety Gate:** Non-owner candidates (`MK-0002+`) remain restricted to dry-run / preparation mode unless `live_apply_allowed` is explicitly enabled and `authorization.json` is `approved` and unexpired. Any global `STOP` or per-candidate `STOP` file halts execution immediately.
+4. **Dry-Run Safety Gate:** Non-owner candidates (`MK-0002+`) are restricted to dry-run / preparation mode even when marked approved. Live execution remains blocked until identity, browser ownership, scope, resume, limits and evidence controls are independently verified. A global or candidate `STOP` prevents starting a run.
+
+This implementation is not ready for a multi-candidate pilot: browser ownership, hard submission limits, migration rollback and complete end-to-end isolation remain unverified. Do not run a production migration based on the current rollback implementation.
 5. **Reversible Owner Migration:** `migrate_owner_to_mk0001()` creates a timestamped pre-migration backup, preserves all repository-root originals untouched, verifies exact CSV row counts and file parity, writes `migration_manifest.json`, and supports clean rollback via `rollback_owner_migration()`.
 
 ## Directory Layout
@@ -73,7 +75,9 @@ export MK_ADMIN_TOKEN="$(.venv/bin/python scripts/web/web_server.py --generate-t
 .venv/bin/python scripts/web/web_server.py --port 8787
 ```
 
-Open `http://127.0.0.1:8787/dashboard` (redirects to `/login`, issues an HMAC-signed `HttpOnly; SameSite=Strict` cookie with 8h expiration). Private admin routes fail closed (`401`/`503`) if `MK_ADMIN_TOKEN` is unconfigured, while the public showcase (`/`, `/api/health`) stays separate and never embeds candidate PII or secrets.
+Open `http://127.0.0.1:8787/dashboard` (redirects to `/login`, issues an opaque `HttpOnly; SameSite=Strict` session cookie with 8h expiration). Sessions are process-local and are invalidated on logout or server restart. Private admin routes fail closed (`401`/`503`) if `MK_ADMIN_TOKEN` is unconfigured. The current public snapshot contains aggregate metrics only; previously published versions and Git history require separate privacy review.
+
+Live schedules fail closed when submitted ledger timestamps lack a UTC offset. New application records include an offset, but existing logs may contain ambiguous timestamps; scheduled live execution is therefore not operationally ready. Dry runs remain available.
 
 ### Scheduling & Resume Parsing
 

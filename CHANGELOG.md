@@ -1,3 +1,17 @@
+## [1.0.32] — 2026-12-21
+
+### Fail-closed isolation, public privacy hardening, timezone scheduler & PDF/DOCX safety
+
+- **Fail-Closed Admin Auth & Public Showcase Privacy (`scripts/web/web_server.py`, `scripts/web/build_web_data.py`, `web/src/components/OverviewSection.jsx`)**:
+  - Enforced server-side session revocation on `/api/auth/logout`, strict `target.is_relative_to(dist_root)` static containment against symlink/sibling escapes, and auth protection on `/api/overview` and `/api/applications`.
+  - Scrubbed public build `snapshot.json` via `public_snapshot()` so only approved aggregate counts render in the public bundle (zero candidate PII), verified by `web/tests/public-overview.mjs` and `web/tests/public-assets.mjs`.
+  - Reported unverified background process launch state (`outcome unverified`) and caught `OSError` on dashboard spawn actions.
+- **Strict Non-Owner Guardrails & Fail-Closed CDP (`core/candidates/context.py`, `storage.py`, `core/common/browser.py`, `core/platforms/wellfound/driver.py`)**:
+  - Blocked unverified non-owner live submissions (`non_owner_submission_not_verified`), reserved owner privileges strictly for `MK-0001`, failed closed when CDP `--user-data-dir` ownership cannot be inspected (`ps_unavailable` / `cdp_process_not_found`), and removed unverified Wellfound candidate answer heuristics.
+- **Timezone-Aware Bounded Scheduler & Strict PDF/DOCX Parsing (`core/candidates/scheduler.py`, `resume_parser.py`, `logger.py`, `throttle.py`, `requirements.txt`)**:
+  - Added advisory locking, runner timeout isolation, strict timezone-aware daily/weekly quota checks, `all`-alias live quota bypass rejection, and malformed candidate CSV isolation (`application_ledger_unreadable`).
+  - Added `pypdf` strict encrypted/unreadable PDF rejection, bounded 10 MB DOCX `word/document.xml` reads, and explicit `manual_review_required` persistence.
+
 ## [1.0.31] — 2026-12-21
 
 ### SmartRecruiters OneClick UI CTA, multi-step wizard & public feed URL fix

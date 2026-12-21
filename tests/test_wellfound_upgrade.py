@@ -36,8 +36,8 @@ class TestWellfoundUpgrades(unittest.TestCase):
         )
         # No profile value → unanswered, never an empty-string submission
         self.assertIsNone(_wellfound_builtin_fallback("Phone Number", {}))
-        self.assertEqual(_wellfound_builtin_fallback("Do you live in the listed location for this position?"), "No")
-        self.assertIn("LangGraph", _wellfound_builtin_fallback("Pick one thing you built with Claude, Cursor, or v0") or "")
+        self.assertIsNone(_wellfound_builtin_fallback("Do you live in the listed location for this position?"))
+        self.assertIsNone(_wellfound_builtin_fallback("Pick one thing you built with Claude, Cursor, or v0"))
 
 
 if __name__ == "__main__":

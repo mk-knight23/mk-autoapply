@@ -284,6 +284,8 @@ class CandidateRegistry:
         cid = validate_candidate_id(candidate_id) if candidate_id else self.next_candidate_id(is_owner=is_owner)
         if cid == OWNER_CANDIDATE_ID and not is_owner:
             raise ValueError("MK-0001 is permanently reserved for the primary owner.")
+        if is_owner and cid != OWNER_CANDIDATE_ID:
+            raise ValueError("Only MK-0001 may be registered as the primary owner.")
         ws = self.workspace_for(cid)
         if is_owner:
             live_allowed = True if live_apply_allowed is None else bool(live_apply_allowed)
@@ -573,6 +575,7 @@ class CandidateRegistry:
             "variant": variant,
             "extracted": parsed["extracted"],
             "missing_fields": parsed["missing_fields"],
+            "manual_review_required": parsed["manual_review_required"],
             "verified": False,
         }
         atomic_write_json(ctx.profile_path, prof)
@@ -767,6 +770,7 @@ class CandidateRegistry:
             missing.append("resume")
 
         auth_ok, auth_reason = ctx.authorization_is_valid()
+        live_ok, live_reason = ctx.can_submit(send=True)
         submitted = 0
         total_events = 0
         skipped = 0
@@ -807,7 +811,8 @@ class CandidateRegistry:
             "authorization_valid": auth_ok,
             "authorization_reason": auth_reason,
             "live_apply_allowed": rec["live_apply_allowed"],
-            "execution_mode": "live_capable" if rec["live_apply_allowed"] and auth_ok else "dry_run_only",
+            "execution_mode": "live_capable" if live_ok else "dry_run_only",
+            "live_block_reason": None if live_ok else live_reason,
             "profile_complete": len(missing) == 0,
             "missing_fields": missing,
             "resume_count": len(resumes),

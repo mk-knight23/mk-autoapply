@@ -623,13 +623,25 @@ def query_applications(
     }
 
 
+def public_snapshot(payload: dict[str, Any]) -> dict[str, Any]:
+    """Expose only approved aggregate telemetry in the public build."""
+    allowed = ("generatedAt", "projectName", "version", "repositoryUrl", "siteUrl")
+    totals_allowed = ("loggedEvents", "submitted", "skipped", "failed", "dryRun", "blocked")
+    result = {key: payload[key] for key in allowed if key in payload}
+    totals = payload.get("totals")
+    if isinstance(totals, dict):
+        result["totals"] = {key: totals[key] for key in totals_allowed
+                            if type(totals.get(key)) is int and totals[key] >= 0}
+    return result
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build web/src/data/snapshot.json from live repo telemetry.")
     parser.add_argument("--out", default="web/src/data/snapshot.json", help="Output JSON path")
     args = parser.parse_args()
     out_path = ROOT_DIR / args.out
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    payload = build_overview_payload(ROOT_DIR)
+    payload = public_snapshot(build_overview_payload(ROOT_DIR))
     out_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     print(f"Wrote {out_path} ({payload['totals']['submitted']} submitted across {payload['totals']['loggedEvents']} logged events)")
     return 0

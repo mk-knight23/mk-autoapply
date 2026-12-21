@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import csv
+try:
+    import fcntl
+except ImportError:  # Platforms without advisory locks must not run unlocked.
+    fcntl = None  # type: ignore[assignment]
 import json
 import subprocess
 import sys
@@ -20,19 +24,48 @@ def _count_window_submissions(csv_path: Path, now_local: datetime) -> tuple[int,
     if not csv_path.is_file():
         return 0, 0
     day_prefix = now_local.strftime("%Y-%m-%d")
-    week_cutoff = (now_local - timedelta(days=7)).strftime("%Y-%m-%d")
+    week_cutoff = (now_local - timedelta(days=6)).strftime("%Y-%m-%d")
     today_cnt = 0
     week_cnt = 0
     with csv_path.open("r", encoding="utf-8", newline="") as handle:
-        for row in csv.DictReader(handle):
+        reader = csv.DictReader(handle, strict=True)
+        if not reader.fieldnames or not {"timestamp", "status"}.issubset(reader.fieldnames):
+            raise ValueError("invalid application ledger")
+        for row in reader:
             if (row.get("status") or "").strip().lower() != "submitted":
                 continue
             ts = (row.get("timestamp") or "").strip()[:10]
             if ts == day_prefix:
                 today_cnt += 1
-            if ts >= week_cutoff:
+            if week_cutoff <= ts <= day_prefix:
                 week_cnt += 1
     return today_cnt, week_cnt
+
+
+def _count_verified_window_submissions(csv_path: Path, now_local: datetime) -> tuple[int, int]:
+    """Count only when every submitted timestamp carries an explicit UTC offset."""
+    if not csv_path.is_file():
+        return 0, 0
+    today = now_local.date()
+    cutoff = today - timedelta(days=6)
+    daily = weekly = 0
+    with csv_path.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        if not reader.fieldnames or not {"timestamp", "status"}.issubset(reader.fieldnames):
+            raise ValueError("invalid application ledger")
+        for row in reader:
+            if (row.get("status") or "").strip().lower() != "submitted":
+                continue
+            try:
+                timestamp = datetime.fromisoformat((row.get("timestamp") or "").replace("Z", "+00:00"))
+                if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+                    raise ValueError("naive timestamp")
+                local_date = timestamp.astimezone(now_local.tzinfo).date()
+            except (ValueError, OverflowError):
+                raise ValueError("unverifiable submission timestamp") from None
+            daily += local_date == today
+            weekly += cutoff <= local_date <= today
+    return daily, weekly
 
 
 def evaluate_schedule_eligibility(
@@ -67,7 +100,9 @@ def evaluate_schedule_eligibility(
     tz: tzinfo
     try:
         tz = ZoneInfo(tz_name)
-    except ZoneInfoNotFoundError:
+    except (ZoneInfoNotFoundError, ValueError):
+        if mode == "live":
+            return False, "invalid_timezone"
         tz = timezone.utc
 
     utc_now = now_utc or datetime.now(timezone.utc)
@@ -92,7 +127,10 @@ def evaluate_schedule_eligibility(
 
     daily_limit = int(schedule.get("daily_limit") or candidate.get("daily_limit") or 25)
     weekly_limit = int(schedule.get("weekly_limit") or (daily_limit * 5))
-    today_cnt, week_cnt = _count_window_submissions(ctx.csv_path, local_now)
+    try:
+        today_cnt, week_cnt = _count_window_submissions(ctx.csv_path, local_now)
+    except (OSError, UnicodeError, csv.Error, ValueError):
+        return False, "application_ledger_unreadable"
     if today_cnt >= daily_limit:
         return False, f"daily_limit_reached_{today_cnt}/{daily_limit}"
     if week_cnt >= weekly_limit:
@@ -101,7 +139,7 @@ def evaluate_schedule_eligibility(
     return True, "eligible"
 
 
-def run_scheduler_tick(
+def _run_scheduler_tick_unlocked(
     registry: CandidateRegistry,
     *,
     now_utc: datetime | None = None,
@@ -137,7 +175,41 @@ def run_scheduler_tick(
 
         mode = str(sched.get("mode") or "dry_run").strip().lower()
         platforms = sched.get("allowed_platforms") or ["ats"]
-        platform_arg = ",".join(str(p).strip().lower() for p in platforms if str(p).strip()) or "ats"
+        platforms = list(dict.fromkeys(str(p).strip().lower() for p in platforms if str(p).strip())) or ["ats"]
+        run_limit = max(1, int(limit_per_candidate))
+        if mode == "live":
+            if "all" in platforms:
+                results.append({"candidate_id": cid, "executed": False, "reason": "aggregate_platform_not_supported_for_live_schedule"})
+                continue
+            try:
+                tz = ZoneInfo(str(sched.get("timezone") or "UTC"))
+            except (ZoneInfoNotFoundError, ValueError):
+                results.append({"candidate_id": cid, "executed": False, "reason": "invalid_timezone"})
+                continue
+            current = now_utc or datetime.now(timezone.utc)
+            if current.tzinfo is None:
+                current = current.replace(tzinfo=timezone.utc)
+            try:
+                today, week = _count_verified_window_submissions(ctx.csv_path, current.astimezone(tz))
+            except (ValueError, OSError, UnicodeError, csv.Error):
+                results.append({"candidate_id": cid, "executed": False, "reason": "submission_timestamp_unverifiable"})
+                continue
+            daily = min(int(sched.get("daily_limit") or 25), int(cand.get("daily_limit") or 25))
+            weekly = int(sched.get("weekly_limit") or daily * 5)
+            remaining = min(daily - today, weekly - week)
+            if remaining <= 0:
+                results.append({"candidate_id": cid, "executed": False, "reason": "application_limit_reached"})
+                continue
+            # Runner applies --limit independently per platform, so bound their sum.
+            platforms = platforms[:remaining]
+            run_limit = min(run_limit, remaining // len(platforms))
+        platform_arg = ",".join(platforms)
+
+        if mode == "live":
+            can_live, live_reason = ctx.can_submit(send=True)
+            if not can_live:
+                results.append({"candidate_id": cid, "executed": False, "reason": live_reason})
+                continue
 
         if executor is not None:
             rc = executor(ctx, sched)
@@ -153,14 +225,45 @@ def run_scheduler_tick(
                 "--platform",
                 platform_arg,
                 "--limit",
-                str(max(1, int(limit_per_candidate))),
+                str(run_limit),
             ]
-            if mode == "live" and ctx.can_submit(send=True)[0]:
+            if mode == "live":
                 cmd.append("--send")
-            proc = subprocess.run(cmd, cwd=str(registry.repo_root), check=False, timeout=600)
+            try:
+                proc = subprocess.run(cmd, cwd=str(registry.repo_root), check=False, timeout=600)
+            except subprocess.TimeoutExpired:
+                # Outcome may be ambiguous: require manual review before retry.
+                registry.pause_candidate(cid)
+                registry.mark_schedule_ran(cid, result_json=json.dumps({"reason": "runner_timeout", "mode": mode}))
+                results.append({"candidate_id": cid, "executed": True, "reason": "runner_timeout", "mode": mode})
+                continue
             rc = int(proc.returncode)
 
         registry.mark_schedule_ran(cid, result_json=json.dumps({"returncode": rc, "mode": mode}))
         results.append({"candidate_id": cid, "executed": True, "returncode": rc, "mode": mode})
 
     return results
+
+
+def run_scheduler_tick(
+    registry: CandidateRegistry,
+    *,
+    now_utc: datetime | None = None,
+    limit_per_candidate: int = 5,
+    executor: Callable[[CandidateContext, dict[str, Any]], int] | None = None,
+) -> list[dict[str, Any]]:
+    """Run one tick under an exclusive, non-blocking registry-wide process lock."""
+    if fcntl is None:
+        return [{"executed": False, "reason": "scheduler_lock_unavailable"}]
+    lock_path = registry.data_dir / ".scheduler.lock"
+    with lock_path.open("a") as lock:
+        try:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return [{"executed": False, "reason": "scheduler_locked"}]
+        try:
+            return _run_scheduler_tick_unlocked(
+                registry, now_utc=now_utc, limit_per_candidate=limit_per_candidate, executor=executor
+            )
+        finally:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
