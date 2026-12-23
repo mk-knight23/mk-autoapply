@@ -208,6 +208,12 @@ class TestV2Modules(unittest.TestCase):
 
 
 class TestWellfoundAndOrchestrator(unittest.TestCase):
+    def test_remote_role_slug(self) -> None:
+        from core.platforms.wellfound.driver import build_search_url
+        for role in ("AI Engineer", "ai-engineer", "  AI   Engineer  "):
+            self.assertEqual(build_search_url({"role": role, "location": "Remote"}, 2),
+                             "https://wellfound.com/role/r/ai-engineer?remote=true&page=2")
+
     def test_apply_to_job_dry_run_skip_and_send(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             ans_path = str(Path(tmp) / "answers.json")

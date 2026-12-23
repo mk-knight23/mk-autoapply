@@ -477,7 +477,7 @@ def load_answers(path: str = "answers.json") -> dict[str, str]:
 def save_answers(
     answers: dict[str, str],
     path: str = "answers.json",
-    mirror_extension_path: str | None = "extension/answers.json",
+    mirror_extension_path: str | None = None,
 ) -> None:
     """Persist screening question answers to JSON and mirror to extension/answers.json if present."""
     target = Path(path)

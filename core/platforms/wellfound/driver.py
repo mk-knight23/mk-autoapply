@@ -114,7 +114,7 @@ _EXTRACT_CARDS_JS = """
 
 def build_search_url(filters: dict[str, Any], page_num: int = 1) -> str:
     """Build a Wellfound job search URL from config filters."""
-    role = (filters.get("role") or "").strip().strip("/")
+    role = "-".join((filters.get("role") or "").strip("/ ").lower().split())
     location = (filters.get("location") or "").strip().strip("/")
     extra = filters.get("extra_params") or {}
 

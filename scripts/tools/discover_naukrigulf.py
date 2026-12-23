@@ -103,20 +103,25 @@ def main() -> int:
     locations = [loc.strip() for loc in (arg("--locations", "") or "").split(",") if loc.strip()] or list(DEFAULT_LOCATIONS)
     limit = int(arg("--limit", "150") or 150)
     max_pages = int(arg("--max-pages", "3") or 3)
+    queue_out = Path(arg("--queue", str(QUEUE)) or str(QUEUE))
+    csv_path = arg("--csv", "applications.csv") or "applications.csv"
+    profile_dir = arg("--profile-dir", "./user_data") or "./user_data"
+    cdp_raw = arg("--cdp-port", "")
+    cdp_port = int(cdp_raw) if cdp_raw.isdigit() else None
 
     from core.common import company_guard
     from core.common.browser import get_context
 
-    existing = load_existing_ids()
+    existing = load_existing_ids(queue_out)
     try:
-        idx = company_guard._applied_index("applications.csv")
+        idx = company_guard._applied_index(csv_path)
         blocked_ids = set(idx["by_company_id"]) | set(idx["by_company_attempted"])
     except Exception:
         blocked_ids = set()
 
     added = 0
     scanned = 0
-    with get_context(profile_dir="./user_data", headless=False, keep_open=True, new_tab=True) as (_ctx, page):
+    with get_context(profile_dir=profile_dir, headless=False, port=cdp_port, keep_open=True, new_tab=True) as (_ctx, page):
         page.set_default_timeout(8000)
         for kw in keywords:
             for loc in locations:
@@ -149,7 +154,8 @@ def main() -> int:
                         if any(i in blocked_ids for i in ids):
                             continue
                         rec["search_keyword"] = kw
-                        with QUEUE.open("a", encoding="utf-8") as fh:
+                        queue_out.parent.mkdir(parents=True, exist_ok=True)
+                        with queue_out.open("a", encoding="utf-8") as fh:
                             fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
                         existing.add(rec["job_id"])
                         for i in ids:
@@ -165,7 +171,7 @@ def main() -> int:
                     break
             if added >= limit:
                 break
-    print(f"[naukrigulf] scanned={scanned} queued_new={added} -> {QUEUE.relative_to(ROOT)}")
+    print(f"[naukrigulf] scanned={scanned} queued_new={added} -> {queue_out}")
     return 0
 
 

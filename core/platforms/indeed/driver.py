@@ -163,6 +163,26 @@ def _match_profile(label_text: str, profile: dict[str, Any]) -> str | None:
     return None
 
 
+def _is_legal_question(question: str) -> bool:
+    """True when the prompt asks about legal work authorization, citizenship, or sponsorship."""
+    low = (question or "").lower()
+    return any(marker in low for marker in _AUTH_MARKERS) or any(
+        word in low for word in ("sponsor", "citizen", "permanent resident", "work permit", "work visa")
+    )
+
+
+def _explicit_legal_answer(question: str, answer_bank: dict[str, str]) -> str | None:
+    """Return an explicit exact-key match from ``answer_bank`` for legal questions; never guess."""
+    def normalize(value: str) -> str:
+        return " ".join(value.casefold().strip().rstrip("*").split())
+
+    target = normalize(question)
+    for key, value in answer_bank.items():
+        if isinstance(key, str) and normalize(key) == target and isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
 def pick_option_text(options: list[str], answer: str) -> str | None:
     """Return the option label whose text best matches ``answer``.
 
@@ -502,6 +522,14 @@ def _fill_smartapply_step(
             continue
         name_attr = field.get_attribute("name") or ""
         current_value = (field.input_value() or "").strip()
+        label_text = _extract_field_label(root, field)
+        if label_text and _is_legal_question(label_text):
+            val = _explicit_legal_answer(label_text, answer_bank)
+            if val is None:
+                record_unknown(label_text, answer_bank, path=answers_path)
+                return False, f"unanswered_required_question: {label_text}"
+            _replace_value(field, val)
+            continue
         named_val = _value_for_named_field(
             name_attr,
             profile,
@@ -518,7 +546,6 @@ def _fill_smartapply_step(
             continue
         if current_value:
             continue
-        label_text = _extract_field_label(root, field)
         if not label_text:
             continue
         val = (
@@ -591,7 +618,14 @@ def _fill_smartapply_step(
         policy = _authorization_policy(label_text, page, profile, listing_url=listing_url)
         if policy == "No":
             return False, "ineligible_work_authorization"
-        ans = resolve_field_answer(label_text, answer_bank, profile, company=company, job_title=job_title) or _match_profile(label_text, profile)
+        ans = (
+            _explicit_legal_answer(label_text, answer_bank)
+            if _is_legal_question(label_text)
+            else (resolve_field_answer(label_text, answer_bank, profile, company=company, job_title=job_title) or _match_profile(label_text, profile))
+        )
+        if _is_legal_question(label_text) and not ans:
+            record_unknown(label_text, answer_bank, path=answers_path)
+            return False, f"unanswered_required_question: {label_text}"
         if policy == "Yes" and (not ans or str(ans).strip().lower() == "no"):
             ans = "Yes"
         if ans:
@@ -602,7 +636,14 @@ def _fill_smartapply_step(
                 ]
             except Exception:
                 opt_texts = []
-            chosen_label = pick_option_text(opt_texts, str(ans))
+            chosen_label = (
+                _pick_protected_option(opt_texts, str(ans))
+                if _is_legal_question(label_text)
+                else pick_option_text(opt_texts, str(ans))
+            )
+            if _is_legal_question(label_text) and chosen_label is None:
+                record_unknown(label_text, answer_bank, path=answers_path)
+                return False, f"unanswered_required_question: {label_text}"
             try:
                 sel.select_option(label=chosen_label or ans)
             except Exception:
@@ -647,7 +688,11 @@ def _fill_smartapply_step(
         if policy == "No":
             # Truthful and ineligible: skip rather than submit a self-disqualifying claim.
             return False, "ineligible_work_authorization"
-        ans = resolve_field_answer(q_text, answer_bank, profile, company=company, job_title=job_title) or _match_profile(q_text, profile)
+        ans = (
+            _explicit_legal_answer(q_text, answer_bank)
+            if _is_legal_question(q_text)
+            else (resolve_field_answer(q_text, answer_bank, profile, company=company, job_title=job_title) or _match_profile(q_text, profile))
+        )
         if policy == "Yes" and (not ans or str(ans).strip().lower() == "no"):
             ans = "Yes"
         elif _is_home_country_sponsorship_no(q_text, page, profile, listing_url=listing_url):
@@ -680,9 +725,10 @@ def _fill_smartapply_step(
                         txt = ""
                 option_texts.append(txt)
                 clickers.append(lbl_loc if lbl_loc is not None else r)
-            chosen_opt = pick_option_text(option_texts, str(ans))
-            if chosen_opt is None and policy == "Yes":
-                chosen_opt = _pick_auth_option(option_texts, policy)
+            if _is_legal_question(q_text):
+                chosen_opt = _pick_protected_option(option_texts, str(ans))
+            else:
+                chosen_opt = pick_option_text(option_texts, str(ans))
             if chosen_opt is not None:
                 for oi, txt in enumerate(option_texts):
                     if txt == chosen_opt:
@@ -719,7 +765,11 @@ def _fill_smartapply_step(
         policy = _authorization_policy(q_text, page, profile, listing_url=listing_url)
         if policy == "No":
             return False, "ineligible_work_authorization"
-        ans = resolve_field_answer(q_text, answer_bank, profile, company=company, job_title=job_title) or _match_profile(q_text, profile)
+        ans = (
+            _explicit_legal_answer(q_text, answer_bank)
+            if _is_legal_question(q_text)
+            else (resolve_field_answer(q_text, answer_bank, profile, company=company, job_title=job_title) or _match_profile(q_text, profile))
+        )
         if policy == "Yes" and (not ans or str(ans).strip().lower() == "no"):
             ans = "Yes"
         option_texts = []
@@ -742,9 +792,10 @@ def _fill_smartapply_step(
             option_texts.append(txt)
             clickers.append(lbl_loc if lbl_loc is not None else cb)
         if ans:
-            chosen_opt = pick_option_text(option_texts, str(ans))
-            if chosen_opt is None and policy == "Yes":
-                chosen_opt = _pick_auth_option(option_texts, policy)
+            if _is_legal_question(q_text):
+                chosen_opt = _pick_protected_option(option_texts, str(ans))
+            else:
+                chosen_opt = pick_option_text(option_texts, str(ans))
             if chosen_opt is not None:
                 for oi, txt in enumerate(option_texts):
                     if txt == chosen_opt:
@@ -874,24 +925,8 @@ def _authorization_policy(
     profile: dict[str, Any],
     listing_url: str = "",
 ) -> str | None:
-    """Answer 'authorized to work here?' from the profile's own country of record.
-
-    Handles wording like 'Are you authorized to work in India without visa sponsorship?'
-    on SmartApply's /form/ooc-question module as well as regional host context passed via
-    ``listing_url`` when SmartApply was opened through www.indeed.com/viewjob.
-    """
-    q = (q_text or "").lower()
-    if not any(m in q for m in _AUTH_MARKERS):
-        return None
-    if "sponsor" in q and "without" not in q:
-        return None
-    page_text = _page_body_snippet(page)
-    page_url = page.url if isinstance(getattr(page, "url", ""), str) else ""
-    job_cc = _job_country(page_url, listing_url=listing_url, q_text=q_text, page_text=page_text)
-    home_cc = _home_country(profile)
-    if not job_cc or not home_cc:
-        return None
-    return "Yes" if job_cc == home_cc else "No"
+    """Country alone does not establish work authorization or sponsorship status."""
+    return None
 
 
 def _is_home_country_sponsorship_no(
@@ -900,45 +935,20 @@ def _is_home_country_sponsorship_no(
     profile: dict[str, Any],
     listing_url: str = "",
 ) -> bool:
-    """Return True when a pure visa-sponsorship question explicitly targets the candidate's home country."""
-    q = (q_text or "").lower()
-    if "sponsor" not in q or any(m in q for m in _AUTH_MARKERS):
-        return False
-    page_url = page.url if isinstance(getattr(page, "url", ""), str) else ""
-    page_text = _page_body_snippet(page)
-    job_cc = _job_country(page_url, listing_url=listing_url, q_text=q_text, page_text=page_text)
-    home_cc = _home_country(profile)
-    return bool(job_cc and home_cc and job_cc == home_cc)
+    """Never infer sponsorship needs from a country field."""
+    return False
+
+
+def _pick_protected_option(options: list[str], answer: str) -> str | None:
+    """Require exact matching for answers that assert legal eligibility."""
+    return next((opt for opt in options if (opt or "").strip().casefold() == answer.strip().casefold()), None)
 
 
 def _pick_auth_option(options: list[str], policy: str) -> str | None:
-    """Match verbose work-authorization radio/checkbox options (e.g. 'Citizen / Permanent Resident')."""
+    """Match only the explicit yes option; do not infer additional legal claims."""
     if policy != "Yes":
         return None
-    for opt in options:
-        low = (opt or "").strip().lower()
-        if not low:
-            continue
-        if any(neg in low for neg in ("not authorized", "not authorised", "no right", "unable to work", "do not have")):
-            continue
-        no_spons = bool(re.search(r"\b(?:without|no|not|don't|do not)\b[^.]{0,18}\bsponsorship\b", low))
-        if not no_spons and any(req in low for req in ("require sponsorship", "need sponsorship", "requires sponsorship")):
-            continue
-        if no_spons or any(
-            pos in low
-            for pos in (
-                "citizen",
-                "permanent resident",
-                "unrestricted right",
-                "full right to work",
-                "authorized to work",
-                "authorised to work",
-                "indefinite",
-                "legally permitted",
-            )
-        ):
-            return opt
-    return None
+    return next((opt for opt in options if (opt or "").strip().casefold() == "yes"), None)
 
 
 def _is_config_error(page: Page) -> bool:
@@ -1028,7 +1038,28 @@ def _already_applied(page: Page) -> bool:
             return False
 
 
-def _await_apply_tab(page: Page, timeout_s: float = 12.0) -> Page:
+def _owned_popup(candidate: Page, page: Page, preexisting_pages: set | None) -> bool:
+    """True only if candidate is page itself or a new popup opened from page."""
+    if candidate is page:
+        return True
+    if preexisting_pages is None or candidate in preexisting_pages:
+        return False
+    try:
+        seen = set()
+        current: Page | None = candidate
+        while current and current not in seen:
+            seen.add(current)
+            current = current.opener()
+            if current is page:
+                return True
+            if current in preexisting_pages:
+                return False
+    except Exception:
+        return False
+    return False
+
+
+def _await_apply_tab(page: Page, timeout_s: float = 12.0, *, preexisting_pages: set | None = None) -> Page:
     """Return the tab that actually holds the SmartApply flow.
 
     Indeed opens the apply wizard in its own tab. Clicking through on the original page
@@ -1042,6 +1073,8 @@ def _await_apply_tab(page: Page, timeout_s: float = 12.0) -> Page:
     deadline = time.time() + timeout_s
     while time.time() < deadline:
         for candidate in ctx.pages:
+            if not _owned_popup(candidate, page, preexisting_pages):
+                continue
             url = (candidate.url or "").lower()
             if "smartapply.indeed.com" not in url and "indeedapply" not in url:
                 continue
@@ -1054,7 +1087,7 @@ def _await_apply_tab(page: Page, timeout_s: float = 12.0) -> Page:
     return page
 
 
-def _is_submitted_anywhere(page: Page, baseline: SubmissionBaseline | None = None) -> bool:
+def _is_submitted_anywhere(page: Page, baseline: SubmissionBaseline | None = None, *, preexisting_pages: set | None = None) -> bool:
     """Check every tab for a confirmation, then the current page.
 
     The wizard can spawn a second tab, so scoping the check to one page object reports
@@ -1062,6 +1095,8 @@ def _is_submitted_anywhere(page: Page, baseline: SubmissionBaseline | None = Non
     """
     try:
         for candidate in page.context.pages:
+            if not _owned_popup(candidate, page, preexisting_pages):
+                continue
             if _is_submitted(candidate, baseline=baseline):
                 return True
     except Exception:
@@ -1118,6 +1153,7 @@ def apply_to_job(
     never_skip: bool = False,
     csv_path: str | Path = "applications.csv",
     listing_url: str = "",
+    pre_submit_check: Callable[[], bool] | None = None,
     **_kwargs: Any,
 ) -> dict[str, Any]:
     """Open an Indeed job or SmartApply URL and run dry-run or live multi-step submission."""
@@ -1141,6 +1177,7 @@ def apply_to_job(
             "payload": {"job_id": job_id, "title": job_title, "company": company, "url": market_url, "smartapply": is_smartapply},
         }
 
+    known_pages = set(page.context.pages)
     page.goto(url, wait_until="domcontentloaded", timeout=30000)
     page.wait_for_timeout(1200)
     # SmartApply is a React SPA whose preflight-check or form controls mount after DOMContentLoaded.
@@ -1207,7 +1244,7 @@ def apply_to_job(
                 trigger.evaluate("el => el.click()")
         page.wait_for_timeout(1400)
 
-    page = _await_apply_tab(page)
+    page = _await_apply_tab(page, preexisting_pages=known_pages)
 
     if is_blocked(page):
         return {"status": "skipped", "reason": "blocked_captcha", "url": page.url, "company": company}
@@ -1218,10 +1255,11 @@ def apply_to_job(
     submit_baseline: SubmissionBaseline | None = None
     last_step_url = ""
     same_url_streak = 0
+    submit_pages: set | None = None
     for _step in range(max_steps):
         try:
             # Success first: a confirmation page must never be read as "already applied".
-            if submit_clicked and _is_submitted_anywhere(page, baseline=submit_baseline):
+            if submit_clicked and _is_submitted_anywhere(page, baseline=submit_baseline, preexisting_pages=submit_pages):
                 evidence.save_submission_evidence(page, market_url, "indeed", "indeed_submitted")
                 return {"status": "submitted", "reason": "", "application_id": job_id, "url": market_url, "company": company}
             if _already_applied(page):
@@ -1267,8 +1305,21 @@ def apply_to_job(
                 'button[data-testid*="submit-application"], button:has-text("Submit your application"), button:has-text("Submit application")'
             ).first
             if submit_btn.count() > 0 and submit_btn.is_visible():
+                if pre_submit_check is not None:
+                    try:
+                        allowed = bool(pre_submit_check())
+                    except Exception:
+                        allowed = False
+                    if not allowed:
+                        return {
+                            "status": "skipped",
+                            "reason": "pre_submit_check_failed",
+                            "url": page.url,
+                            "company": company,
+                        }
                 dismiss_cookie_consent(page)
                 submit_baseline = capture_submission_baseline(root, page)
+                submit_pages = set(page.context.pages)
                 clicked = False
                 try:
                     submit_btn.scroll_into_view_if_needed(timeout=2500)
@@ -1289,7 +1340,7 @@ def apply_to_job(
                     }
                 submit_clicked = True
                 page.wait_for_timeout(2500)
-                if _is_submitted_anywhere(page, baseline=submit_baseline):
+                if _is_submitted_anywhere(page, baseline=submit_baseline, preexisting_pages=submit_pages):
                     evidence.save_submission_evidence(page, market_url, "indeed", "indeed_submitted")
                     return {"status": "submitted", "reason": "", "application_id": job_id, "url": market_url, "company": company}
                 if is_blocked(page):
@@ -1357,7 +1408,7 @@ def apply_to_job(
                 return {"status": "failed", "reason": "apply_tab_closed", "url": market_url, "company": company}
             raise
 
-    if submit_clicked and _is_submitted_anywhere(page, baseline=submit_baseline):
+    if submit_clicked and _is_submitted_anywhere(page, baseline=submit_baseline, preexisting_pages=submit_pages):
         evidence.save_submission_evidence(page, market_url, "indeed", "indeed_submitted")
         return {"status": "submitted", "reason": "", "application_id": job_id, "url": market_url, "company": company}
     if submit_clicked:

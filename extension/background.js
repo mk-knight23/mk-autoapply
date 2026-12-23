@@ -1,5 +1,6 @@
 const DEFAULT_CONFIG = {
-  autoSubmit: true,
+  autoSubmit: false,
+  allowIndependentSubmit: false,
   tabOpenDelayMs: 800,
   tabCloseDelayMs: 500,
 };
@@ -158,7 +159,8 @@ const runQueueLoop = async () => {
           action: "fill",
           answers,
           profile,
-          autoSubmit: Boolean(config.autoSubmit),
+          // Independent extension submission is disabled; use guarded Python runner.
+          autoSubmit: false,
         });
 
         const status = res?.status || "filled";
@@ -226,8 +228,11 @@ const runQueueLoop = async () => {
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.action === "start") {
-    runQueueLoop();
-    sendResponse({ ok: true });
+    sendResponse({
+      ok: false,
+      disabled: true,
+      reason: "Independent extension submission is disabled; use the guarded Python runner.",
+    });
     return false;
   }
 

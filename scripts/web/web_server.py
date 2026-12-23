@@ -189,11 +189,13 @@ let resumeReviewDigest = '';
 function cls(s){ if(s==='Target Achieved'||s==='Working'||s==='active'||s==='live_capable')return 'ok'; if(s==='Target Blocked'||s==='Externally Blocked'||s==='archived')return 'bad'; return s==='In Progress'||s==='Partially Working'||s==='paused'||s==='dry_run_only'?'warn':'mut'; }
 function esc(s){ return String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
 async function api(url, opts){
-  const r = await fetch(url, opts);
+  const merged = Object.assign({}, opts || {});
+  merged.headers = Object.assign({'X-Requested-With': 'mk-autoapply-admin'}, merged.headers || {});
+  const r = await fetch(url, merged);
   if(r.status === 401){ location.href='/login'; throw new Error('auth_required'); }
   return r.json();
 }
-async function logout(){ await fetch('/api/auth/logout',{method:'POST'}); location.href='/login'; }
+async function logout(){ await fetch('/api/auth/logout',{method:'POST',headers:{'X-Requested-With':'mk-autoapply-admin'}}); location.href='/login'; }
 async function loadCandidates(){
   const arch = document.getElementById('showArch').checked ? '1' : '0';
   const d = await api('/api/candidates?all='+arch);
@@ -401,6 +403,8 @@ def _control(action: str, platform: str = "") -> dict:
             record_suppressed("scripts.web.web_server._control", _suppressed_exc)
         return {"ok": True, "message": "PAUSE removed — runners resume on the next tick."}
     if action in ("start_all", "retry_recoverable"):
+        if (ROOT_DIR / "STOP").exists() or (ROOT_DIR / "PAUSE").exists():
+            return {"ok": False, "message": "STOP or PAUSE is active — refusing to start routine."}
         subprocess.Popen(
             [sys.executable, "-u", "scripts/ops/routine.py", "--target", "100"],
             cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -408,7 +412,9 @@ def _control(action: str, platform: str = "") -> dict:
         )
         return {"ok": True, "message": f"routine started ({action}: tops up every ready platform toward its target)."}
     if action == "start_platform":
-        allowed = {"wellfound", "indeed", "ziprecruiter", "mygreenhouse", "ats"}
+        if (ROOT_DIR / "STOP").exists() or (ROOT_DIR / "PAUSE").exists():
+            return {"ok": False, "message": "STOP or PAUSE is active — refusing to start platform."}
+        allowed = {"wellfound", "indeed", "ziprecruiter", "simplyhired", "mygreenhouse", "ats"}
         if platform not in allowed:
             return {"ok": False, "message": f"platform must be one of {sorted(allowed)}"}
         subprocess.Popen(
@@ -512,25 +518,6 @@ def _candidate_action(
     return {"ok": False, "message": f"unknown candidate action {action!r}"}
 
 
-def _sign_session(secret: str, exp: int) -> str:
-    msg = f"{exp}".encode("utf-8")
-    sig = hmac.new(secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
-    return f"{exp}.{sig}"
-
-
-def _verify_session(secret: str, token: str) -> bool:
-    if not token or "." not in token:
-        return False
-    raw_exp, sig = token.split(".", 1)
-    if not raw_exp.isdigit():
-        return False
-    exp = int(raw_exp)
-    if time.time() > exp:
-        return False
-    expected = hmac.new(secret.encode("utf-8"), raw_exp.encode("utf-8"), hashlib.sha256).hexdigest()
-    return hmac.compare_digest(sig, expected)
-
-
 class AutoApplyWebHandler(BaseHTTPRequestHandler):
     """Handle showcase static files + auth-protected private Multi-Candidate Admin API."""
 
@@ -576,16 +563,22 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
                 pass
         return False
 
-    def _require_auth(self, *, html_redirect: bool = False) -> bool:
-        if self._is_authenticated():
-            return True
-        if html_redirect:
-            self.send_response(302)
-            self.send_header("Location", "/login")
-            self.end_headers()
-        else:
-            self._send_json({"ok": False, "message": "admin_auth_required"}, status=401)
-        return False
+    def _require_auth(self, *, html_redirect: bool = False, check_csrf: bool = False) -> bool:
+        if not self._is_authenticated():
+            if html_redirect:
+                self.send_response(302)
+                self.send_header("Location", "/login")
+                self.end_headers()
+            else:
+                self._send_json({"ok": False, "message": "admin_auth_required"}, status=401)
+            return False
+        if check_csrf:
+            auth_hdr = (self.headers.get("Authorization") or "").strip()
+            x_tok = (self.headers.get("X-Admin-Token") or "").strip()
+            if not auth_hdr and not x_tok and self.headers.get("X-Requested-With") != "mk-autoapply-admin":
+                self._send_json({"ok": False, "message": "csrf_header_required"}, status=403)
+                return False
+        return True
 
     def _read_json_body(self) -> dict:
         try:
@@ -813,7 +806,7 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
             )
             return
 
-        if not self._require_auth(html_redirect=False):
+        if not self._require_auth(html_redirect=False, check_csrf=True):
             return
 
         if parsed.path == "/api/shared-jobs/ingest":
@@ -924,7 +917,7 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
         self._send_json(result, status=200 if result.get("ok") else 400)
 
     def do_PUT(self) -> None:  # noqa: N802
-        if not self._require_auth(html_redirect=False):
+        if not self._require_auth(html_redirect=False, check_csrf=True):
             return
         parsed = urlparse(self.path)
         body = self._read_json_body()
@@ -948,7 +941,7 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
         self._send_json({"ok": False, "message": "not found"}, status=404)
 
     def do_DELETE(self) -> None:  # noqa: N802
-        if not self._require_auth(html_redirect=False):
+        if not self._require_auth(html_redirect=False, check_csrf=True):
             return
         parsed = urlparse(self.path)
         qs = parse_qs(parsed.query)

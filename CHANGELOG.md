@@ -1,3 +1,16 @@
+## [Unreleased]
+
+- Normalize remote Wellfound role URLs. Require explicit NaukriGulf API receipts and report ambiguous submissions separately.
+- Compare remote sources and flag disputed claims and stale listing restrictions.
+
+- Browse Global Remote platform research, geographic evidence and dated candidate pricing offline.
+
+- Compare isolated candidate histories with V4 recovery states and flag conflicting listings.
+- Stage reviewed AUTOJOB snapshots in isolated private batches with source coverage and optional local summaries.
+- Prepare candidate scopes and reconcile Handler evidence against private ledger projections.
+- Add offline company details, portable tasks, document previews and discovery reporting.
+- Add an optional offline ATS discovery preview with UTC posting dates and duplicate explanations.
+
 ## [1.0.39] — 2026-12-21
 
 ### NaukriGulf deep research → API-first applier + docs

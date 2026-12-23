@@ -1,0 +1,8 @@
+{
+  "candidate":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "tasks":[{"ref":"4601244c082b8e9f498b70df8cf99809","title":"Review application receipt","due":"2026-12-28","done":false}],
+  "documents":[
+    {"ref":"4601244c082b8e9f498b70df8cf99809","kind":"resume","title":"Engineering résumé","text":"Sample résumé excerpt for layout testing."},
+    {"ref":"4601244c082b8e9f498b70df8cf99809","kind":"cover_letter","title":"Demo application","text":"Sample cover letter excerpt for layout testing."}
+  ]
+}

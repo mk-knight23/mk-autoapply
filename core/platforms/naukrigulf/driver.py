@@ -9,7 +9,7 @@ Per job, in the logged-in persistent Chrome session:
   3. classify the result page:
        - "You have successfully applied to '…'"  → submitted
        - NaukriGulf's profile-completion gate (``register/page1?applyNotReady=1``) →
-         fill the gate (employed / gender / nationality) and submit it, then re-classify;
+         hold for manual profile completion;
        - anything else (e.g. the "Similar Jobs" redirect) → skipped with an honest reason;
   4. ledger row for every attempt; release the claim when not submitted.
 """
@@ -112,19 +112,23 @@ def classify_api_result(resp: dict[str, Any]) -> tuple[str, str]:
       layerData / cqData present or is_form marker -> the job wants a questionnaire/gate:
       returns ("form_required", ...) so the caller falls back to the DOM flow.
     """
-    status_code = int(resp.get("status") or 0)
-    payload = resp.get("json") or {}
-    msg = str(payload.get("message") or payload.get("layerType") or "")
-    low = msg.lower()
-    if payload.get("cqData") or (payload.get("layerData") not in (None, False, {}, "")):
-        return "form_required", "naukrigulf_form_required"
-    if status_code == 200 and "applied" in low and "already" not in low:
-        return "submitted", "naukrigulf_api_success"
-    if "already" in low and "applied" in low:
+    code = resp.get("status")
+    payload = resp.get("json")
+    unknown = ("submission_unknown", "naukrigulf_unknown_result_after_submit")
+    if not isinstance(payload, dict) or not isinstance(code, int) or not code:
+        return unknown
+    msg = str(payload.get("message") or "").strip().casefold().rstrip(".")
+    if code != 200:
+        return ("skipped", f"naukrigulf_api_{code}") if 400 <= code < 500 else unknown
+    if "already applied" in msg:
         return "skipped", "already_applied"
-    if status_code == 200:
-        return "submitted", "naukrigulf_api_success"
-    return "skipped", f"naukrigulf_api_{status_code or 'error'}: {msg[:60]}".replace(":", "_", 1)
+    if payload.get("status") != 200:
+        return unknown
+    if payload.get("cqData") or payload.get("layerData") not in (None, False, {}, ""):
+        return "form_required", "naukrigulf_form_required"
+    if payload.get("layerCode") == 200 and msg == "you have applied on the job":
+        return "submitted", "naukrigulf_api_receipt"
+    return unknown
 
 
 def apply_via_api(page: Any, job_id: str) -> dict[str, Any]:
@@ -134,40 +138,6 @@ def apply_via_api(page: Any, job_id: str) -> dict[str, Any]:
         return page.evaluate(_API_JS, [API_URL, jid, API_HEADERS]) or {}
     except Exception as exc:
         return {"status": 0, "json": {"message": f"api_exception {str(exc).splitlines()[0][:80]}"}}
-
-
-def complete_profile_gate(page: Any) -> bool:
-    """Fill NaukriGulf's "complete profile to apply" gate and submit it."""
-    try:
-        page.get_by_text("Yes, I am employed", exact=False).first.click(force=True)
-    except Exception:
-        pass
-    try:
-        el = page.get_by_text("Male", exact=True).first
-        if el.count():
-            el.click(force=True)
-    except Exception:
-        pass
-    try:
-        nat = page.locator("input#nationality")
-        if nat.count() and not nat.input_value():
-            nat.click(force=True)
-            nat.fill("India")
-            page.wait_for_timeout(700)
-            opt = page.locator("[role=treeitem]:visible, li:visible").filter(has_text="Indian").first
-            if opt.count():
-                opt.click(force=True)
-    except Exception:
-        pass
-    try:
-        btn = page.locator("button:has-text('Complete Profile')").first
-        if btn.count():
-            btn.click(force=True)
-            page.wait_for_timeout(4500)
-            return True
-    except Exception:
-        pass
-    return False
 
 
 def _find_apply_button(page: Any, timeout_s: float = 8.0) -> Any | None:
@@ -202,9 +172,11 @@ def apply_from_queue(
     target: int = 100,
     csv_path: str | Path = "applications.csv",
     owner: str = "naukrigulf",
+    answers_path: str = "logs/unknown_questions.json",
+    stop_file: Path | str | None = None,
 ) -> dict[str, int]:
     """Apply to queued NaukriGulf jobs up to ``target`` confirmed submissions."""
-    counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
+    counts = {"submission_unknown": 0, "submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
     # Back off when NaukriGulf throttles us (network aborts) so the account isn't spammed.
     try:
         if COOLDOWN_PATH.exists():
@@ -228,6 +200,8 @@ def apply_from_queue(
                 continue
     done = get_submitted_job_ids("naukrigulf", str(csv_path))
     stop_path = Path("STOP")
+    pause_path = Path("PAUSE")
+    extra_stop = Path(stop_file) if stop_file else None
     # One ledger snapshot per pass: fast company-level prefilter so blocked queue entries are
     # skipped in microseconds without re-reading the CSV or opening pages. The authoritative
     # check is still claim_for_application() right before the API call.
@@ -243,8 +217,8 @@ def apply_from_queue(
     for rec in records:
         if counts["submitted"] >= target:
             break
-        if stop_path.exists():
-            print("[naukrigulf] STOP file present — stopping.", flush=True)
+        if stop_path.exists() or pause_path.exists() or (extra_stop and extra_stop.exists()):
+            print("[naukrigulf] STOP/PAUSE file present — stopping.", flush=True)
             break
         job_id = str(rec.get("job_id") or "")
         title = str(rec.get("title") or "")
@@ -346,17 +320,14 @@ def apply_from_queue(
                         body = page.locator("body").first.inner_text(timeout=5000)
                         status, reason = classify_apply_result(page.url, body)
                         if status == "gate":
-                            if complete_profile_gate(page):
-                                body = page.locator("body").first.inner_text(timeout=5000)
-                                status, reason = classify_apply_result(page.url, body)
-                            if status == "gate":
-                                status, reason = "skipped", "naukrigulf_profile_gate_not_passed"
+                            status, reason = "skipped", "naukrigulf_profile_gate_not_passed"
+                            break
                         if status in ("submitted",):
                             break
         except Exception as exc:
             status, reason = "failed", f"naukrigulf_exception: {str(exc).splitlines()[0][:120]}"
 
-        if status != "submitted":
+        if status not in ("submitted", "submission_unknown"):
             company_guard.release_company(company, csv_path=str(csv_path), title=title, url=url, job_id=job_id)
         key = status if status in counts else "failed"
         counts[key] += 1

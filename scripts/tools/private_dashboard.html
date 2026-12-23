@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>MK AutoApply · Private review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#172d40;font:15px/1.5 system-ui,sans-serif}
+main,header>div{width:min(1140px,92%);margin:auto}header{background:#10283c;color:white;padding:20px 0}
+header>div,.line{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.logo{color:#80e1c8;letter-spacing:-1px;font-size:20px;margin-right:8px}header small{color:#b8d4e5}
+h1{font-size:clamp(29px,4vw,42px);letter-spacing:-1.4px;margin:32px 0 0}p{margin:4px 0 18px;color:#52657a}
+h2{font-size:18px;margin:0 0 14px}small{color:#506477}section,.stats>div{background:white;border:1px solid #dce3e9;border-radius:14px;padding:22px;min-width:0}
+.stats,.split{display:grid;gap:16px;margin:20px 0;grid-template-columns:repeat(4,1fr)}.stats strong{display:block;font-size:32px;letter-spacing:-1px}
+.stats>div:last-child{background:#fff5e2;border-color:#efdbb8;color:#824807}.split{grid-template-columns:1.55fr 1fr}
+button,input,select{font:inherit;color:inherit;background:white;border:1px solid #cbd6df;padding:9px 12px;border-radius:8px;max-width:100%}
+button{cursor:pointer}button[aria-pressed=true]{background:#123951;color:#fff;border-color:#123951}button:hover{border-color:#14806e}
+nav{display:flex;gap:7px;flex-wrap:wrap}input{width:245px}article{padding:16px 0;border-top:1px solid #e3e9ed;overflow-wrap:anywhere}
+article:last-child{padding-bottom:0}article b{display:block}article small{display:block;margin-top:4px}
+em{font-size:12px;font-style:normal;background:#def6ee;color:#105f52;border-radius:6px;padding:4px 9px;font-weight:600}
+em.hold{background:#fff0d5;color:#824807}footer{color:#5e7080;padding:0 0 30px;font-size:13px}
+@media(max-width:760px){.stats{grid-template-columns:1fr 1fr;gap:9px}.split{grid-template-columns:1fr}section,.stats>div{padding:16px}input{width:100%}button{font-size:14px}}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #16a895}
+#query{width:min(100%,310px)}nav{gap:5px}nav button{font-size:14px;padding:8px 10px}
+#editor{display:grid;gap:12px}#editor input,#editor select{width:100%;min-width:0}
+#editor label{font-size:13px;font-weight:600}#editor button,.primary{background:#126553;color:white;border:none}
+article button{padding:5px 9px;font-size:13px;margin:9px 7px 0 0}
+pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}progress{width:100%;accent-color:#107b69}
+[hidden]{display:none!important}.notice{font-size:13px;color:#805204}summary{cursor:pointer;font-weight:600}
+</style>
+<header><div><b><span class="logo">MK</span> AutoApply</b><small>PRIVATE &nbsp; / &nbsp; OFFLINE SNAPSHOT</small></div></header>
+<main>
+<h1>Application review</h1>
+<p id="stamp"></p>
+<div class="stats" id="stats"></div>
+<div class="line">
+<nav aria-label="Review views"><button data-view="all">Applications</button><button data-view="company">Companies</button><button data-view="review">Needs review</button><button data-view="tasks">Tasks</button><button data-view="docs">Documents</button><button data-view="sources">Discovery</button><button data-view="remote">Remote research</button></nav>
+<input type="search" aria-label="Filter applications" placeholder="Company, role or platform" id="query">
+</div>
+<div class="split">
+<section><h2 id="heading"></h2><div id="list" aria-live="polite"></div></section>
+<section><h2 id="side">Evidence timeline</h2><div id="timeline"></div></section>
+</div>
+<footer>Offline snapshot · Counts cover the full projection. Unlinked events stay separate from submission records.</footer>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const el=id=>document.getElementById(id);
+const {jobs,events,built,connected,documents,sources,tasks,scope,platforms}=JSON.parse(el('data').textContent);
+const linked=events.filter(e=>e.application_ref);
+const held=events.filter(e=>!e.application_ref);
+const submitted=jobs.filter(j=>j.status==='submitted').length;
+const names=new Map(jobs.map(j=>[j.ref,j.company]));
+const label=s=>s.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
+function add(parent,tag,value,style=''){
+ const n=document.createElement(tag);n.textContent=value;n.className=style;parent.append(n);return n;
+}
+el('stamp').textContent='Built '+built+' · '+(connected?'Evidence snapshot loaded':'Ledger only · No evidence snapshot');
+for(const [name,n] of [['Submitted',submitted],['Companies',new Set(names.values()).size],['Linked events',linked.length],['Events to review',held.length]]){
+ const tile=add(el('stats'),'div','');add(tile,'small',name);add(tile,'strong',n);
+}
+function item(id,title,detail,badge,warn){
+ const a=add(el(id),'article',''),line=add(a,'div','','line');
+ add(line,'b',title);add(line,'em',badge,warn?'hold':'');add(a,'small',detail);return a;
+}
+let view='all',editing=-1,dirty=false;
+const list=el('list'),side=el('timeline');
+const role=ref=>{const j=jobs.find(j=>j.ref===ref);return j?j.company+' · '+j.title:'General';};
+function action(parent,title,fn){
+ const b=add(parent,'button',title);b.type='button';b.onclick=fn;return b;
+}
+function taskView(q){
+ el('side').textContent=editing<0?'New task':'Edit task';
+ const current=tasks[editing]||{title:'',ref:'',due:''};
+ const form=add(side,'form','');form.id='editor';
+ function field(name,type,value){
+  const input=add(add(form,'label',name),type==='select'?'select':'input','');
+  if(type!=='select')input.type=type;input.value=value;return input;
+ }
+ const title=field('Task','text',current.title);title.required=true;title.maxLength=180;
+ const due=field('Due date','date',current.due);
+ const ref=field('Application','select','');
+ add(ref,'option','General').value='';
+ for(const j of jobs)add(ref,'option',role(j.ref)).value=j.ref;
+ ref.value=current.ref;
+ add(form,'button','Save task').type='submit';
+ form.onsubmit=e=>{
+  e.preventDefault();if(!title.value.trim())return;
+  tasks[editing<0?tasks.length:editing]={title:title.value.trim(),due:due.value,ref:ref.value,done:current.done||false};
+  dirty=true;editing=-1;el('query').value='';draw();
+ };
+ if(editing>=0)action(form,'Cancel',()=>{editing=-1;draw()});
+ const save=action(side,'Download task snapshot',()=>{
+   const link=document.createElement('a');
+   link.href=URL.createObjectURL(new Blob([JSON.stringify({scope,tasks})],{type:'application/json'}));
+   link.download='tasks.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+   dirty=false;notice.textContent='Use the downloaded JSON with --tasks when rebuilding.';
+ });
+ save.style.marginTop='16px';
+ const notice=add(side,'p',dirty?'Unsaved changes. Download before leaving.':'Changes stay in this tab until downloaded.','notice');
+ const today=new Date().toLocaleDateString('sv-SE');
+ const sorted=tasks.map((t,i)=>({...t,i})).sort((a,b)=>Number(a.done)-Number(b.done)||(a.due||'z').localeCompare(b.due||'z'));
+ for(const t of sorted){
+  if(!(t.title+' '+role(t.ref)).toLowerCase().includes(q))continue;
+  const late=!t.done&&t.due&&t.due<today;
+  const card=item('list',t.title,role(t.ref)+' · '+(t.due||'No due date'),t.done?'Done':late?'Overdue':'Open',late);
+  action(card,t.done?'Reopen':'Complete',()=>{tasks[t.i].done=!t.done;dirty=true;draw()});
+  action(card,'Edit',()=>{editing=t.i;draw()});
+  action(card,'Remove',()=>{if(confirm('Remove this task?')){tasks.splice(t.i,1);dirty=true;editing=-1;draw()}});
+ }
+ if(!list.children.length)add(list,'p','No matching tasks.');
+}
+function documentView(q){
+ el('side').textContent='Document preview';
+ function show(d){side.replaceChildren();add(side,'b',d.title);add(side,'pre',d.text);}
+ for(const d of documents){
+  if(!(d.title+' '+d.kind+' '+role(d.ref)).toLowerCase().includes(q))continue;
+  const card=item('list',d.title,role(d.ref),label(d.kind),false);
+  action(card,'Preview',()=>show(d));if(!side.children.length)show(d);
+ }
+ if(!list.children.length)add(list,'p','No matching documents. Include approved text in the workspace file.');
+}
+function sourceView(q){
+ el('side').textContent='Discovery outcomes';
+ const totals=new Map();
+ for(const s of sources){
+  if(!s.name.toLowerCase().includes(q))continue;
+  const eligible=s.counts.eligible_for_rehearsal||0;
+  const card=item('list',s.name,eligible+' of '+s.total+' eligible for rehearsal',s.total?Math.round(100*eligible/s.total)+'%':'No records',false);
+  const bar=add(card,'progress','');bar.max=s.total||1;bar.value=eligible;bar.setAttribute('aria-label',s.name);
+  for(const [k,n] of Object.entries(s.counts))totals.set(k,(totals.get(k)||0)+n);
+ }
+ for(const [k,n] of totals)item('timeline',label(k),'Listings',n,false);
+ if(!list.children.length)add(list,'p','No matching sources. Include an AUTOJOB discovery report.');
+ add(side,'small','Counts cover the imported page only. Eligibility is not a submission.');
+}
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=true;}});
+
+const compared=new Set();
+function remoteView(q){
+ el('side').textContent='Platform evidence';
+ const matches=platforms.filter(p=>[p.name,p.category,p.summary].join(' ').toLowerCase().includes(q));
+ add(list,'p',matches.length+' platforms · Candidate pricing only');
+ function show(p){
+  side.replaceChildren();
+  add(side,'h2',p.name);
+  add(side,'p','Platform research does not confirm eligibility for any individual job.','notice');
+  function source(record){
+   const d=add(side,'details','');
+   add(d,'summary',record.date+(record.review?' · Over 90 days old · Source':' · Source'));
+   add(d,'small',record.source).style.overflowWrap='anywhere';
+  }
+  for(const title of p.conflicts)add(side,'p','Unresolved discrepancy · '+title,'notice');
+  for(const j of p.listings){
+   add(side,'b',j.title+' · '+j.country);
+   add(side,'small',label(j.decision)+' · Verify work authorization separately');
+   source(j);
+  }
+  add(side,'b','Geographic access');
+  if(!p.geo.length)add(side,'p','Unknown · Verify location restrictions in the posting.');
+  for(const g of p.geo){
+   add(side,'p',g.text);
+   add(side,'small',g.status+' · '+g.confidence+' confidence');
+   source(g);
+  }
+  add(side,'h3','Candidate pricing');
+  if(!p.prices.length)add(side,'p','No candidate price in this snapshot. Cost unknown.');
+  for(const r of p.prices){
+   const price=r.amount===''?'Amount not specified':(r.currency+' '+r.amount).trim();
+   add(side,'b',r.plan);add(side,'small',price+(r.period?' · '+r.period:''));
+   add(side,'p',r.conditions);source(r);
+  }
+
+ }
+ for(const p of matches){
+  const card=item('list',p.name,p.category+' · '+p.claims+' research claims',p.geo.length?'Geography recorded':'Check location',!p.geo.length);
+  add(card,'small',p.summary);
+  action(card,compared.has(p.id)?'Remove comparison':'Compare',()=>{
+   if(compared.has(p.id))compared.delete(p.id);else compared.add(p.id);
+   draw();
+  });
+  action(card,'View evidence',()=>{show(p);side.scrollIntoView({block:'start'});});
+ }
+ if(compared.size){
+  el('side').textContent='Source comparison';
+  for(const p of platforms.filter(p=>compared.has(p.id))){
+   const dates=[...p.prices,...p.geo].map(r=>r.date).sort();
+   const card=item('timeline',p.name,p.geo.length+' geographic claims · '+p.prices.length+' price observations',p.conflicts.length?'Disputed':'Research',p.conflicts.length>0);
+   add(card,'small','Latest observation · '+(dates.at(-1)||'Unknown'));
+   for(const r of p.prices)add(card,'small',r.plan+' · '+(r.amount===''?'Unknown':r.currency+' '+r.amount)+' '+r.period);
+   for(const j of p.listings)add(card,'small',j.title+' · '+label(j.decision));
+  }
+  action(side,'Clear comparison',()=>{compared.clear();draw()});
+ }else if(matches.length)show(matches[0]);
+ else add(list,'p',platforms.length?'No matching platforms.':'Supply the Global Remote CSV directory to browse research.');
+}
+function draw(){
+ const q=el('query').value.trim().toLowerCase();
+ const rows=jobs.filter(j=>[j.company,j.title,j.platform].join(' ').toLowerCase().includes(q));
+ const refs=new Set(rows.map(j=>j.ref));
+ el('list').replaceChildren();el('timeline').replaceChildren();
+ for(const b of document.querySelectorAll('button')){
+  b.setAttribute('aria-pressed',String(b.dataset.view===view));
+  if(b.dataset.view===view)el('heading').textContent=b.textContent;
+ }
+ el('query').placeholder=({tasks:'Search tasks',docs:'Search documents',sources:'Filter sources',remote:'Filter platforms'})[view]||'Company, role or platform';
+ el('side').textContent='Evidence timeline';
+ if(view==='remote')return remoteView(q);
+ if(view==='tasks')return taskView(q);
+ if(view==='docs')return documentView(q);
+ if(view==='sources')return sourceView(q);
+ if(view==='company'){
+  const groups=new Map();
+  for(const j of rows){if(!groups.has(j.company))groups.set(j.company,[]);groups.get(j.company).push(j);}
+  for(const [company,group] of groups){
+    const card=item('list',company,group.map(j=>j.title).join(' · '),group.length+' recorded',false);
+    const detail=add(card,'details','');add(detail,'summary','Company details');
+    for(const j of group){
+     add(detail,'b',j.title);add(detail,'small',j.platform+' · '+j.date+' · '+label(j.status));
+     for(const e of linked.filter(e=>e.application_ref===j.ref))add(detail,'small',label(e.kind)+' · '+e.occurred_at.slice(0,10));
+     for(const t of tasks.filter(t=>t.ref===j.ref))add(detail,'small',(t.done?'Done · ':'Task · ')+t.title);
+     for(const d of documents.filter(d=>d.ref===j.ref))add(detail,'small',label(d.kind)+' · '+d.title);
+    }
+   }
+ }else{
+  for(const j of rows.filter(j=>view!=='review'||j.status!=='submitted').sort((a,b)=>b.date.localeCompare(a.date)))
+   item('list',j.company||'Company unavailable',j.title+' · '+j.platform+' · '+j.date,label(j.status),j.status!=='submitted');
+ }
+ if(!el('list').children.length)add(el('list'),'p',view==='review'?'No matching applications need review.':'No matching applications.');
+ for(const e of [...events].reverse()){
+  if(view==='review'&&e.application_ref)continue;
+  if(q&&!refs.has(e.application_ref))continue;
+  item('timeline',label(e.kind), (names.get(e.application_ref)||'Unlinked')+' · '+e.occurred_at.slice(0,16).replace('T',' ')+' UTC',label(e.decision),!e.application_ref);
+ }
+ if(!el('timeline').children.length)add(el('timeline'),'p',connected?'No matching events.':'Add an evidence snapshot to see linked events.');
+ if(q&&held.length)add(el('timeline'),'small','Clear search to see unlinked evidence.');
+}
+for(const b of document.querySelectorAll('nav button'))b.onclick=()=>{view=b.dataset.view;el('query').value='';draw();};
+el('query').oninput=draw;draw();
+</script>
+</html>

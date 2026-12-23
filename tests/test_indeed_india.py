@@ -26,37 +26,31 @@ class TestIndeedIndiaFixes(unittest.TestCase):
         page = SimpleNamespace(url="https://smartapply.indeed.com/beta/indeedapply/form/ooc-question")
         profile = {"country": "India"}
 
-        # India role without visa sponsorship -> Yes (must NOT trip on "sponsor")
-        self.assertEqual(
+        # Country alone never infers legal work authorization or visa sponsorship status.
+        self.assertIsNone(
             indeed_driver._authorization_policy(
                 "Are you authorized to work in India without visa sponsorship? *",
                 page,  # type: ignore[arg-type]
                 profile,
                 listing_url="https://www.indeed.com/viewjob?jk=8e188c0a6e8a262a",
             ),
-            "Yes",
         )
-        # Generic country question inherits IN from listing_url even if SmartApply ran via www
-        self.assertEqual(
+        self.assertIsNone(
             indeed_driver._authorization_policy(
                 "Are you legally authorized to work in the country in which you are applying?",
                 page,  # type: ignore[arg-type]
                 profile,
                 listing_url="https://in.indeed.com/viewjob?jk=8e188c0a6e8a262a",
             ),
-            "Yes",
         )
-        # US role -> truthful No (blocked)
-        self.assertEqual(
+        self.assertIsNone(
             indeed_driver._authorization_policy(
                 "Are you authorized to work in the United States without visa sponsorship? *",
                 page,  # type: ignore[arg-type]
                 profile,
             ),
-            "No",
         )
-        # Pure home-country sponsorship question -> No sponsorship needed in India
-        self.assertTrue(
+        self.assertFalse(
             indeed_driver._is_home_country_sponsorship_no(
                 "Will you require visa sponsorship to work in India?",
                 page,  # type: ignore[arg-type]
@@ -97,10 +91,7 @@ class TestIndeedIndiaFixes(unittest.TestCase):
             "I require sponsorship to work in this location",
             "Citizen or Permanent Resident (no sponsorship required)",
         ]
-        self.assertEqual(
-            indeed_driver._pick_auth_option(opts, "Yes"),
-            "Citizen or Permanent Resident (no sponsorship required)",
-        )
+        self.assertIsNone(indeed_driver._pick_auth_option(opts, "Yes"))
         self.assertIsNone(indeed_driver._pick_auth_option(opts[:2], "Yes"))
 
     def test_run_indeed_normalizes_awaiting_submit_and_loops_locations(self) -> None:
@@ -229,10 +220,24 @@ class TestIndeedBrowserFixtures(unittest.TestCase):
                 indeed_driver._dismiss_portal_overlays(page)
                 self.assertEqual(page.locator("ifl-portal").count(), 0)
                 root = indeed_driver._resolve_apply_root(page)
-                ok, reason = indeed_driver._fill_smartapply_step(
+                ok_unanswered, reason_unanswered = indeed_driver._fill_smartapply_step(
                     root=root,
                     page=page,
                     answer_bank={"Are you legally authorized to work in the country in which you are applying?": "No", "Current location": "Pune, Maharashtra, India"},
+                    profile={"country": "India", "city": "Remote", "phone": "+1 407-537-0672"},
+                    answers_path=None,
+                    listing_url="https://in.indeed.com/viewjob?jk=8e188c0a6e8a262a",
+                )
+                self.assertFalse(ok_unanswered)
+                self.assertIn("unanswered_required_question", reason_unanswered)
+
+                ok, reason = indeed_driver._fill_smartapply_step(
+                    root=root,
+                    page=page,
+                    answer_bank={
+                        "Are you authorized to work in India without visa sponsorship? *": "Yes",
+                        "Current location": "Pune, Maharashtra, India",
+                    },
                     profile={"country": "India", "city": "Remote", "phone": "+1 407-537-0672"},
                     answers_path=None,
                     listing_url="https://in.indeed.com/viewjob?jk=8e188c0a6e8a262a",

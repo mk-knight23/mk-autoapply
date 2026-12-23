@@ -14,7 +14,8 @@ Indeed driver rather than reimplementing the wizard.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Callable
+from urllib.parse import urlsplit
 
 from playwright.sync_api import Page
 
@@ -26,6 +27,23 @@ from core.platforms.indeed.driver import (
 )
 
 logger = get_logger(__name__)
+
+
+def _is_indeed_url(url: str) -> bool:
+    """Return True only when url resolves to an official indeed.com HTTP/HTTPS host."""
+    try:
+        parsed = urlsplit(url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        return parsed.scheme.lower() in {"http", "https"} and (host == "indeed.com" or host.endswith(".indeed.com"))
+    except ValueError:
+        return False
+
+
+def _preserve_ambiguous_submit(result: dict[str, Any]) -> dict[str, Any]:
+    """Never downgrade post-submit ambiguous failures to skipped/re-eligible."""
+    if result.get("reason") in {"modal_incomplete_after_submit", "apply_tab_closed_after_submit"}:
+        result["status"] = "submission_unknown"
+    return result
 
 PORTALS: dict[str, dict[str, Any]] = {
     "glassdoor": {
@@ -103,6 +121,11 @@ def apply_via_portal(
     answers_path: str | None = "logs/unknown_questions.json",
     max_steps: int = 12,
     never_skip: bool = False,
+    csv_path: str = "applications.csv",
+    job_title: str = "",
+    company: str = "",
+    listing_url: str = "",
+    pre_submit_check: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Open a portal listing, follow the apply click, and delegate to Indeed Apply."""
     if portal not in PORTALS:
@@ -117,9 +140,25 @@ def apply_via_portal(
     dismiss_cookie_consent(page)
 
     # Already past the portal — the listing may redirect straight into Indeed Apply.
-    if "smartapply" in page.url or "indeedapply" in page.url:
-        return indeed_apply(page, page.url, answer_bank, profile, send=send, assisted=assisted,
-                            answers_path=answers_path, max_steps=max_steps)
+    if _is_indeed_url(page.url) and ("smartapply" in page.url.lower() or "indeedapply" in page.url.lower()):
+        return _preserve_ambiguous_submit(
+            indeed_apply(
+                page,
+                page.url,
+                answer_bank,
+                profile,
+                send=send,
+                assisted=assisted,
+                answers_path=answers_path,
+                max_steps=max_steps,
+                never_skip=never_skip,
+                csv_path=csv_path,
+                job_title=job_title,
+                company=company,
+                listing_url=listing_url or url,
+                pre_submit_check=pre_submit_check,
+            )
+        )
 
     body = ""
     try:
@@ -136,6 +175,7 @@ def apply_via_portal(
     if any(marker in body for marker in PORTALS[portal]["login_markers"]):
         return {"status": "skipped", "reason": "login_required", "url": url}
 
+    preexisting_pages = set(page.context.pages)
     clicked, label = _click_apply(page, portal)
     if not clicked:
         # External employer destination or an unrendered control.
@@ -144,9 +184,9 @@ def apply_via_portal(
     page.wait_for_timeout(3500)
 
     # The handoff can be a new tab or an in-place navigation.
-    target = _await_apply_tab(page, timeout_s=15)
+    target = _await_apply_tab(page, timeout_s=15, preexisting_pages=preexisting_pages)
     target_url = (target.url or "").lower()
-    if not any(h in target_url for h in PORTALS[portal]["handoff_hosts"]):
+    if not _is_indeed_url(target_url):
         # Still on the portal: the application continues on the employer's own site.
         return {
             "status": "skipped",
@@ -166,7 +206,13 @@ def apply_via_portal(
         answers_path=answers_path,
         max_steps=max_steps,
         never_skip=never_skip,
+        csv_path=csv_path,
+        job_title=job_title,
+        company=company,
+        listing_url=listing_url or url,
+        pre_submit_check=pre_submit_check,
     )
+    _preserve_ambiguous_submit(result)
     result.setdefault("portal", portal)
     result["portal_click"] = label
     return result

@@ -291,6 +291,8 @@ def _resolve_field_answer(
     job_title: str = "",
 ) -> str | None:
     """Resolve standardized policy/EEO/profile/answer_bank/essay responses for a field label."""
+    if guards.detect_question_trap(label_text)["is_trap"]:
+        return None
     low = (label_text or "").lower()
     # Custom ATS forms append UI hints to labels ("Location * (required)"); strip
     # them so every keyword rule below sees the same question text.
@@ -433,12 +435,13 @@ def _resolve_field_answer(
         years_have = float(years_raw) if years_raw else 0.0
     except ValueError:
         years_have = 0.0
+    _skill_target = guards.extract_skill_target(label_text)
     m_threshold = re.search(
         r"\b(?:do you have|have you got|do you possess|possess)\b.*?(\d+)\s*\+?\s*(?:or more\s+)?(?:years?|yrs?)\b", low
     )
-    if m_threshold and years_have > 0:
+    if m_threshold and years_have > 0 and _skill_target is None:
         return "Yes" if years_have >= float(m_threshold.group(1)) else "No"
-    if re.search(r"\b(how many years|number of years|total years)\b.*\bexperience\b", low):
+    if re.search(r"\b(how many years|number of years|total years)\b.*\bexperience\b", low) and _skill_target is None:
         return years_raw or ("3" if _is_legacy_owner else None)
     if any(k in low for k in ("local to", "are you local", "local candidate", "reside within", "live within", "commute to the location")):
         if _country_low and _country_low not in low and (not _city or _city.lower() not in low):

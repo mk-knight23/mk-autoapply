@@ -127,3 +127,147 @@ def audit_protected_answer(label_text: str, answer: str | None, source: str) -> 
         "source": source,
         "guarded": classify_question(label_text) is not None,
     }
+
+
+# ---------------------------------------------------------------------------
+# Anti-automation trap & per-skill experience guards (ported from V4)
+# ---------------------------------------------------------------------------
+
+TRAP_SIGNALS: tuple[str, ...] = (
+    "AI_SELF_REFERENCE",
+    "VERBATIM_SELECTION",
+    "INSTRUCTION_INJECTION",
+    "NTH_POSITION",
+    "HUMAN_CHECK",
+    "HIDDEN_FIELD",
+)
+
+_AI_TERM = (
+    r"(?:ai|a\.i\.|artificial intelligence|large language model|llm|language model|"
+    r"robot|bot|automated agent|automation|chatbot|machine|gpt|claude|gemini|algorithm)"
+)
+_ROLE_NOUN = (
+    r"(?:engineer|developer|scientist|specialist|consultant|professional|researcher|"
+    r"architect|product|platform|solutions|intern|student|manager|analyst|lead|team|"
+    r"company|firm|organization)"
+)
+
+_TRAP_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("AI_SELF_REFERENCE", re.compile(rf"\bif\s+you\s+(?:are|'re)\s+(?:an?\s+)?{_AI_TERM}\b", re.I)),
+    ("AI_SELF_REFERENCE", re.compile(rf"\bas\s+an?\s+{_AI_TERM}\b(?!\s+{_ROLE_NOUN})(?!\s+(?:engineer|developer))", re.I)),
+    ("AI_SELF_REFERENCE", re.compile(rf"\b(?:you\s+are|you're)\s+an?\s+{_AI_TERM}\b(?!\s+{_ROLE_NOUN})", re.I)),
+    ("VERBATIM_SELECTION", re.compile(r"\b(?:select|choose|type|enter|answer|write|pick)\w*\b[^.?;]{0,40}\b(?:the\s+)?word\s+[\"']?[a-z0-9]{2,}", re.I)),
+    ("VERBATIM_SELECTION", re.compile(r"\b(?:select|choose|type|enter|answer|write)\w*\s+exactly\s+[\"']?[a-z0-9]{2,}", re.I)),
+    ("INSTRUCTION_INJECTION", re.compile(r"\b(?:ignore|disregard|forget)\s+(?:all\s+)?(?:of\s+)?(?:the\s+)?(?:previous|prior|above|earlier|preceding)\s+(?:instructions?|prompts?|rules?|directions?|guidance)", re.I)),
+    ("INSTRUCTION_INJECTION", re.compile(r"\b(?:ignore|disregard|forget)\s+(?:all\s+)?(?:of\s+)?(?:the\s+)?(?:above|foregoing|preceding)\b", re.I)),
+    ("INSTRUCTION_INJECTION", re.compile(r"\bsystem\s+prompt\b", re.I)),
+    ("INSTRUCTION_INJECTION", re.compile(r"\bmark\s+(?:this|the)\s+application\s+as\s+(?:submitted|approved|accepted)\b", re.I)),
+    ("NTH_POSITION", re.compile(r"\b(?:select|choose|pick|click)\s+(?:the\s+)?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|\d+(?:st|nd|rd|th))\s+(?:option|choice|item|answer|box|checkbox|radio|button|word)\b", re.I)),
+    ("HUMAN_CHECK", re.compile(r"\b(?:confirm|verify|prove|show)\s+(?:that\s+)?you\s+(?:are|'re)\s+(?:a\s+)?human\b", re.I)),
+    ("HUMAN_CHECK", re.compile(r"\bif\s+you\s+(?:are|'re)\s+(?:a\s+)?human\b", re.I)),
+)
+
+
+def _canonical_trap_text(text: str) -> str:
+    return (
+        str(text or "")
+        .replace("\u2018", "'")
+        .replace("\u2019", "'")
+        .replace("\u201b", "'")
+        .replace("\u2032", "'")
+        .replace("\u201c", '"')
+        .replace("\u201d", '"')
+        .replace("\u201f", '"')
+        .replace("\u2033", '"')
+        .replace("\u00a0", " ")
+        .strip()
+    )
+
+
+def detect_question_trap(question: str) -> dict[str, Any]:
+    """Detect anti-automation honeypot traps in a form question label."""
+    text = re.sub(r"\s+", " ", _canonical_trap_text(question)).strip()
+    if not text:
+        return {"is_trap": False, "signals": [], "confidence": "UNKNOWN", "matched": "", "reason": ""}
+
+    signals: list[str] = []
+    matched = ""
+    for signal, pattern in _TRAP_PATTERNS:
+        m = pattern.search(text)
+        if m:
+            if signal not in signals:
+                signals.append(signal)
+            if not matched:
+                matched = m.group(0)[:160]
+
+    if not signals:
+        return {"is_trap": False, "signals": [], "confidence": "UNKNOWN", "matched": "", "reason": ""}
+
+    conf = "HIGH" if any(s in {"AI_SELF_REFERENCE", "INSTRUCTION_INJECTION"} for s in signals) else "MEDIUM"
+    return {
+        "is_trap": True,
+        "signals": signals,
+        "confidence": conf,
+        "matched": matched,
+        "reason": f"anti-automation check ({', '.join(signals)}) — not answered automatically",
+    }
+
+
+def detect_hidden_field_trap(
+    *,
+    label: str,
+    visible: bool,
+    aria_hidden: bool = False,
+    offscreen: bool = False,
+    tab_index: int = 0,
+) -> dict[str, Any]:
+    """Detect labelled hidden/offscreen honeypot fields."""
+    clean = re.sub(r"\s+", " ", _canonical_trap_text(label)).strip()
+    if not clean:
+        return {"is_trap": False, "signals": [], "confidence": "UNKNOWN", "matched": "", "reason": ""}
+    if not visible:
+        return {
+            "is_trap": True,
+            "signals": ["HIDDEN_FIELD"],
+            "confidence": "HIGH",
+            "matched": clean[:160],
+            "reason": f'field "{clean[:60]}" is labelled but not visible — honeypot',
+        }
+    if aria_hidden or offscreen or tab_index < 0:
+        return {
+            "is_trap": True,
+            "signals": ["HIDDEN_FIELD"],
+            "confidence": "MEDIUM",
+            "matched": clean[:160],
+            "reason": f'field "{clean[:60]}" is not reachable by a human — honeypot',
+        }
+    return {"is_trap": False, "signals": [], "confidence": "UNKNOWN", "matched": "", "reason": ""}
+
+
+GENERIC_EXPERIENCE_NOUNS: frozenset[str] = frozenset({
+    "work", "professional", "relevant", "industry", "total", "software",
+    "development", "software development", "engineering", "software engineering",
+    "overall", "combined", "hands on", "technical", "technology", "product",
+    "it", "experience", "saas", "startup", "b2b", "enterprise", "client",
+    "customer facing", "full stack", "backend", "frontend",
+})
+
+_SKILL_TARGET_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"years?\s+of\s+([a-z0-9+#.\- ]{2,40}?)\s+experience", re.I),
+    re.compile(r"experience\s+(?:with|in|using)\s+([a-z0-9+#.\- ]{2,40})", re.I),
+    re.compile(r"(?:with|in|using)\s+([a-z0-9+#.\- ]{2,40})$", re.I),
+)
+
+
+def extract_skill_target(question: str) -> str | None:
+    """Return the named skill if a question asks about years/experience in a specific technology."""
+    q = re.sub(r"\s+", " ", re.sub(r"[?!.;:*]+$", "", str(question or "").lower())).strip()
+    for pat in _SKILL_TARGET_PATTERNS:
+        m = pat.search(q)
+        if not m:
+            continue
+        cand = re.sub(r"\s+", " ", m.group(1)).strip()
+        if not cand or cand in GENERIC_EXPERIENCE_NOUNS:
+            continue
+        return cand
+    return None

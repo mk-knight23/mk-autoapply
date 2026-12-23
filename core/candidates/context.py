@@ -183,12 +183,32 @@ class CandidateContext:
                     pass
 
     def is_stopped(self, global_root: Path | str | None = None) -> bool:
-        """Return True if either the candidate STOP file or global repo STOP file exists."""
-        if self.stop_file.exists():
+        """Return True if STOP, PAUSE, or MK_PAUSE=1 is active in candidate or global root."""
+        if os.environ.get("MK_PAUSE") == "1":
+            return True
+        if self.stop_file.exists() or (self.workspace_dir / "PAUSE").exists():
             return True
         if global_root is not None:
-            return (Path(global_root) / "STOP").exists()
+            g = Path(global_root)
+            if (g / "STOP").exists() or (g / "PAUSE").exists():
+                return True
         return False
+
+    def load_account_holds(self, global_root: Path | str | None = None) -> set[str]:
+        """Return held platform names from candidate account-holds.json (or owner global root)."""
+        candidates = [self.workspace_dir / "account-holds.json"]
+        if self.is_owner and global_root is not None:
+            candidates.append(Path(global_root) / "account-holds.json")
+        held: set[str] = set()
+        for path in candidates:
+            if path.is_file():
+                try:
+                    data = json.loads(path.read_text(encoding="utf-8"))
+                    if isinstance(data, list):
+                        held.update(str(item).strip().lower() for item in data if str(item).strip())
+                except (OSError, json.JSONDecodeError):
+                    pass
+        return held
 
     def load_authorization(self) -> dict[str, Any]:
         """Load authorization.json if present."""

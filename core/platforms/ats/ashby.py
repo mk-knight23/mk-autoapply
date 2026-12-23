@@ -40,6 +40,32 @@ def _extract_company_from_url(job_url: str) -> str:
     return parts[0].replace("-", " ").title() if parts else ""
 
 
+def _select_known_city(page: Page, answers: dict[str, str], profile: dict[str, Any]) -> bool:
+    """Select an unambiguous city/country match in Ashby's location combobox."""
+    field = page.locator('[data-field-path="_systemfield_location"] input[role=combobox]:visible')
+    if not field.count():
+        return True
+    city = str(answers.get("City") or answers.get("city") or profile.get("city") or "").strip()
+    country = str(profile.get("country") or "").strip()
+    if not city or city.lower() in {"remote", "anywhere"} or not country or field.count() != 1:
+        return False
+    try:
+        field.fill(city)
+        options = page.get_by_role(
+            "option",
+            name=re.compile("^" + re.escape(city) + r",(?:[^,]+,)? *" + re.escape(country) + "$", re.I),
+        )
+        options.first.wait_for(state="visible", timeout=3500)
+        if options.count() != 1:
+            return False
+        chosen = options.inner_text()
+        options.click(timeout=2500)
+        page.wait_for_timeout(550)
+        return field.input_value() == chosen
+    except PlaywrightError:
+        return False
+
+
 def _fill_ashby_core_fields(page: Page, profile: dict[str, Any]) -> None:
     """Fill Ashby system fields whose labels are concise ('Name', 'Email')."""
     full_name = str(profile.get("fullName") or f"{profile.get('firstName', '')} {profile.get('lastName', '')}").strip()
@@ -123,6 +149,9 @@ def apply_to_job(
 
     if is_visible_captcha(page):
         return {"status": "blocked", "reason": "captcha_challenge", "url": job_url, "filled": filled}
+
+    if not _select_known_city(page, answer_bank, profile):
+        return {"status": "skipped", "reason": "location_needs_review", "url": job_url, "filled": filled}
 
     missing_required = first_empty_required(page)
     if missing_required:
