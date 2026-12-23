@@ -78,4 +78,70 @@ def research(folder: Path, as_of: date) -> list[dict]:
                         conditions=row["conditions"],
                     )
                 )
+    enrich(platforms, folder, as_of)
     return sorted(platforms.values(), key=lambda p: p["name"].casefold())
+
+
+def geography(country: str, allowed: list[str], excluded: list[str], worldwide: bool) -> str:
+    """Only explicit listing-level country rules can establish geographic fit."""
+    import re
+
+    if not isinstance(allowed, list) or not isinstance(excluded, list) or type(worldwide) is not bool:
+        raise ValueError("Invalid listing restrictions")
+    if not all(isinstance(c, str) and re.fullmatch("[A-Z]{2}", c) for c in [country, *allowed, *excluded]):
+        raise ValueError("Expected uppercase country codes")
+    if set(allowed) & set(excluded) or worldwide and allowed:
+        return "conflicting"
+    if country in excluded or (allowed and country not in allowed):
+        return "excluded"
+    return "location_match" if worldwide or country in allowed else "unknown"
+
+
+def enrich(platforms: dict, folder: Path, as_of: date) -> None:
+    import json
+
+    for key, p in platforms.items():
+        p.update(id=key, conflicts=[], listings=[])
+    conflict_file = folder / "claim-conflicts.json"
+    if conflict_file.is_file():
+        data = json.loads(conflict_file.read_text())
+        if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("conflicts"), list):
+            raise ValueError("Invalid conflict export")
+        for c in data["conflicts"]:
+            if not isinstance(c, dict) or c.get("platform_id") not in platforms or not isinstance(c.get("title"), str):
+                raise ValueError("Unknown conflict reference")
+            if c.get("status") != "resolved":
+                platforms[c["platform_id"]]["conflicts"].append(c["title"])
+    rules = folder / "listing-regions.json"
+    if not rules.is_file():
+        return
+    data = json.loads(rules.read_text())
+    if not isinstance(data, dict) or not isinstance(data.get("jobs"), list):
+        raise ValueError("Expected listing rules")
+    for job in data["jobs"]:
+        if (
+            not isinstance(job, dict)
+            or job.get("platform_id") not in platforms
+            or not isinstance(job.get("title"), str)
+        ):
+            raise ValueError("Invalid listing")
+        source = urlsplit(job.get("source_url", ""))
+        if source.scheme != "https" or not source.hostname or source.username is not None:
+            raise ValueError("Invalid listing source")
+        observed = date.fromisoformat(str(job.get("checked_at", "")))
+        if observed > as_of:
+            raise ValueError("Future listing check")
+        decision = geography(
+            data.get("country", ""), job.get("allowed", []), job.get("excluded", []), job.get("worldwide", False)
+        )
+        if (as_of - observed).days > 30:
+            decision = "stale"
+        platforms[job["platform_id"]]["listings"].append(
+            dict(
+                title=job["title"],
+                country=data["country"],
+                decision=decision,
+                source=source.geturl(),
+                date=observed.isoformat(),
+            )
+        )

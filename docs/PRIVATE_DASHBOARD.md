@@ -29,3 +29,13 @@ Use --discovery with JSON stdout from scripts.tools.autojob_preview. Only source
 Pass --remote with the path to Global Remote Work Intelligence's data/exports directory. The importer reads platforms.csv, claims.csv and pricing.csv. It was checked against [snapshot 05554b2c](https://github.com/mk-knight23/global-remote-work-intelligence/tree/05554b2c/data/exports). The HTML embeds the platform summaries, geographic claims and candidate-only price observations. It does not embed the entire research repository or fetch pages. Keep the snapshot private.
 
 Select Remote research, filter by platform or category and choose View evidence. Expand a source date to inspect its URL. The view uses claim retrieval dates and pricing observation dates. The 90-day review label is a dashboard reminder measured at build time. It does not establish the validity of a price. Missing prices mean unknown cost, and geographic claims describe the platform, never a candidate's eligibility for a specific listing. The adapter does not create application drivers, modify preferences or enqueue jobs.
+
+Use Compare on two or more sources to compare candidate prices, geography, evidence dates and conflict flags. Place the research repository's research/claim-conflicts.json next to the CSV files to include unresolved discrepancies. Missing conflict data does not prove agreement.
+
+Optionally provide listing-regions.json in that directory with a candidate location and explicit per-posting restrictions extracted from the listing. Example structure follows.
+
+```json
+{"country":"IN","jobs":[{"platform_id":"remote-ok","title":"Example AI Engineer","allowed":["IN"],"excluded":[],"worldwide":false,"source_url":"https://example.org/job","checked_at":"2026-12-23"}]}
+```
+
+Use two-letter uppercase country codes. Unknown, conflicting or over-30-day-old rules require review. A geographic match does not establish work authorization. This view cannot submit an application.

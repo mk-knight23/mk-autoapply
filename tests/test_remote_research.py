@@ -40,3 +40,29 @@ class ResearchTests(unittest.TestCase):
             path.write_text(bad)
             with self.assertRaises(ValueError):
                 research(self.folder, date(2025, 5, 15))
+
+    def test_explicit_geography_and_conflicts(self):
+        import json
+        from scripts.tools.remote_research import geography
+
+        self.assertEqual(geography("IN", [], [], False), "unknown")
+        self.assertEqual(geography("IN", ["US"], [], False), "excluded")
+        self.assertEqual(geography("IN", [], ["IN"], True), "excluded")
+        self.assertEqual(geography("IN", ["IN"], ["IN"], False), "conflicting")
+        self.assertEqual(geography("IN", ["IN"], [], False), "location_match")
+        (self.folder / "claim-conflicts.json").write_text(
+            json.dumps(
+                {"version": 1, "conflicts": [dict(platform_id="p", title="Inconsistent terms", status="unresolved")]}
+            )
+        )
+        job = dict(
+            platform_id="p",
+            title="AI Engineer",
+            checked_at="2025-04-01",
+            allowed=["IN"],
+            source_url="https://example.org/job",
+        )
+        (self.folder / "listing-regions.json").write_text(json.dumps(dict(country="IN", jobs=[job])))
+        board = research(self.folder, date(2025, 5, 15))[1]
+        self.assertEqual(board["conflicts"], ["Inconsistent terms"])
+        self.assertEqual(board["listings"][0]["decision"], "stale")

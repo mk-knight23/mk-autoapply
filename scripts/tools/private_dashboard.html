@@ -136,6 +136,7 @@ function sourceView(q){
 }
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=true;}});
 
+const compared=new Set();
 function remoteView(q){
  el('side').textContent='Platform evidence';
  const matches=platforms.filter(p=>[p.name,p.category,p.summary].join(' ').toLowerCase().includes(q));
@@ -148,6 +149,12 @@ function remoteView(q){
    const d=add(side,'details','');
    add(d,'summary',record.date+(record.review?' · Over 90 days old · Source':' · Source'));
    add(d,'small',record.source).style.overflowWrap='anywhere';
+  }
+  for(const title of p.conflicts)add(side,'p','Unresolved discrepancy · '+title,'notice');
+  for(const j of p.listings){
+   add(side,'b',j.title+' · '+j.country);
+   add(side,'small',label(j.decision)+' · Verify work authorization separately');
+   source(j);
   }
   add(side,'b','Geographic access');
   if(!p.geo.length)add(side,'p','Unknown · Verify location restrictions in the posting.');
@@ -168,9 +175,23 @@ function remoteView(q){
  for(const p of matches){
   const card=item('list',p.name,p.category+' · '+p.claims+' research claims',p.geo.length?'Geography recorded':'Check location',!p.geo.length);
   add(card,'small',p.summary);
+  action(card,compared.has(p.id)?'Remove comparison':'Compare',()=>{
+   if(compared.has(p.id))compared.delete(p.id);else compared.add(p.id);
+   draw();
+  });
   action(card,'View evidence',()=>{show(p);side.scrollIntoView({block:'start'});});
  }
- if(matches.length)show(matches[0]);
+ if(compared.size){
+  el('side').textContent='Source comparison';
+  for(const p of platforms.filter(p=>compared.has(p.id))){
+   const dates=[...p.prices,...p.geo].map(r=>r.date).sort();
+   const card=item('timeline',p.name,p.geo.length+' geographic claims · '+p.prices.length+' price observations',p.conflicts.length?'Disputed':'Research',p.conflicts.length>0);
+   add(card,'small','Latest observation · '+(dates.at(-1)||'Unknown'));
+   for(const r of p.prices)add(card,'small',r.plan+' · '+(r.amount===''?'Unknown':r.currency+' '+r.amount)+' '+r.period);
+   for(const j of p.listings)add(card,'small',j.title+' · '+label(j.decision));
+  }
+  action(side,'Clear comparison',()=>{compared.clear();draw()});
+ }else if(matches.length)show(matches[0]);
  else add(list,'p',platforms.length?'No matching platforms.':'Supply the Global Remote CSV directory to browse research.');
 }
 function draw(){
