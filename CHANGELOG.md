@@ -1,5 +1,8 @@
 ## [Unreleased]
 
+- Normalize remote Wellfound role URLs. Require explicit NaukriGulf API receipts and report ambiguous submissions separately.
+- Compare remote sources and flag disputed claims and stale listing restrictions.
+
 - Browse Global Remote platform research, geographic evidence and dated candidate pricing offline.
 
 - Compare isolated candidate histories with V4 recovery states and flag conflicting listings.
