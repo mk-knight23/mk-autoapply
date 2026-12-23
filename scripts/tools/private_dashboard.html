@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>MK AutoApply · Private review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#172d40;font:15px/1.5 system-ui,sans-serif}
+main,header>div{width:min(1140px,92%);margin:auto}header{background:#10283c;color:white;padding:20px 0}
+header>div,.line{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.logo{color:#80e1c8;letter-spacing:-1px;font-size:20px;margin-right:8px}header small{color:#b8d4e5}
+h1{font-size:clamp(29px,4vw,42px);letter-spacing:-1.4px;margin:32px 0 0}p{margin:4px 0 18px;color:#52657a}
+h2{font-size:18px;margin:0 0 14px}small{color:#506477}section,.stats>div{background:white;border:1px solid #dce3e9;border-radius:14px;padding:22px;min-width:0}
+.stats,.split{display:grid;gap:16px;margin:20px 0;grid-template-columns:repeat(4,1fr)}.stats strong{display:block;font-size:32px;letter-spacing:-1px}
+.stats>div:last-child{background:#fff5e2;border-color:#efdbb8;color:#824807}.split{grid-template-columns:1.55fr 1fr}
+button,input,select{font:inherit;color:inherit;background:white;border:1px solid #cbd6df;padding:9px 12px;border-radius:8px;max-width:100%}
+button{cursor:pointer}button[aria-pressed=true]{background:#123951;color:#fff;border-color:#123951}button:hover{border-color:#14806e}
+nav{display:flex;gap:7px;flex-wrap:wrap}input{width:245px}article{padding:16px 0;border-top:1px solid #e3e9ed;overflow-wrap:anywhere}
+article:last-child{padding-bottom:0}article b{display:block}article small{display:block;margin-top:4px}
+em{font-size:12px;font-style:normal;background:#def6ee;color:#105f52;border-radius:6px;padding:4px 9px;font-weight:600}
+em.hold{background:#fff0d5;color:#824807}footer{color:#5e7080;padding:0 0 30px;font-size:13px}
+@media(max-width:760px){.stats{grid-template-columns:1fr 1fr;gap:9px}.split{grid-template-columns:1fr}section,.stats>div{padding:16px}input{width:100%}button{font-size:14px}}
+</style>
+<header><div><b><span class="logo">MK</span> AutoApply</b><small>PRIVATE &nbsp; / &nbsp; OFFLINE SNAPSHOT</small></div></header>
+<main>
+<h1>Application review</h1>
+<p id="stamp"></p>
+<div class="stats" id="stats"></div>
+<div class="line">
+<nav aria-label="Review views"><button data-view="all">Applications</button><button data-view="company">Companies</button><button data-view="review">Needs review</button></nav>
+<input type="search" aria-label="Filter applications" placeholder="Company, role or platform" id="query">
+</div>
+<div class="split">
+<section><h2 id="heading"></h2><div id="list" aria-live="polite"></div></section>
+<section><h2>Evidence timeline</h2><div id="timeline"></div></section>
+</div>
+<footer>Read-only snapshot · Counts cover the full projection. Unlinked events stay separate from submission records.</footer>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const el=id=>document.getElementById(id);
+const {jobs,events,built,connected}=JSON.parse(el('data').textContent);
+const linked=events.filter(e=>e.application_ref);
+const held=events.filter(e=>!e.application_ref);
+const submitted=jobs.filter(j=>j.status==='submitted').length;
+const names=new Map(jobs.map(j=>[j.ref,j.company]));
+const label=s=>s.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
+function add(parent,tag,value,style=''){
+ const n=document.createElement(tag);n.textContent=value;n.className=style;parent.append(n);return n;
+}
+el('stamp').textContent='Built '+built+' · '+(connected?'Evidence snapshot loaded':'Ledger only · No evidence snapshot');
+for(const [name,n] of [['Submitted',submitted],['Companies',new Set(names.values()).size],['Linked events',linked.length],['Events to review',held.length]]){
+ const tile=add(el('stats'),'div','');add(tile,'small',name);add(tile,'strong',n);
+}
+function item(id,title,detail,badge,warn){
+ const a=add(el(id),'article',''),line=add(a,'div','','line');
+ add(line,'b',title);add(line,'em',badge,warn?'hold':'');add(a,'small',detail);
+}
+let view='all';
+function draw(){
+ const q=el('query').value.trim().toLowerCase();
+ const rows=jobs.filter(j=>[j.company,j.title,j.platform].join(' ').toLowerCase().includes(q));
+ const refs=new Set(rows.map(j=>j.ref));
+ el('list').replaceChildren();el('timeline').replaceChildren();
+ for(const b of document.querySelectorAll('button')){
+  b.setAttribute('aria-pressed',String(b.dataset.view===view));
+  if(b.dataset.view===view)el('heading').textContent=b.textContent;
+ }
+ if(view==='company'){
+  const groups=new Map();
+  for(const j of rows){if(!groups.has(j.company))groups.set(j.company,[]);groups.get(j.company).push(j);}
+  for(const [company,group] of groups)item('list',company,group.map(j=>j.title).join(' · '),group.length+' recorded',false);
+ }else{
+  for(const j of rows.filter(j=>view!=='review'||j.status!=='submitted').sort((a,b)=>b.date.localeCompare(a.date)))
+   item('list',j.company||'Company unavailable',j.title+' · '+j.platform+' · '+j.date,label(j.status),j.status!=='submitted');
+ }
+ if(!el('list').children.length)add(el('list'),'p',view==='review'?'No matching applications need review.':'No matching applications.');
+ for(const e of [...events].reverse()){
+  if(view==='review'&&e.application_ref)continue;
+  if(q&&!refs.has(e.application_ref))continue;
+  item('timeline',label(e.kind), (names.get(e.application_ref)||'Unlinked')+' · '+e.occurred_at.slice(0,16).replace('T',' ')+' UTC',label(e.decision),!e.application_ref);
+ }
+ if(!el('timeline').children.length)add(el('timeline'),'p',connected?'No matching events.':'Add an evidence snapshot to see linked events.');
+ if(q&&held.length)add(el('timeline'),'small','Clear search to see unlinked evidence.');
+}
+for(const b of document.querySelectorAll('button'))b.onclick=()=>{view=b.dataset.view;el('query').value='';draw();};
+el('query').oninput=draw;draw();
+</script>
+</html>

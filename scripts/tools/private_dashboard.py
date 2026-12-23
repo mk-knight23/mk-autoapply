@@ -1,0 +1,58 @@
+"""Build a standalone private dashboard from one candidate's local snapshots."""
+
+import argparse
+from datetime import UTC, datetime
+import json
+import os
+from pathlib import Path
+
+from scripts.tools.evidence_preview import reconcile, row_hash
+
+
+def render(projection: dict, evidence: dict | None) -> str:
+    result = reconcile(projection, evidence if evidence is not None else {"schema": "evidence.v1", "events": []})
+    jobs = []
+    for row in projection["applications"]:
+        jobs.append(
+            dict(
+                ref=row_hash(row),
+                company=row["company"],
+                title=row["title"],
+                platform=row["platform"],
+                date=row["timestamp"][:10],
+                status=row["status"],
+            )
+        )
+    payload = dict(
+        jobs=jobs,
+        events=result["timeline"],
+        connected=evidence is not None,
+        built=datetime.now(UTC).strftime("%d %b %Y · %H:%M UTC"),
+    )
+    template = Path(__file__).with_name("private_dashboard.html").read_text(encoding="utf-8")
+    return template.replace("__DATA__", json.dumps(payload).replace("<", r"\u003c"))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("projection", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--evidence", type=Path)
+    args = parser.parse_args()
+    try:
+        projection = json.loads(args.projection.read_text(encoding="utf-8"))
+        evidence = json.loads(args.evidence.read_text(encoding="utf-8")) if args.evidence else None
+        if args.evidence and evidence is None:
+            raise ValueError("Invalid evidence snapshot")
+        output = args.output.resolve()
+        if output.suffix.lower() != ".html" or output.is_relative_to(Path(__file__).resolve().parents[2]):
+            raise ValueError("Choose a new private .html file outside the repository")
+        html = render(projection, evidence)
+        with os.fdopen(os.open(output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w", encoding="utf-8") as f:
+            f.write(html)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()
