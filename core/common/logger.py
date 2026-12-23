@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import os
 import re
 import threading
 import uuid
@@ -56,6 +57,12 @@ def sanitize_log_text(text: str) -> str:
     return cleaned
 
 
+def _resolve_log_dir(log_dir: str) -> Path:
+    if log_dir == "logs" and os.environ.get("MK_LOG_DIR"):
+        return Path(os.environ["MK_LOG_DIR"])
+    return Path(log_dir)
+
+
 def log_event(
     *,
     run_id: str,
@@ -70,7 +77,7 @@ def log_event(
     log_dir: str = "logs",
 ) -> None:
     """Append a structured JSONL observability record without sensitive candidate data."""
-    target_dir = Path(log_dir)
+    target_dir = _resolve_log_dir(log_dir)
     date_str = datetime.now().strftime("%Y%m%d")
     target = target_dir / f"events-{date_str}.jsonl"
     record = {
@@ -98,7 +105,7 @@ def get_logger(name: str = "mk_auto_apply", log_dir: str = "logs") -> logging.Lo
         return logger
 
     logger.setLevel(logging.INFO)
-    log_path = Path(log_dir)
+    log_path = _resolve_log_dir(log_dir)
     log_path.mkdir(parents=True, exist_ok=True)
     date_str = datetime.now().strftime("%Y%m%d")
     file_handler = logging.FileHandler(log_path / f"runner-{date_str}.log", encoding="utf-8")
@@ -160,7 +167,7 @@ def log_health(
     path: str = "logs/account_health.csv",
 ) -> None:
     """Append an account-health or checkpoint event to logs/account_health.csv."""
-    target = Path(path)
+    target = _resolve_log_dir("logs") / "account_health.csv" if path == "logs/account_health.csv" else Path(path)
     timestamp = datetime.now().isoformat(timespec="seconds")
     row = [timestamp, platform, event, detail]
 

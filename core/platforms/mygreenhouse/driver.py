@@ -587,6 +587,12 @@ def apply_to_job(
     _gate = company_guard_reason(company, csv_path, title=title, url=job_url)
     if _gate:
         return {"status": "skipped", "reason": _gate, "url": job_url, "filled": 0}
+    from core.common.eligibility import evaluate_posting_eligibility
+
+    if title:
+        _pre_elig = evaluate_posting_eligibility(title, "", profile=profile, min_description_chars=0)
+        if _pre_elig["decision"] == "ineligible":
+            return {"status": "skipped", "reason": _pre_elig["reason"], "url": job_url, "filled": 0}
 
     last_nav_err: Exception | None = None
     for _attempt in range(2):
@@ -624,6 +630,11 @@ def apply_to_job(
     if apply_btn_check := page.locator('button:has-text("Applied"):visible'):
         if apply_btn_check.count() > 0:
             return {"status": "skipped", "reason": "already_applied", "url": job_url}
+
+    if title and len(body_full) >= 160:
+        _full_elig = evaluate_posting_eligibility(title, body_full, profile=profile, min_description_chars=160)
+        if _full_elig["decision"] != "eligible":
+            return {"status": "skipped", "reason": _full_elig["reason"], "url": job_url, "filled": 0}
 
     if not title:
         try:

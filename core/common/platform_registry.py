@@ -22,6 +22,45 @@ from __future__ import annotations
 
 RESEARCH_DATE = "2026-12-18"
 
+PRIMARY_ECOSYSTEMS: tuple[str, ...] = (
+    "wellfound",
+    "indeed",
+    "ziprecruiter",
+    "simplyhired",
+    "hiringcafe",
+    "google_jobs",
+    "greenhouse",
+    "lever",
+    "ashby",
+)
+
+CAMPAIGN_DISABLED_PLATFORMS: tuple[str, ...] = (
+    "naukrigulf",
+    "linkedin",
+    "dice",
+    "builtin",
+    "glassdoor",
+)
+
+
+def apply_campaign_platform_scope(
+    selected: list[str],
+    *,
+    allow_disabled: bool = False,
+) -> list[str]:
+    """Filter selected platforms to the nine authorized ecosystems unless explicitly overridden."""
+    disabled = set(CAMPAIGN_DISABLED_PLATFORMS)
+    out = list(selected)
+    if not allow_disabled:
+        blocked = [p for p in out if p in disabled]
+        if blocked:
+            print(f"[campaign-scope] disabled platform(s) excluded: {sorted(blocked)}", flush=True)
+            out = [p for p in out if p not in disabled]
+    if "google_jobs" in out:
+        print("[campaign-scope] google_jobs is manual/disabled without authorized access — skipping.", flush=True)
+        out = [p for p in out if p != "google_jobs"]
+    return out
+
 CATEGORY_LABELS = {
     "A": "Native job applications",
     "B": "Discovery + external redirects",
@@ -98,16 +137,17 @@ PLATFORMS: dict[str, dict] = {
     "naukrigulf": {
         "name": "NaukriGulf (Gulf / UAE)",
         "urls": ["https://www.naukrigulf.com/mnj/userProfile/myHome"],
-        "categories": ["B"],
+        "categories": ["B", "A"],
         "countries": ["AE", "SA", "QA", "KW", "OM", "BH"],
         "languages": ["en", "ar"],
         "auth": "candidate profile page requires an account",
-        "workflow": "Gulf job board; applications either native (Naukri account) or redirect to employer.",
-        "adapter": "",
-        "status": "discovery_adapter_pending",
-        "evidence": "curl_cffi chrome124: GET /ai-engineer-jobs → 200 (43.6 KB) but job cards are JS-rendered (0 job links in raw HTML); plain curl timed out.",
+        "workflow": "Gulf job board; API-first Easy Apply driver implemented (disabled for primary 9-ecosystem campaign).",
+        "adapter": "core/platforms/naukrigulf/driver.py + scripts/tools/discover_naukrigulf.py",
+        "status": "implemented",
+        "campaign_enabled": False,
+        "evidence": "API-first driver with strict layerCode=200 receipt check implemented (v1.0.35-v1.0.39); disabled by default under the 9-ecosystem campaign policy.",
         "target": 500,
-        "notes": "Needs browser-rendered listing or the internal search API; the user-profile URL alone is not useful without login.",
+        "notes": "Preserved safely; disabled in default campaign CLI/UI/queue/scheduler.",
     },
     "jobsora": {
         "name": "Jobsora (AE aggregator)",

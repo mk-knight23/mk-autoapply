@@ -1,5 +1,6 @@
 """Private, non-executable AUTOJOB batches and optional local listing summaries."""
 
+from datetime import UTC, datetime, timedelta
 import fcntl
 import hashlib
 import http.client
@@ -9,7 +10,9 @@ from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
 
-from core.common.company_guard import company_identifiers
+from core.common.company_guard import claim_for_application, company_identifiers
+from core.common.eligibility import evaluate_posting_eligibility
+from core.common.logger import log_application
 
 
 def digest(value: object) -> str:
@@ -87,3 +90,108 @@ def local_summary(model: str, description: str) -> str | None:
     finally:
         conn.close()
     return None
+
+
+def load_staged_batch(
+    batch_path: Path,
+    *,
+    candidate: str,
+    now: datetime | None = None,
+    max_age_hours: int = 72,
+) -> dict:
+    """Load and strictly validate a candidate-scoped staged AUTOJOB batch."""
+    batch_path = Path(batch_path)
+    saved = json.loads(batch_path.read_text(encoding="utf-8"))
+    if not isinstance(saved, dict) or saved.get("schema") != 1:
+        raise ValueError("Unsupported staged batch schema")
+    if saved.get("candidate") != candidate:
+        raise ValueError(f"Wrong candidate batch: expected {candidate}, got {saved.get('candidate')}")
+    jobs = saved.get("jobs")
+    if not isinstance(jobs, list) or digest(jobs) != batch_path.stem:
+        raise ValueError("Staged batch failed integrity digest check")
+    obs_raw = str(saved.get("observed_at") or "").strip()
+    try:
+        obs_dt = datetime.fromisoformat(obs_raw.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("Invalid observed_at timestamp in staged batch") from exc
+    if obs_dt.tzinfo is None:
+        raise ValueError("Naive observed_at timestamp rejected")
+    ref_now = now or datetime.now(UTC)
+    if obs_dt > ref_now + timedelta(minutes=5):
+        raise ValueError("Future observed_at timestamp rejected")
+    if ref_now - obs_dt > timedelta(hours=max_age_hours):
+        raise ValueError("Staged batch expired — refresh discovery before re-staging")
+    return saved
+
+
+def simulate_staged_batch(
+    batch_path: Path,
+    *,
+    ctx: object,
+    alias: str | None = None,
+    now: datetime | None = None,
+    max_age_hours: int = 72,
+) -> dict:
+    """Execute a full synthetic discovery-to-receipt simulation through candidate guards and ledger."""
+    candidate_id = str(getattr(ctx, "candidate_id", ""))
+    expected_alias = alias or candidate_id.lower()
+    csv_path = str(getattr(ctx, "csv_path"))
+    profile = ctx.load_profile()  # type: ignore[attr-defined]
+    prefs = ctx.load_preferences()  # type: ignore[attr-defined]
+    saved = load_staged_batch(batch_path, candidate=expected_alias, now=now, max_age_hours=max_age_hours)
+
+    counts = {"dry_run": 0, "skipped": 0, "needs_review": 0}
+    results = []
+    seen_jobs: set[str] = set()
+    csv_file = Path(csv_path)
+    if csv_file.is_file():
+        import csv as _csv
+        with csv_file.open("r", encoding="utf-8-sig", newline="") as _fh:
+            for _row in _csv.DictReader(_fh):
+                if str(_row.get("status") or "").lower() in {"dry_run", "submitted", "needs_review", "submission_unknown"}:
+                    jid = str(_row.get("job_id") or "").strip()
+                    if jid:
+                        seen_jobs.add(jid)
+    for job in saved["jobs"]:
+        company = str(job.get("company") or "")
+        title = str(job.get("title") or "")
+        url = str(job.get("url") or "")
+        job_id = str(job.get("job_key") or url)
+        desc = str(job.get("description") or "")
+
+        if job_id in seen_jobs:
+            counts["skipped"] += 1
+            results.append({"job_id": job_id, "status": "skipped", "reason": "staged_batch_replay"})
+            continue
+
+        gate = claim_for_application(
+            company, csv_path=csv_path, owner="autojob-sim", title=title, url=url, job_id=job_id, platform="autojob"
+        )
+        if gate:
+            log_application(
+                platform="autojob", job_id=job_id, title=title, company=company, url=url,
+                status="skipped", reason=gate, csv_path=csv_path,
+            )
+            counts["skipped"] += 1
+            results.append({"job_id": job_id, "status": "skipped", "reason": gate})
+            continue
+
+        elig = evaluate_posting_eligibility(title, desc, profile=profile, preferences=prefs)
+        if elig["decision"] != "eligible":
+            status = "needs_review" if elig["decision"] == "needs_review" else "skipped"
+            log_application(
+                platform="autojob", job_id=job_id, title=title, company=company, url=url,
+                status=status, reason=elig["reason"], csv_path=csv_path,
+            )
+            counts[status] = counts.get(status, 0) + 1
+            results.append({"job_id": job_id, "status": status, "reason": elig["reason"]})
+            continue
+
+        log_application(
+            platform="autojob", job_id=job_id, title=title, company=company, url=url,
+            status="dry_run", reason="simulated_ready_with_receipt_guard", csv_path=csv_path,
+        )
+        counts["dry_run"] += 1
+        results.append({"job_id": job_id, "status": "dry_run", "reason": "simulated_ready_with_receipt_guard"})
+
+    return {"batch": Path(batch_path).stem, "candidate": candidate_id, "counts": counts, "results": results}

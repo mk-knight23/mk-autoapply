@@ -101,7 +101,7 @@ def enrich(platforms: dict, folder: Path, as_of: date) -> None:
     import json
 
     for key, p in platforms.items():
-        p.update(id=key, conflicts=[], listings=[])
+        p.update(id=key, conflicts=[], listings=[], stale_records=0)
     conflict_file = folder / "claim-conflicts.json"
     if conflict_file.is_file():
         data = json.loads(conflict_file.read_text())
@@ -112,6 +112,28 @@ def enrich(platforms: dict, folder: Path, as_of: date) -> None:
                 raise ValueError("Unknown conflict reference")
             if c.get("status") != "resolved":
                 platforms[c["platform_id"]]["conflicts"].append(c["title"])
+    export_conflicts = folder / "conflicts.json"
+    if export_conflicts.is_file():
+        data = json.loads(export_conflicts.read_text())
+        if not isinstance(data, dict) or data.get("schema_version") != 1 or not isinstance(data.get("statements"), list):
+            raise ValueError("Invalid conflicts.json export")
+        for stmt in data["statements"]:
+            if not isinstance(stmt, dict) or stmt.get("platform_id") not in platforms:
+                raise ValueError("Unknown conflict statement reference")
+            label = str(stmt.get("object") or stmt.get("subject") or stmt.get("claim_id") or "").strip()
+            if label and label not in platforms[stmt["platform_id"]]["conflicts"]:
+                platforms[stmt["platform_id"]]["conflicts"].append(label)
+    freshness_file = folder / "freshness.json"
+    if freshness_file.is_file():
+        fdata = json.loads(freshness_file.read_text())
+        if isinstance(fdata, dict) and isinstance(fdata.get("records"), list):
+            for rec in fdata["records"]:
+                if not isinstance(rec, dict):
+                    continue
+                pid = rec.get("platform_id")
+                state = ((rec.get("assessment") or {}).get("state") or "").lower()
+                if pid in platforms and state and state != "current":
+                    platforms[pid]["stale_records"] += 1
     rules = folder / "listing-regions.json"
     if not rules.is_file():
         return

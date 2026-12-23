@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 import json
 import os
 from pathlib import Path
+from typing import Any
 
 from scripts.tools.remote_research import research
 from scripts.tools.dashboard_data import workspace_data, coverage_data
@@ -19,6 +20,8 @@ def render(
     tasks: dict | None = None,
     discovery: dict | None = None,
     remote: Path | None = None,
+    snapshot_scope: str = "synthetic",
+    stale_integrations: list[str] | None = None,
 ) -> str:
     result = reconcile(projection, evidence if evidence is not None else {"schema": "evidence.v1", "events": []})
     jobs = []
@@ -33,6 +36,11 @@ def render(
                 status=row["status"],
             )
         )
+    unresolved = [
+        j["ref"]
+        for j in jobs
+        if j["status"] in {"submission_unknown", "unknown_result_after_submit", "needs_review", "applied"}
+    ]
     payload = dict(
         **workspace_data(projection["candidate"], {j["ref"] for j in jobs}, workspace, tasks),
         sources=coverage_data(discovery),
@@ -40,6 +48,9 @@ def render(
         jobs=jobs,
         events=result["timeline"],
         connected=evidence is not None,
+        snapshot_scope=snapshot_scope,
+        unresolved_refs=unresolved,
+        stale_integrations=list(stale_integrations or ([] if remote else ["remote_research_absent"])),
         built=datetime.now(UTC).strftime("%d %b %Y · %H:%M UTC"),
     )
     template = Path(__file__).with_name("private_dashboard.html").read_text(encoding="utf-8")
@@ -63,7 +74,7 @@ def main() -> None:
         output = args.output.resolve()
         if output.suffix.lower() != ".html" or output.is_relative_to(Path(__file__).resolve().parents[2]):
             raise ValueError("Choose a new private .html file outside the repository")
-        options = {}
+        options: dict[str, Any] = {}
         for key in ("workspace", "tasks", "discovery"):
             path = getattr(args, key)
             if path:

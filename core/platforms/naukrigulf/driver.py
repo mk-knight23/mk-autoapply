@@ -172,6 +172,8 @@ def apply_from_queue(
     target: int = 100,
     csv_path: str | Path = "applications.csv",
     owner: str = "naukrigulf",
+    answers_path: str = "logs/unknown_questions.json",
+    stop_file: Path | str | None = None,
 ) -> dict[str, int]:
     """Apply to queued NaukriGulf jobs up to ``target`` confirmed submissions."""
     counts = {"submission_unknown": 0, "submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
@@ -198,6 +200,8 @@ def apply_from_queue(
                 continue
     done = get_submitted_job_ids("naukrigulf", str(csv_path))
     stop_path = Path("STOP")
+    pause_path = Path("PAUSE")
+    extra_stop = Path(stop_file) if stop_file else None
     # One ledger snapshot per pass: fast company-level prefilter so blocked queue entries are
     # skipped in microseconds without re-reading the CSV or opening pages. The authoritative
     # check is still claim_for_application() right before the API call.
@@ -213,8 +217,8 @@ def apply_from_queue(
     for rec in records:
         if counts["submitted"] >= target:
             break
-        if stop_path.exists():
-            print("[naukrigulf] STOP file present — stopping.", flush=True)
+        if stop_path.exists() or pause_path.exists() or (extra_stop and extra_stop.exists()):
+            print("[naukrigulf] STOP/PAUSE file present — stopping.", flush=True)
             break
         job_id = str(rec.get("job_id") or "")
         title = str(rec.get("title") or "")

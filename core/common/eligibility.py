@@ -102,10 +102,137 @@ def scan_page(
     result.update({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "url": job_url, "company": company, "title": title})
     if log_path:
         try:
-            p = Path(log_path)
+            if log_path == "logs/eligibility_scan.jsonl" and os.environ.get("MK_LOG_DIR"):
+                p = Path(os.environ["MK_LOG_DIR"]) / "eligibility_scan.jsonl"
+            else:
+                p = Path(log_path)
             p.parent.mkdir(parents=True, exist_ok=True)
             with p.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps({k: result.get(k) for k in ("at", "url", "company", "title", "verdict", "signals")}, ensure_ascii=False) + "\n")
         except Exception:
             pass
     return result
+
+
+# ---------------------------------------------------------------------------
+# Unified deterministic posting eligibility policy
+# ---------------------------------------------------------------------------
+
+_HARD_SENIORITY_RE = re.compile(
+    r"\b(?:director|principal|staff|manager|head|vp|vice\s+president|chief|architect|"
+    r"president|founder|co[-\s]?founder|cpto|cto|ceo|postdoctoral|postdoc|fellow|"
+    r"professor|sales|marketing|recruiter|executive)\b",
+    re.I,
+)
+_AMBIGUOUS_SENIORITY_RE = re.compile(r"\b(?:senior|sr\.?|lead)\b", re.I)
+_AI_WORD_RE = re.compile(
+    r"(?<![A-Za-z0-9])(?:ai|genai|gen\s+ai|llm|ml|machine\s+learning|artificial\s+intelligence|"
+    r"rag|nlp|mlops|agentic)(?![A-Za-z0-9])",
+    re.I,
+)
+_ENGINEERING_NOUN_RE = re.compile(
+    r"\b(?:engineer|developer|specialist|scientist|architect|builder)\b",
+    re.I,
+)
+_REQUIRED_YEARS_RE = re.compile(
+    r"\b(\d{1,2})\s*\+?\s*(?:years?|yrs?)\s+(?:of\s+)?(?:experience|in\b|with\b)?",
+    re.I,
+)
+_US_ONLY_REMOTE_RE = re.compile(
+    r"\b(?:remote\s*[-–(]*\s*(?:us|u\.s\.|usa|united\s+states)\s*(?:only)?|us[-\s]+only\s+remote|"
+    r"must\s+(?:reside|be\s+(?:located|based))\s+in\s+(?:the\s+)?(?:us|u\.s\.|united\s+states)|"
+    r"candidates?\s+must\s+be\s+based\s+in\s+(?:the\s+)?(?:us|u\.s\.|united\s+states))\b",
+    re.I,
+)
+_GLOBAL_REMOTE_RE = re.compile(
+    r"\b(?:worldwide|work\s+from\s+anywhere|remote\s+globally|global\s+remote|anywhere\s+in\s+the\s+world)\b",
+    re.I,
+)
+
+
+def evaluate_posting_eligibility(
+    title: str,
+    description: str,
+    *,
+    profile: dict[str, Any] | None = None,
+    preferences: dict[str, Any] | None = None,
+    location: str = "",
+    min_description_chars: int = 80,
+) -> dict[str, Any]:
+    """Deterministically evaluate whether a posting is eligible, needs review, or ineligible.
+
+    Never infers work authorization from phone numbers, target markets, or a bare
+    'remote' label. Missing material facts route to ``needs_review`` rather than
+    auto-passing.
+    """
+    prof = profile or {}
+    prefs = preferences or {}
+    t = str(title or "").strip()
+    desc = str(description or "").strip()
+    loc = str(location or "").strip()
+
+    if not t:
+        return {"decision": "ineligible", "reason": "missing_title", "signals": []}
+
+    # 1. Hard seniority / non-target role rejections (founder/CPTO, postdoc, director, etc.).
+    if _HARD_SENIORITY_RE.search(t):
+        return {"decision": "ineligible", "reason": "role_seniority_mismatch", "signals": [t]}
+
+    # 2. Target role / standalone AI boundary check (never match 'email'/'railway').
+    if not (_AI_WORD_RE.search(t) and _ENGINEERING_NOUN_RE.search(t)):
+        return {"decision": "ineligible", "reason": "outside_target_roles", "signals": [t]}
+
+    if len(desc) < min_description_chars:
+        return {"decision": "needs_review", "reason": "missing_description", "signals": []}
+
+    # 3. Sponsorship / citizenship / clearance check.
+    sponsorship_scan = scan_text(desc)
+    verdict = str(sponsorship_scan.get("verdict") or "unknown")
+    requires_sponsorship = prof.get("requiresSponsorship")
+    if requires_sponsorship is None:
+        # Unknown work-rights requirement cannot be auto-cleared if posting restricts.
+        if verdict in ("no_sponsorship", "citizenship_or_clearance_required"):
+            return {"decision": "ineligible", "reason": verdict, "signals": sponsorship_scan.get("signals", [])}
+    elif requires_sponsorship and verdict in ("no_sponsorship", "citizenship_or_clearance_required"):
+        return {"decision": "ineligible", "reason": verdict, "signals": sponsorship_scan.get("signals", [])}
+
+    # 4. Geographic / remote work-rights restriction check (never assume remote == global).
+    combined_geo = f"{loc}\n{desc[:2500]}"
+    auth_countries = {str(c).strip().lower() for c in (prof.get("authorizedCountries") or []) if str(c).strip()}
+    residence = str(prof.get("country") or "").strip().lower()
+    if residence:
+        auth_countries.add(residence)
+    us_authorized = any(c in {"us", "usa", "u.s.", "united states", "united states of america"} for c in auth_countries)
+    if _US_ONLY_REMOTE_RE.search(combined_geo) and not us_authorized:
+        return {"decision": "ineligible", "reason": "remote_us_only", "signals": ["us_only_restriction"]}
+
+    # 5. Experience years check against candidate profile.
+    years_raw = str(prof.get("yearsOfExperience") or "").strip()
+    candidate_years: float | None = None
+    if years_raw:
+        try:
+            candidate_years = float(years_raw)
+        except ValueError:
+            candidate_years = None
+    req_years = [int(m.group(1)) for m in _REQUIRED_YEARS_RE.finditer(desc) if 1 <= int(m.group(1)) <= 20]
+    max_req = max(req_years) if req_years else 0
+    if candidate_years is not None and max_req > candidate_years + 1:
+        return {
+            "decision": "needs_review",
+            "reason": "experience_review",
+            "signals": [f"required={max_req}y", f"candidate={candidate_years}y"],
+        }
+
+    # 6. Ambiguous senior/lead titles route to review when requirements are unclear or strict.
+    if _AMBIGUOUS_SENIORITY_RE.search(t):
+        if not req_years or (candidate_years is not None and max_req > candidate_years):
+            return {"decision": "needs_review", "reason": "ambiguous_seniority_review", "signals": [t]}
+
+    # 7. Geography clarity check when sponsorship isn't explicitly offered and no authorized country matches.
+    allowed_markets = [str(m).strip().lower() for m in (prefs.get("target_markets") or []) if str(m).strip()]
+    geo_mentions = [c for c in auth_countries if re.search(rf"\b{re.escape(c)}\b", combined_geo, re.I)]
+    if verdict != "sponsorship_offered" and not _GLOBAL_REMOTE_RE.search(combined_geo) and not geo_mentions:
+        if auth_countries and allowed_markets:
+            return {"decision": "needs_review", "reason": "location_review", "signals": []}
+
+    return {"decision": "eligible", "reason": "eligible", "signals": []}

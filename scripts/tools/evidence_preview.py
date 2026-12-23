@@ -12,6 +12,8 @@ from scripts.tools.discovery_preview import timestamp
 FIELDS = ("timestamp", "platform", "job_id", "title", "company", "url", "status")
 EVENT = {"event_id", "candidate", "row_hash", "kind", "occurred_at", "confidence"}
 KINDS = {"confirmation", "recruiter_reply", "assessment", "interview", "rejection", "offer"}
+LEGACY_APPLIED_STATUSES = frozenset({"applied"})
+UNCONFIRMED_SUBMISSION_STATUSES = frozenset({"submission_unknown", "unknown_result_after_submit", "needs_review"})
 OPAQUE = re.compile(r"[0-9a-f]{32}")
 
 
@@ -82,7 +84,11 @@ def reconcile(ledger: dict, export: dict) -> dict:
             reason = "unmatched"
         elif len(matches) != 1:
             reason = "ambiguous_reference"
-        elif matches[0] != "submitted":
+        elif matches[0] in LEGACY_APPLIED_STATUSES:
+            # Portal 'applied' badge is weaker than verified submission evidence and
+            # must never be silently upgraded to confirmed without review.
+            reason = "legacy_applied_unconfirmed"
+        elif matches[0] in UNCONFIRMED_SUBMISSION_STATUSES or matches[0] != "submitted":
             reason = "unconfirmed_submission"
         elif score < 0.9:
             reason = "low_confidence"

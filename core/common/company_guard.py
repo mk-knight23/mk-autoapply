@@ -34,7 +34,9 @@ import threading
 import time
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, parse_qsl, urlencode, urlparse
+from urllib.parse import parse_qs, parse_qsl, urlparse
+
+from core.common.public_listing import canonicalize_job_url
 
 BLOCK_REASON = "company_already_applied"
 ATTEMPTED_REASON = "company_already_attempted"
@@ -156,25 +158,8 @@ def normalize_title(title: str) -> str:
 
 
 def canonical_url(url: str) -> str:
-    """Host + path + non-tracking query, lower-cased, no www, no trailing slash."""
-    raw = (url or "").strip()
-    if not raw:
-        return ""
-    try:
-        parts = urlparse(raw if "://" in raw else "https://" + raw)
-    except Exception:
-        return raw.lower()
-    host = (parts.netloc or "").lower()
-    if host.startswith("www."):
-        host = host[4:]
-    path = re.sub(r"/+$", "", (parts.path or "").lower())
-    query_pairs = [
-        (k.lower(), v)
-        for k, v in parse_qsl(parts.query or "", keep_blank_values=False)
-        if k.lower() not in _TRACKING_PARAMS
-    ]
-    query = urlencode(sorted(query_pairs))
-    return f"{host}{path}" + (f"?{query}" if query else "")
+    """Host + path + non-tracking query, lowercase host (no www), no trailing slash."""
+    return canonicalize_job_url(url, include_scheme=False)
 
 
 _ATS_HOSTS = ("greenhouse.io", "lever.co", "ashbyhq.com", "workable.com", "smartrecruiters.com", "bamboohr.com")

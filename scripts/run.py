@@ -41,6 +41,8 @@ from core.runner.workers import (
     read_jsonl,
     run_aggregator,
     run_naukrigulf,
+    run_simplyhired_batch,
+    build_throttles,
     run_builtin,
     run_dice,
     run_linkedin,
@@ -929,7 +931,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--platform",
         default="wellfound",
-        help="Target platform(s), comma-separated or 'all' (wellfound,ziprecruiter,mygreenhouse,indeed,dice,builtin,linkedin,ats).",
+        help="Target platform(s), comma-separated or 'all' (wellfound,ziprecruiter,mygreenhouse,ats,indeed,simplyhired,hiringcafe).",
+    )
+    parser.add_argument(
+        "--allow-disabled-platforms",
+        action="store_true",
+        help="Explicitly allow non-campaign platforms (naukrigulf, linkedin, dice, builtin, glassdoor).",
     )
     parser.add_argument(
         "--send",
@@ -999,7 +1006,7 @@ def parse_args() -> argparse.Namespace:
         help="Verify (and with --send, populate) the selected platforms' profiles, then exit without applying.",
     )
     args = parser.parse_args()
-    valid = {"wellfound", "ziprecruiter", "mygreenhouse", "indeed", "dice", "builtin", "linkedin", "ats", "glassdoor", "simplyhired", "naukrigulf", "hiringcafe", "all"}
+    valid = {"wellfound", "ziprecruiter", "mygreenhouse", "indeed", "dice", "builtin", "linkedin", "ats", "glassdoor", "simplyhired", "naukrigulf", "hiringcafe", "google_jobs", "all"}
     chosen = [p.strip().lower() for p in str(args.platform).split(",") if p.strip()]
     if not chosen or any(p not in valid for p in chosen):
         parser.error(f"Invalid --platform '{args.platform}'. Choose from {sorted(valid)} or comma-separated list.")
@@ -1021,7 +1028,7 @@ def main() -> int:
         os.environ["MK_CDP_PORT"] = str(ctx.cdp_port)
 
     if ctx.is_stopped(base_root):
-        print(f"STOP active for candidate {ctx.candidate_id} — halting.")
+        print(f"STOP/PAUSE active for candidate {ctx.candidate_id} — halting.")
         return 0
 
     allowed, gate_reason = ctx.can_submit(send=bool(args.send))
@@ -1035,7 +1042,24 @@ def main() -> int:
 
     selected = list(getattr(args, "platforms", [args.platform]))
     if "all" in selected:
-        selected = ["wellfound", "ziprecruiter", "mygreenhouse", "ats", "indeed", "dice", "builtin"]
+        selected = ["wellfound", "ziprecruiter", "mygreenhouse", "ats", "indeed", "simplyhired"]
+
+    from core.common.platform_registry import apply_campaign_platform_scope
+
+    selected = apply_campaign_platform_scope(
+        selected,
+        allow_disabled=bool(getattr(args, "allow_disabled_platforms", False)),
+    )
+    if not selected:
+        print("No enabled platforms selected under current campaign scope.")
+        return 0
+    if args.send:
+        held = ctx.load_account_holds(base_root)
+        if held.intersection(selected):
+            print("Account identity hold:", sorted(held.intersection(selected)), flush=True)
+            selected = [name for name in selected if name not in held]
+            if not selected:
+                return 1
 
     base_config = load_yaml(args.config)
     prefs = ctx.load_preferences()
@@ -1124,29 +1148,7 @@ def main() -> int:
                 return 1
             args.platforms = selected
 
-    throttle_specs: dict[str, tuple[str, str, float, float, int, int | None]] = {
-        "wellfound": ("throttle", "wellfound", 1.0, 0.25, 1000, None),
-        "linkedin": ("linkedin", "linkedin", 45.0, 0.3, 50, 15),
-        "ziprecruiter": ("ziprecruiter", "ziprecruiter", 3.0, 0.25, 100, None),
-        "indeed": ("indeed", "indeed", 2.0, 0.25, 250, None),
-        "ats": ("ats", "ats", 2.0, 0.25, 250, None),
-        "dice": ("dice", "dice", 2.0, 0.25, 200, None),
-        "builtin": ("builtin", "builtin", 2.0, 0.25, 200, None),
-        "mygreenhouse": ("mygreenhouse", "mygreenhouse", 1.5, 0.25, 300, None),
-    }
-    throttles: dict[str, Throttle] = {}
-    for key, (cfg_key, plat, def_delay, def_jitter, def_day, def_hour) in throttle_specs.items():
-        sec_cfg = config.get(cfg_key) or {}
-        delay_key = "min_delay_between_applies_sec" if key == "linkedin" else "min_delay_sec"
-        max_hr = int(sec_cfg.get("max_per_hour", def_hour)) if def_hour is not None else None
-        throttles[key] = Throttle(
-            min_delay_sec=float(sec_cfg.get(delay_key, def_delay)),
-            jitter_pct=float(sec_cfg.get("jitter_pct", def_jitter)),
-            max_per_day=int(sec_cfg.get("max_per_day", def_day)),
-            max_per_hour=max_hr,
-            csv_path=str(ctx.csv_path),
-            platform=plat,
-        )
+    throttles = build_throttles(config, ctx.csv_path)
     wf_throttle = throttles["wellfound"]
     li_throttle = throttles["linkedin"]
     zr_throttle = throttles["ziprecruiter"]
@@ -1344,21 +1346,17 @@ def main() -> int:
                 check=False)
 
     def _run_simplyhired() -> None:
-        """SimplyHired: discover into the country queues, then APPLY them via the Indeed handoff."""
-        run_aggregator(config, "simplyhired", profile_dir=_bdir, queue_dir=str(ctx.queues_dir), cdp_port=_port)
-        batch = Path(__file__).resolve().parent / "tools" / "portal_batch.py"
-        entries = ((config.get("portals") or {}).get("simplyhired") or {}).get("entries") or []
-        countries = [str(e.get("country") or "").upper() for e in entries if e.get("country")]
-        total = int(args.target_sent or 100)
-        per = max(1, total // max(1, len(countries)))
-        for cc in countries:
-            cmd = [sys.executable, "-u", str(batch), "simplyhired", cc, "--target", str(per), "--limit", "200"]
-            if args.send:
-                cmd.append("--send")
-            subprocess.run(cmd, cwd=str(Path(__file__).resolve().parent.parent), check=False)
+        """SimplyHired: discover into candidate queues, then apply via candidate-scoped portal_batch."""
+        run_simplyhired_batch(
+            config,
+            ctx=ctx,
+            target_sent=args.target_sent,
+            send=args.send,
+            data_dir=getattr(args, "data_dir", None),
+        )
 
     def _run_naukrigulf() -> None:
-        """NaukriGulf (Dubai/Gulf) Easy-Apply queue runner."""
+        """NaukriGulf (Dubai/Gulf) Easy-Apply queue runner (candidate-isolated)."""
         _merge(run_naukrigulf(
             config,
             profile_dir=_bdir,
@@ -1366,6 +1364,11 @@ def main() -> int:
             target_sent=args.target_sent,
             send=args.send,
             cdp_port=_port,
+            csv_path=_csv,
+            answers_path=_unk,
+            profile=profile,
+            answers=answers,
+            stop_file=_stop_file,
         ))
 
     dispatch = {

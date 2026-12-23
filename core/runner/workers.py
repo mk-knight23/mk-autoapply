@@ -589,10 +589,16 @@ def run_naukrigulf(
     send: bool = False,
     cdp_port: int | None = None,
     get_context_fn: Callable[..., Any] = get_context,
+    csv_path: str = "applications.csv",
+    answers_path: str = "logs/unknown_questions.json",
+    profile: dict[str, Any] | None = None,
+    answers: dict[str, str] | None = None,
+    stop_file: Path | str | None = None,
 ) -> dict[str, int]:
     """Run the NaukriGulf (Dubai/Gulf) Easy-Apply queue in the persistent Chrome session."""
     from core.platforms.naukrigulf import driver as ng
 
+    _stop = Path(stop_file) if stop_file else None
     target = int(target_sent or 100)
     # Refresh the queue only when fresh (unblocked) queued jobs run low — discovery is slow
     # and heavy, so it must not run before every apply pass.
@@ -604,7 +610,7 @@ def run_naukrigulf(
         qpath = Path(queue_dir) / "portal_naukrigulf.jsonl"
         free = 0
         if qpath.exists():
-            idx = company_guard._applied_index("applications.csv")
+            idx = company_guard._applied_index(csv_path)
             blocked = set(idx["by_company_id"]) | set(idx["by_company_attempted"])
             for line in qpath.read_text(encoding="utf-8").splitlines():
                 if line.strip():
@@ -619,7 +625,16 @@ def run_naukrigulf(
             disc = Path(__file__).resolve().parent.parent.parent / "scripts" / "tools" / "discover_naukrigulf.py"
             if disc.exists():
                 print(f"[naukrigulf] fresh queue low ({free}) — refreshing discovery", flush=True)
-                _sp.run([_sys.executable, "-u", str(disc), "--limit", "100", "--max-pages", "2"], timeout=480, check=False)
+                disc_cmd = [
+                    _sys.executable, "-u", str(disc),
+                    "--limit", "100", "--max-pages", "2",
+                    "--queue", str(qpath),
+                    "--csv", str(csv_path),
+                    "--profile-dir", str(profile_dir),
+                ]
+                if cdp_port:
+                    disc_cmd.extend(["--cdp-port", str(cdp_port)])
+                _sp.run(disc_cmd, timeout=480, check=False)
         else:
             print(f"[naukrigulf] {free} fresh queued jobs — skipping discovery", flush=True)
     except Exception as _exc:  # noqa: BLE001 - discovery must never break applying
@@ -631,7 +646,7 @@ def run_naukrigulf(
         for _pass in range(6):
             if counts["submitted"] >= target:
                 break
-            if Path("STOP").exists():
+            if Path("STOP").exists() or Path("PAUSE").exists() or (_stop and _stop.exists()):
                 break
             try:
                 tab = ctx.new_page()
@@ -642,10 +657,13 @@ def run_naukrigulf(
                 pass_counts = ng.apply_from_queue(
                     tab,
                     Path(queue_dir) / "portal_naukrigulf.jsonl",
-                    answer_bank=None,
-                    profile=None,
+                    answer_bank=answers,
+                    profile=profile,
                     send=send,
                     target=target - counts["submitted"],
+                    csv_path=csv_path,
+                    answers_path=answers_path,
+                    stop_file=stop_file,
                 )
             finally:
                 try:
@@ -663,3 +681,63 @@ def run_naukrigulf(
         flush=True,
     )
     return counts
+
+
+def run_simplyhired_batch(
+    config: dict[str, Any],
+    *,
+    ctx: Any,
+    target_sent: int | None = None,
+    send: bool = False,
+    data_dir: str | None = None,
+) -> None:
+    """Run SimplyHired discovery into candidate queues and candidate-scoped portal_batch."""
+    from core.runner.simplyhired import run_country_batches
+
+    run_aggregator(
+        config,
+        "simplyhired",
+        profile_dir=str(ctx.browser_data_dir),
+        queue_dir=str(ctx.queues_dir),
+        cdp_port=ctx.cdp_port,
+    )
+    entries = ((config.get("portals") or {}).get("simplyhired") or {}).get("entries") or []
+    countries = [str(e.get("country") or "").upper() for e in entries if e.get("country")]
+    if not countries:
+        return
+    run_country_batches(
+        ctx,
+        countries,
+        target=int(target_sent or 100),
+        send=send,
+        data_dir=data_dir,
+        root=Path(__file__).resolve().parent.parent.parent,
+    )
+
+
+def build_throttles(config: dict[str, Any], csv_path: str | Path) -> dict[str, Throttle]:
+    """Build per-platform Throttle objects bound to one candidate's csv_path."""
+    specs: dict[str, tuple[str, str, float, float, int, int | None]] = {
+        "wellfound": ("throttle", "wellfound", 1.0, 0.25, 1000, None),
+        "linkedin": ("linkedin", "linkedin", 45.0, 0.3, 50, 15),
+        "ziprecruiter": ("ziprecruiter", "ziprecruiter", 3.0, 0.25, 100, None),
+        "indeed": ("indeed", "indeed", 2.0, 0.25, 250, None),
+        "ats": ("ats", "ats", 2.0, 0.25, 250, None),
+        "dice": ("dice", "dice", 2.0, 0.25, 200, None),
+        "builtin": ("builtin", "builtin", 2.0, 0.25, 200, None),
+        "mygreenhouse": ("mygreenhouse", "mygreenhouse", 1.5, 0.25, 300, None),
+    }
+    out: dict[str, Throttle] = {}
+    for key, (cfg_key, plat, def_delay, def_jitter, def_day, def_hour) in specs.items():
+        sec_cfg = config.get(cfg_key) or {}
+        delay_key = "min_delay_between_applies_sec" if key == "linkedin" else "min_delay_sec"
+        max_hr = int(sec_cfg.get("max_per_hour", def_hour)) if def_hour is not None else None
+        out[key] = Throttle(
+            min_delay_sec=float(sec_cfg.get(delay_key, def_delay)),
+            jitter_pct=float(sec_cfg.get("jitter_pct", def_jitter)),
+            max_per_day=int(sec_cfg.get("max_per_day", def_day)),
+            max_per_hour=max_hr,
+            csv_path=str(csv_path),
+            platform=plat,
+        )
+    return out

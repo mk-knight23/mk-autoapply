@@ -952,6 +952,12 @@ def _submit_opened_modal_or_verify(
     _gate = company_guard_reason(company, csv_path, title=job_title, url=job_url)
     if _gate:
         return {"status": "skipped", "reason": _gate, "application_id": "", "url": job_url}
+    from core.common.eligibility import evaluate_posting_eligibility
+
+    if job_title:
+        _pre_elig = evaluate_posting_eligibility(job_title, "", profile=profile, min_description_chars=0)
+        if _pre_elig["decision"] == "ineligible":
+            return {"status": "skipped", "reason": _pre_elig["reason"], "application_id": "", "url": job_url}
     submitted_clicked = False
     prev_txt = ""
     for _step in range(4):
@@ -1375,7 +1381,19 @@ def apply_from_search_pages(
                     continue
 
                 apply_btn = page.locator('[data-testid="apply-now-button"]').first
-                if apply_btn.count() == 0:
+                from core.common.eligibility import evaluate_posting_eligibility
+
+                detail = page.locator('[data-testid="job-description"], [data-testid="job-details"], [class*="jobDescription"]').first
+                detail_text = ""
+                try:
+                    if detail.count():
+                        detail_text = detail.inner_text(timeout=2000)
+                except Exception:
+                    detail_text = ""
+                _elig = evaluate_posting_eligibility(title, detail_text, profile=profile, min_description_chars=160 if detail_text else 0)
+                if _elig["decision"] == "ineligible" or (detail_text and _elig["decision"] != "eligible"):
+                    res = {"status": "skipped", "reason": _elig["reason"], "application_id": "", "url": current_url}
+                elif apply_btn.count() == 0:
                     res = {"status": "skipped", "reason": "unavailable_offsite_ats", "application_id": "", "url": current_url}
                 else:
                     try:
