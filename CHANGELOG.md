@@ -1,8 +1,8 @@
 ## [Unreleased]
 
 - Compare isolated candidate histories with V4 recovery states and flag conflicting listings.
-- Preview saved AUTOJOB listings and rehearse selected imports in a temporary candidate registry.
-
+- Stage reviewed AUTOJOB snapshots in isolated private batches with source coverage and optional local summaries.
+- Validate synthetic evidence exports against read-only application projections.
 - Add an optional offline ATS discovery preview with UTC posting dates and duplicate explanations.
 
 ## [1.0.39] — 2026-12-21

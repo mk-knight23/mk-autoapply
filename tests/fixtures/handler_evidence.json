@@ -1,0 +1,21 @@
+{
+  "schema": "evidence.v1",
+  "events": [
+    {
+      "event_id": "11111111111111111111111111111111",
+      "candidate": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "row_hash": "4601244c082b8e9f498b70df8cf99809",
+      "kind": "confirmation",
+      "occurred_at": "2026-12-19T12:01:00Z",
+      "confidence": 0.96
+    },
+    {
+      "event_id": "22222222222222222222222222222222",
+      "candidate": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "row_hash": "4601244c082b8e9f498b70df8cf99809",
+      "kind": "assessment",
+      "occurred_at": "2026-12-20T12:01:00Z",
+      "confidence": 0.68
+    }
+  ]
+}
