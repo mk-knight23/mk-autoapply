@@ -20,6 +20,13 @@ article:last-child{padding-bottom:0}article b{display:block}article small{displa
 em{font-size:12px;font-style:normal;background:#def6ee;color:#105f52;border-radius:6px;padding:4px 9px;font-weight:600}
 em.hold{background:#fff0d5;color:#824807}footer{color:#5e7080;padding:0 0 30px;font-size:13px}
 @media(max-width:760px){.stats{grid-template-columns:1fr 1fr;gap:9px}.split{grid-template-columns:1fr}section,.stats>div{padding:16px}input{width:100%}button{font-size:14px}}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #16a895}
+#query{width:min(100%,310px)}nav{gap:5px}nav button{font-size:14px;padding:8px 10px}
+#editor{display:grid;gap:12px}#editor input,#editor select{width:100%;min-width:0}
+#editor label{font-size:13px;font-weight:600}#editor button,.primary{background:#126553;color:white;border:none}
+article button{padding:5px 9px;font-size:13px;margin:9px 7px 0 0}
+pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}progress{width:100%;accent-color:#107b69}
+[hidden]{display:none!important}.notice{font-size:13px;color:#805204}summary{cursor:pointer;font-weight:600}
 </style>
 <header><div><b><span class="logo">MK</span> AutoApply</b><small>PRIVATE &nbsp; / &nbsp; OFFLINE SNAPSHOT</small></div></header>
 <main>
@@ -27,19 +34,19 @@ em.hold{background:#fff0d5;color:#824807}footer{color:#5e7080;padding:0 0 30px;f
 <p id="stamp"></p>
 <div class="stats" id="stats"></div>
 <div class="line">
-<nav aria-label="Review views"><button data-view="all">Applications</button><button data-view="company">Companies</button><button data-view="review">Needs review</button></nav>
+<nav aria-label="Review views"><button data-view="all">Applications</button><button data-view="company">Companies</button><button data-view="review">Needs review</button><button data-view="tasks">Tasks</button><button data-view="docs">Documents</button><button data-view="sources">Discovery</button></nav>
 <input type="search" aria-label="Filter applications" placeholder="Company, role or platform" id="query">
 </div>
 <div class="split">
 <section><h2 id="heading"></h2><div id="list" aria-live="polite"></div></section>
-<section><h2>Evidence timeline</h2><div id="timeline"></div></section>
+<section><h2 id="side">Evidence timeline</h2><div id="timeline"></div></section>
 </div>
-<footer>Read-only snapshot · Counts cover the full projection. Unlinked events stay separate from submission records.</footer>
+<footer>Offline snapshot · Counts cover the full projection. Unlinked events stay separate from submission records.</footer>
 </main>
 <script type="application/json" id="data">__DATA__</script>
 <script>
 const el=id=>document.getElementById(id);
-const {jobs,events,built,connected}=JSON.parse(el('data').textContent);
+const {jobs,events,built,connected,documents,sources,tasks,scope}=JSON.parse(el('data').textContent);
 const linked=events.filter(e=>e.application_ref);
 const held=events.filter(e=>!e.application_ref);
 const submitted=jobs.filter(j=>j.status==='submitted').length;
@@ -54,9 +61,81 @@ for(const [name,n] of [['Submitted',submitted],['Companies',new Set(names.values
 }
 function item(id,title,detail,badge,warn){
  const a=add(el(id),'article',''),line=add(a,'div','','line');
- add(line,'b',title);add(line,'em',badge,warn?'hold':'');add(a,'small',detail);
+ add(line,'b',title);add(line,'em',badge,warn?'hold':'');add(a,'small',detail);return a;
 }
-let view='all';
+let view='all',editing=-1,dirty=false;
+const list=el('list'),side=el('timeline');
+const role=ref=>{const j=jobs.find(j=>j.ref===ref);return j?j.company+' · '+j.title:'General';};
+function action(parent,title,fn){
+ const b=add(parent,'button',title);b.type='button';b.onclick=fn;return b;
+}
+function taskView(q){
+ el('side').textContent=editing<0?'New task':'Edit task';
+ const current=tasks[editing]||{title:'',ref:'',due:''};
+ const form=add(side,'form','');form.id='editor';
+ function field(name,type,value){
+  const input=add(add(form,'label',name),type==='select'?'select':'input','');
+  if(type!=='select')input.type=type;input.value=value;return input;
+ }
+ const title=field('Task','text',current.title);title.required=true;title.maxLength=180;
+ const due=field('Due date','date',current.due);
+ const ref=field('Application','select','');
+ add(ref,'option','General').value='';
+ for(const j of jobs)add(ref,'option',role(j.ref)).value=j.ref;
+ ref.value=current.ref;
+ add(form,'button','Save task').type='submit';
+ form.onsubmit=e=>{
+  e.preventDefault();if(!title.value.trim())return;
+  tasks[editing<0?tasks.length:editing]={title:title.value.trim(),due:due.value,ref:ref.value,done:current.done||false};
+  dirty=true;editing=-1;el('query').value='';draw();
+ };
+ if(editing>=0)action(form,'Cancel',()=>{editing=-1;draw()});
+ const save=action(side,'Download task snapshot',()=>{
+   const link=document.createElement('a');
+   link.href=URL.createObjectURL(new Blob([JSON.stringify({scope,tasks})],{type:'application/json'}));
+   link.download='tasks.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+   dirty=false;notice.textContent='Use the downloaded JSON with --tasks when rebuilding.';
+ });
+ save.style.marginTop='16px';
+ const notice=add(side,'p',dirty?'Unsaved changes. Download before leaving.':'Changes stay in this tab until downloaded.','notice');
+ const today=new Date().toLocaleDateString('sv-SE');
+ const sorted=tasks.map((t,i)=>({...t,i})).sort((a,b)=>Number(a.done)-Number(b.done)||(a.due||'z').localeCompare(b.due||'z'));
+ for(const t of sorted){
+  if(!(t.title+' '+role(t.ref)).toLowerCase().includes(q))continue;
+  const late=!t.done&&t.due&&t.due<today;
+  const card=item('list',t.title,role(t.ref)+' · '+(t.due||'No due date'),t.done?'Done':late?'Overdue':'Open',late);
+  action(card,t.done?'Reopen':'Complete',()=>{tasks[t.i].done=!t.done;dirty=true;draw()});
+  action(card,'Edit',()=>{editing=t.i;draw()});
+  action(card,'Remove',()=>{if(confirm('Remove this task?')){tasks.splice(t.i,1);dirty=true;editing=-1;draw()}});
+ }
+ if(!list.children.length)add(list,'p','No matching tasks.');
+}
+function documentView(q){
+ el('side').textContent='Document preview';
+ function show(d){side.replaceChildren();add(side,'b',d.title);add(side,'pre',d.text);}
+ for(const d of documents){
+  if(!(d.title+' '+d.kind+' '+role(d.ref)).toLowerCase().includes(q))continue;
+  const card=item('list',d.title,role(d.ref),label(d.kind),false);
+  action(card,'Preview',()=>show(d));if(!side.children.length)show(d);
+ }
+ if(!list.children.length)add(list,'p','No matching documents. Include approved text in the workspace file.');
+}
+function sourceView(q){
+ el('side').textContent='Discovery outcomes';
+ const totals=new Map();
+ for(const s of sources){
+  if(!s.name.toLowerCase().includes(q))continue;
+  const eligible=s.counts.eligible_for_rehearsal||0;
+  const card=item('list',s.name,eligible+' of '+s.total+' eligible for rehearsal',s.total?Math.round(100*eligible/s.total)+'%':'No records',false);
+  const bar=add(card,'progress','');bar.max=s.total||1;bar.value=eligible;bar.setAttribute('aria-label',s.name);
+  for(const [k,n] of Object.entries(s.counts))totals.set(k,(totals.get(k)||0)+n);
+ }
+ for(const [k,n] of totals)item('timeline',label(k),'Listings',n,false);
+ if(!list.children.length)add(list,'p','No matching sources. Include an AUTOJOB discovery report.');
+ add(side,'small','Counts cover the imported page only. Eligibility is not a submission.');
+}
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=true;}});
+
 function draw(){
  const q=el('query').value.trim().toLowerCase();
  const rows=jobs.filter(j=>[j.company,j.title,j.platform].join(' ').toLowerCase().includes(q));
@@ -66,10 +145,24 @@ function draw(){
   b.setAttribute('aria-pressed',String(b.dataset.view===view));
   if(b.dataset.view===view)el('heading').textContent=b.textContent;
  }
+ el('query').placeholder=({tasks:'Search tasks',docs:'Search documents',sources:'Filter sources'})[view]||'Company, role or platform';
+ el('side').textContent='Evidence timeline';
+ if(view==='tasks')return taskView(q);
+ if(view==='docs')return documentView(q);
+ if(view==='sources')return sourceView(q);
  if(view==='company'){
   const groups=new Map();
   for(const j of rows){if(!groups.has(j.company))groups.set(j.company,[]);groups.get(j.company).push(j);}
-  for(const [company,group] of groups)item('list',company,group.map(j=>j.title).join(' · '),group.length+' recorded',false);
+  for(const [company,group] of groups){
+    const card=item('list',company,group.map(j=>j.title).join(' · '),group.length+' recorded',false);
+    const detail=add(card,'details','');add(detail,'summary','Company details');
+    for(const j of group){
+     add(detail,'b',j.title);add(detail,'small',j.platform+' · '+j.date+' · '+label(j.status));
+     for(const e of linked.filter(e=>e.application_ref===j.ref))add(detail,'small',label(e.kind)+' · '+e.occurred_at.slice(0,10));
+     for(const t of tasks.filter(t=>t.ref===j.ref))add(detail,'small',(t.done?'Done · ':'Task · ')+t.title);
+     for(const d of documents.filter(d=>d.ref===j.ref))add(detail,'small',label(d.kind)+' · '+d.title);
+    }
+   }
  }else{
   for(const j of rows.filter(j=>view!=='review'||j.status!=='submitted').sort((a,b)=>b.date.localeCompare(a.date)))
    item('list',j.company||'Company unavailable',j.title+' · '+j.platform+' · '+j.date,label(j.status),j.status!=='submitted');
@@ -83,7 +176,7 @@ function draw(){
  if(!el('timeline').children.length)add(el('timeline'),'p',connected?'No matching events.':'Add an evidence snapshot to see linked events.');
  if(q&&held.length)add(el('timeline'),'small','Clear search to see unlinked evidence.');
 }
-for(const b of document.querySelectorAll('button'))b.onclick=()=>{view=b.dataset.view;el('query').value='';draw();};
+for(const b of document.querySelectorAll('nav button'))b.onclick=()=>{view=b.dataset.view;el('query').value='';draw();};
 el('query').oninput=draw;draw();
 </script>
 </html>

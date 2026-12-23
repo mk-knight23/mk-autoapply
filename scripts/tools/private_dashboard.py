@@ -6,10 +6,18 @@ import json
 import os
 from pathlib import Path
 
+from scripts.tools.dashboard_data import workspace_data, coverage_data
 from scripts.tools.evidence_preview import reconcile, row_hash
 
 
-def render(projection: dict, evidence: dict | None) -> str:
+def render(
+    projection: dict,
+    evidence: dict | None,
+    *,
+    workspace: dict | None = None,
+    tasks: dict | None = None,
+    discovery: dict | None = None,
+) -> str:
     result = reconcile(projection, evidence if evidence is not None else {"schema": "evidence.v1", "events": []})
     jobs = []
     for row in projection["applications"]:
@@ -24,6 +32,8 @@ def render(projection: dict, evidence: dict | None) -> str:
             )
         )
     payload = dict(
+        **workspace_data(projection["candidate"], {j["ref"] for j in jobs}, workspace, tasks),
+        sources=coverage_data(discovery),
         jobs=jobs,
         events=result["timeline"],
         connected=evidence is not None,
@@ -38,6 +48,8 @@ def main() -> None:
     parser.add_argument("projection", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--evidence", type=Path)
+    for option in ("workspace", "tasks", "discovery"):
+        parser.add_argument("--" + option, type=Path)
     args = parser.parse_args()
     try:
         projection = json.loads(args.projection.read_text(encoding="utf-8"))
@@ -47,7 +59,15 @@ def main() -> None:
         output = args.output.resolve()
         if output.suffix.lower() != ".html" or output.is_relative_to(Path(__file__).resolve().parents[2]):
             raise ValueError("Choose a new private .html file outside the repository")
-        html = render(projection, evidence)
+        options = {}
+        for key in ("workspace", "tasks", "discovery"):
+            path = getattr(args, key)
+            if path:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(data, dict):
+                    raise ValueError("Expected JSON object for " + key)
+                options[key] = data
+        html = render(projection, evidence, **options)
         with os.fdopen(os.open(output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w", encoding="utf-8") as f:
             f.write(html)
     except (OSError, ValueError) as exc:

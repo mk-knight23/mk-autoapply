@@ -3,7 +3,7 @@
 - Compare isolated candidate histories with V4 recovery states and flag conflicting listings.
 - Stage reviewed AUTOJOB snapshots in isolated private batches with source coverage and optional local summaries.
 - Prepare candidate scopes and reconcile Handler evidence against private ledger projections.
-- Build a standalone offline dashboard for application, company and evidence review.
+- Add offline company details, portable tasks, document previews and discovery reporting.
 - Add an optional offline ATS discovery preview with UTC posting dates and duplicate explanations.
 
 ## [1.0.39] — 2026-12-21

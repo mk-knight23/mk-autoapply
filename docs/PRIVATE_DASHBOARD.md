@@ -11,3 +11,15 @@ python -m scripts.tools.private_dashboard tests/fixtures/ledger_projection.json 
 For a private review, use the matching files from the [evidence workflow](EVIDENCE_PREVIEW.md) and a new output path in a private directory outside any repository. Omit --evidence for ledger-only use. The builder creates an owner-only file and refuses to replace an existing file. Open the output locally. It contains application details and linked event metadata, so keep the file private. Anyone with file access can view it. Do not publish it.
 
 The summary covers the entire projected ledger. Use Companies to group openings by recorded employer name. Search filters applications and linked events by company, title or platform. Needs review shows uncertain application records and unlinked events separately. Clear search to see events that lack a company link. A match does not change the application status. The build time identifies when the page was generated, not the freshness of its inputs. Rebuild with fresh snapshots for a new review.
+
+## Company details, tasks and documents
+
+Use --workspace with a candidate-specific file like [the example](../tests/fixtures/dashboard_workspace.json). Use the same candidate alias as the projection and application references from scope.json. Unknown references fail the build. Company details show roles, linked events, tasks and documents for the recorded employer name.
+
+In Tasks, add or edit a title, due date and optional application. Complete, reopen or remove items there. Changes live in the current tab. Download a task snapshot before closing, keep the download private and use --tasks with that JSON for the next build. It replaces the workspace task list. A different candidate scope is rejected. Reconcile changed ledger references before rebuilding.
+
+Documents accepts explicitly supplied résumé and cover-letter text only. The text becomes part of the HTML. No document search on disk or generation is performed. Use reviewed excerpts and keep the file on an access-controlled device.
+
+## Discovery
+
+Use --discovery with JSON stdout from scripts.tools.autojob_preview. Only source_coverage totals are embedded. The totals describe the imported page, before individual candidate preferences and selection. Missing evidence, workspace or discovery inputs leave the other views available. These options never modify an application or a queue.

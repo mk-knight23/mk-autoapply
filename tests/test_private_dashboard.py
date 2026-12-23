@@ -49,3 +49,53 @@ class DashboardTests(unittest.TestCase):
             self.assertIn("Ledger only", page.locator("#stamp").inner_text())
             self.assertEqual(requests, [])
             browser.close()
+
+    def test_workspace_isolation(self):
+        workspace = json.loads((FIX / "dashboard_workspace.json").read_text())
+        for patch in ({"candidate": "b" * 32}, {"documents": [dict(workspace["documents"][0], ref="c" * 32)]}):
+            with self.assertRaises(ValueError):
+                render(self.ledger, None, workspace={**workspace, **patch})
+        with self.assertRaises(ValueError):
+            render(self.ledger, None, tasks={"scope": "another", "tasks": []})
+        with self.assertRaises(ValueError):
+            render(self.ledger, None, discovery={"source_coverage": {"test": {"duplicate": -1}}})
+
+    @unittest.skipUnless(os.getenv("MK_BROWSER_TESTS") == "1", "Chromium opt-in")
+    def test_workspace(self):
+        from playwright.sync_api import sync_playwright
+
+        workspace = json.loads((FIX / "dashboard_workspace.json").read_text())
+        report = {"source_coverage": {"Board": {"eligible_for_rehearsal": 1, "duplicate": 3}}, "rows": ["secret"]}
+        html = render(self.ledger, self.events, workspace=workspace, discovery=report)
+        self.assertNotIn("secret", html)
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.getenv("MK_TEST_CHROMIUM") or None)
+            page = browser.new_page(viewport={"width": 375, "height": 760})
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.set_content(html)
+
+            def tab(name):
+                page.locator(f'button[data-view="{name}"]').click()
+                self.assertTrue(page.evaluate("document.body.scrollWidth<=innerWidth"))
+
+            tab("company")
+            page.locator("summary").click()
+            self.assertIn("Review application receipt", page.locator("#list").inner_text())
+            tab("docs")
+            page.get_by_text("Preview", exact=True).last.click()
+            self.assertIn("cover letter", page.locator("pre").inner_text())
+            tab("sources")
+            self.assertIn("25%", page.locator("#list").inner_text())
+            tab("tasks")
+            page.locator("#editor input").first.fill("New item")
+            page.get_by_text("Save task").click()
+            page.get_by_text("Complete", exact=True).first.click()
+            self.assertEqual(page.get_by_text("Reopen").count(), 1)
+            with page.expect_download() as dl:
+                page.get_by_text("Download task snapshot").click()
+            saved = json.loads(dl.value.path().read_text())
+            self.assertEqual(len(saved["tasks"]), 2)
+            self.assertIn("New item", render(self.ledger, None, tasks=saved))
+            self.assertEqual(errors, [])
+            browser.close()
