@@ -28,7 +28,10 @@ class TestNaukriGulfDriver(unittest.TestCase):
     def test_classify_api_result(self) -> None:
         from core.platforms.naukrigulf.driver import classify_api_result
         ok = {"status": 200, "json": {"status": 200, "layerCode": 200, "message": "You have Applied on the Job", "layerData": None, "cqData": None}}
-        self.assertEqual(classify_api_result(ok), ("submitted", "naukrigulf_api_success"))
+        self.assertEqual(classify_api_result(ok), ("submitted", "naukrigulf_api_receipt"))
+        for payload in (None, {}, [], {"status": 401}, {"message": "not applied"},
+                        {"status": 200, "layerCode": 200, "message": "Login required"}):
+            self.assertEqual(classify_api_result({"status": 200, "json": payload})[0], "submission_unknown")
         already = {"status": 200, "json": {"status": 200, "message": "You have already applied on the Job"}}
         self.assertEqual(classify_api_result(already), ("skipped", "already_applied"))
         form = {"status": 200, "json": {"status": 200, "layerCode": 201, "message": "Questions", "cqData": {"q": 1}}}

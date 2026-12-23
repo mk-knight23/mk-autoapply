@@ -1359,14 +1359,14 @@ def main() -> int:
 
     def _run_naukrigulf() -> None:
         """NaukriGulf (Dubai/Gulf) Easy-Apply queue runner."""
-        run_naukrigulf(
+        _merge(run_naukrigulf(
             config,
             profile_dir=_bdir,
             queue_dir=str(ctx.queues_dir),
             target_sent=args.target_sent,
             send=args.send,
             cdp_port=_port,
-        )
+        ))
 
     dispatch = {
         "wellfound": _run_wf,
@@ -1427,7 +1427,7 @@ def main() -> int:
         f"\nSummary: submitted={totals['submitted']} "
         f"skipped={totals['skipped']} "
         f"failed={totals['failed']} "
-        f"blocked={totals['blocked']} "
+        f"blocked={totals['blocked']} unknown={totals.get('submission_unknown', 0)} "
         f"dry_run={totals['dry_run']}"
     )
     return 0

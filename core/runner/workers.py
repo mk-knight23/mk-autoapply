@@ -624,7 +624,7 @@ def run_naukrigulf(
             print(f"[naukrigulf] {free} fresh queued jobs — skipping discovery", flush=True)
     except Exception as _exc:  # noqa: BLE001 - discovery must never break applying
         print(f"[naukrigulf] discovery skipped: {str(_exc)[:100]}", flush=True)
-    counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
+    counts = {"submission_unknown": 0, "submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
     with get_context_fn(profile_dir=profile_dir, headless=False, port=cdp_port, keep_open=True) as (ctx, _page):
         # Up to 6 passes with a FRESH tab each time: another runner occasionally closes tabs
         # in the shared Chrome; aborting the pass and reopening makes the queue resilient.
@@ -655,7 +655,7 @@ def run_naukrigulf(
             for k in counts:
                 counts[k] += pass_counts.get(k, 0)
             # nothing happened in this pass → stop retrying
-            if not any(pass_counts.values()):
+            if pass_counts.get("submission_unknown") or not any(pass_counts.values()):
                 break
     print(
         f"\nSummary: submitted={counts['submitted']} skipped={counts['skipped']} "
