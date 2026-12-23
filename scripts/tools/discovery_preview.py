@@ -2,12 +2,14 @@
 
 import argparse
 import json
+import re
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from core.candidates.discovery_store import compute_shared_job_key, normalize_public_job_url
+from core.common.public_listing import _EXPIRED_TITLE_RE, compute_shared_job_key, normalize_public_job_url
+from scripts.tools.preview_guards import compare
 
 FIELDS = {
     "greenhouse": ("title", ("absolute_url",), "first_published"),
@@ -79,10 +81,17 @@ def preview(data: dict) -> dict:
     if not observed or not isinstance(entries, list) or not isinstance(existing, list):
         raise ValueError("Expected timezone-aware observed_at, listings and optional catalog arrays")
     known = set()
+    sources: dict[str, set[str]] = {}
+    known_urls = set()
     for job in existing:
         if not isinstance(job, dict) or not any(text(job.get(k)) for k in ("job_key", "url", "career_url")):
             raise ValueError("Catalog rows need a job key or URL")
-        known.add(text(job.get("job_key")) or compute_shared_job_key(job))
+        key = text(job.get("job_key")) or compute_shared_job_key(job)
+        known.add(key)
+        known_urls.add(normalize_public_job_url(text(job.get("career_url")) or text(job.get("url"))))
+        provider = text(job.get("ats_provider")).lower()
+        if provider:
+            sources.setdefault(key, set()).add(provider)
     seen: dict[str, int] = {}
     rows: list[dict] = []
     for index, entry in enumerate(entries):
@@ -92,7 +101,18 @@ def preview(data: dict) -> dict:
             rows.append(dict(index=index, decision="invalid", reason=str(exc)))
             continue
         key = row["job_key"]
-        if key in known:
+        raw = entry["posting"]
+        sources.setdefault(key, set()).add(row["source"])
+        if (
+            raw.get("expired")
+            or raw.get("closed")
+            or raw.get("isListed") is False
+            or text(raw.get("status")).lower() in {"closed", "expired", "archived"}
+            or _EXPIRED_TITLE_RE.search(row["title"])
+            or re.search(r"\bclosed\s*$", row["title"], re.I)
+        ):
+            row.update(decision="closed", reason="inactive_listing")
+        elif key in known or row["url"] in known_urls:
             row.update(decision="duplicate", reason="existing_catalog")
         elif key in seen:
             row.update(decision="duplicate", reason="same_batch", first_index=seen[key])
@@ -100,7 +120,23 @@ def preview(data: dict) -> dict:
             seen[key] = index
             row.update(decision="new", reason="unseen_key")
         rows.append(dict(index=index, **row))
-    return dict(observed_at=observed.isoformat(), counts=dict(Counter(r["decision"] for r in rows)), rows=rows)
+    by_url: dict[str, set[str]] = {}
+    for row in rows:
+        if "url" in row:
+            by_url.setdefault(row["url"], set()).add(row["job_key"])
+    for row in rows:
+        if row["decision"] in {"invalid", "closed"}:
+            continue
+        if len(sources[row["job_key"]]) > 1:
+            row.update(decision="review", reason="provider_id_collision")
+        elif len(by_url[row["url"]]) > 1:
+            row.update(decision="review", reason="conflicting_url_keys")
+    return dict(
+        observed_at=observed.isoformat(),
+        counts=dict(Counter(r["decision"] for r in rows)),
+        rows=rows,
+        candidates=compare(rows, data.get("histories", {})),
+    )
 
 
 def main() -> None:
