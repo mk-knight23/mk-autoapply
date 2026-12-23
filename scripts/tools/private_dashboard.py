@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 
+from scripts.tools.remote_research import research
 from scripts.tools.dashboard_data import workspace_data, coverage_data
 from scripts.tools.evidence_preview import reconcile, row_hash
 
@@ -17,6 +18,7 @@ def render(
     workspace: dict | None = None,
     tasks: dict | None = None,
     discovery: dict | None = None,
+    remote: Path | None = None,
 ) -> str:
     result = reconcile(projection, evidence if evidence is not None else {"schema": "evidence.v1", "events": []})
     jobs = []
@@ -34,6 +36,7 @@ def render(
     payload = dict(
         **workspace_data(projection["candidate"], {j["ref"] for j in jobs}, workspace, tasks),
         sources=coverage_data(discovery),
+        platforms=research(remote, datetime.now(UTC).date()) if remote else [],
         jobs=jobs,
         events=result["timeline"],
         connected=evidence is not None,
@@ -50,6 +53,7 @@ def main() -> None:
     parser.add_argument("--evidence", type=Path)
     for option in ("workspace", "tasks", "discovery"):
         parser.add_argument("--" + option, type=Path)
+    parser.add_argument("--remote", type=Path, help="Global Remote CSV export directory")
     args = parser.parse_args()
     try:
         projection = json.loads(args.projection.read_text(encoding="utf-8"))
@@ -67,7 +71,7 @@ def main() -> None:
                 if not isinstance(data, dict):
                     raise ValueError("Expected JSON object for " + key)
                 options[key] = data
-        html = render(projection, evidence, **options)
+        html = render(projection, evidence, remote=args.remote, **options)
         with os.fdopen(os.open(output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w", encoding="utf-8") as f:
             f.write(html)
     except (OSError, ValueError) as exc:

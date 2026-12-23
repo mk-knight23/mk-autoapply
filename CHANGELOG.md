@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+- Browse Global Remote platform research, geographic evidence and dated candidate pricing offline.
+
 - Compare isolated candidate histories with V4 recovery states and flag conflicting listings.
 - Stage reviewed AUTOJOB snapshots in isolated private batches with source coverage and optional local summaries.
 - Prepare candidate scopes and reconcile Handler evidence against private ledger projections.

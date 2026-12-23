@@ -34,7 +34,7 @@ pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}progress{width:100%
 <p id="stamp"></p>
 <div class="stats" id="stats"></div>
 <div class="line">
-<nav aria-label="Review views"><button data-view="all">Applications</button><button data-view="company">Companies</button><button data-view="review">Needs review</button><button data-view="tasks">Tasks</button><button data-view="docs">Documents</button><button data-view="sources">Discovery</button></nav>
+<nav aria-label="Review views"><button data-view="all">Applications</button><button data-view="company">Companies</button><button data-view="review">Needs review</button><button data-view="tasks">Tasks</button><button data-view="docs">Documents</button><button data-view="sources">Discovery</button><button data-view="remote">Remote research</button></nav>
 <input type="search" aria-label="Filter applications" placeholder="Company, role or platform" id="query">
 </div>
 <div class="split">
@@ -46,7 +46,7 @@ pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}progress{width:100%
 <script type="application/json" id="data">__DATA__</script>
 <script>
 const el=id=>document.getElementById(id);
-const {jobs,events,built,connected,documents,sources,tasks,scope}=JSON.parse(el('data').textContent);
+const {jobs,events,built,connected,documents,sources,tasks,scope,platforms}=JSON.parse(el('data').textContent);
 const linked=events.filter(e=>e.application_ref);
 const held=events.filter(e=>!e.application_ref);
 const submitted=jobs.filter(j=>j.status==='submitted').length;
@@ -136,6 +136,43 @@ function sourceView(q){
 }
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=true;}});
 
+function remoteView(q){
+ el('side').textContent='Platform evidence';
+ const matches=platforms.filter(p=>[p.name,p.category,p.summary].join(' ').toLowerCase().includes(q));
+ add(list,'p',matches.length+' platforms · Candidate pricing only');
+ function show(p){
+  side.replaceChildren();
+  add(side,'h2',p.name);
+  add(side,'p','Platform research does not confirm eligibility for any individual job.','notice');
+  function source(record){
+   const d=add(side,'details','');
+   add(d,'summary',record.date+(record.review?' · Over 90 days old · Source':' · Source'));
+   add(d,'small',record.source).style.overflowWrap='anywhere';
+  }
+  add(side,'b','Geographic access');
+  if(!p.geo.length)add(side,'p','Unknown · Verify location restrictions in the posting.');
+  for(const g of p.geo){
+   add(side,'p',g.text);
+   add(side,'small',g.status+' · '+g.confidence+' confidence');
+   source(g);
+  }
+  add(side,'h3','Candidate pricing');
+  if(!p.prices.length)add(side,'p','No candidate price in this snapshot. Cost unknown.');
+  for(const r of p.prices){
+   const price=r.amount===''?'Amount not specified':(r.currency+' '+r.amount).trim();
+   add(side,'b',r.plan);add(side,'small',price+(r.period?' · '+r.period:''));
+   add(side,'p',r.conditions);source(r);
+  }
+
+ }
+ for(const p of matches){
+  const card=item('list',p.name,p.category+' · '+p.claims+' research claims',p.geo.length?'Geography recorded':'Check location',!p.geo.length);
+  add(card,'small',p.summary);
+  action(card,'View evidence',()=>{show(p);side.scrollIntoView({block:'start'});});
+ }
+ if(matches.length)show(matches[0]);
+ else add(list,'p',platforms.length?'No matching platforms.':'Supply the Global Remote CSV directory to browse research.');
+}
 function draw(){
  const q=el('query').value.trim().toLowerCase();
  const rows=jobs.filter(j=>[j.company,j.title,j.platform].join(' ').toLowerCase().includes(q));
@@ -145,8 +182,9 @@ function draw(){
   b.setAttribute('aria-pressed',String(b.dataset.view===view));
   if(b.dataset.view===view)el('heading').textContent=b.textContent;
  }
- el('query').placeholder=({tasks:'Search tasks',docs:'Search documents',sources:'Filter sources'})[view]||'Company, role or platform';
+ el('query').placeholder=({tasks:'Search tasks',docs:'Search documents',sources:'Filter sources',remote:'Filter platforms'})[view]||'Company, role or platform';
  el('side').textContent='Evidence timeline';
+ if(view==='remote')return remoteView(q);
  if(view==='tasks')return taskView(q);
  if(view==='docs')return documentView(q);
  if(view==='sources')return sourceView(q);

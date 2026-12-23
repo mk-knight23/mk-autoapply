@@ -23,3 +23,9 @@ Documents accepts explicitly supplied résumé and cover-letter text only. The t
 ## Discovery
 
 Use --discovery with JSON stdout from scripts.tools.autojob_preview. Only source_coverage totals are embedded. The totals describe the imported page, before individual candidate preferences and selection. Missing evidence, workspace or discovery inputs leave the other views available. These options never modify an application or a queue.
+
+## Remote research
+
+Pass --remote with the path to Global Remote Work Intelligence's data/exports directory. The importer reads platforms.csv, claims.csv and pricing.csv. It was checked against [snapshot 05554b2c](https://github.com/mk-knight23/global-remote-work-intelligence/tree/05554b2c/data/exports). The HTML embeds the platform summaries, geographic claims and candidate-only price observations. It does not embed the entire research repository or fetch pages. Keep the snapshot private.
+
+Select Remote research, filter by platform or category and choose View evidence. Expand a source date to inspect its URL. The view uses claim retrieval dates and pricing observation dates. The 90-day review label is a dashboard reminder measured at build time. It does not establish the validity of a price. Missing prices mean unknown cost, and geographic claims describe the platform, never a candidate's eligibility for a specific listing. The adapter does not create application drivers, modify preferences or enqueue jobs.
