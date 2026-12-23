@@ -27,7 +27,7 @@ process: [`docs/RELEASE_PROCESS.md`](docs/RELEASE_PROCESS.md).
 
 ![Showcase site](assets/screenshots/showcase-today.png)
 
-For offline comparison of saved Greenhouse, Lever and Ashby listings, see the [discovery preview](docs/DISCOVERY_PREVIEW.md).
+For offline comparison of saved Greenhouse, Lever and Ashby listings, see the [discovery preview](docs/DISCOVERY_PREVIEW.md) and [AUTOJOB rehearsal](docs/AUTOJOB_PREVIEW.md).
 
 <details>
 <summary><b>More screenshots</b> — platforms, ledger, answer bank</summary>

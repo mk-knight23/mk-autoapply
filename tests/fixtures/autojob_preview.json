@@ -1,0 +1,9 @@
+{
+  "observed_at":"2026-12-21T12:00:00Z",
+  "jobs":[
+    {"id":"101","company":"Example","title":"AI Engineer","url":"https://boards.greenhouse.io/example/jobs/101","country":"AE","location":"Dubai, UAE"},
+    {"id":"102","company":"Demo","title":"Platform Engineer","description":"Build AI-powered search","url":"https://jobs.lever.co/demo/102","remote":true,"country":"GB"},
+    {"id":"103","company":"Fiction","title":"Email Specialist","url":"https://jobs.ashbyhq.com/fiction/103","country":"US"},
+    {"id":"104","company":"Other","title":"AI Architect","url":"https://example.org/jobs/104"}
+  ]
+}
