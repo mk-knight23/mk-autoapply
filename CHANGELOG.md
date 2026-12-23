@@ -1,3 +1,7 @@
+## [Unreleased]
+
+- Add an optional offline ATS discovery preview with UTC posting dates and duplicate explanations.
+
 ## [1.0.39] — 2026-12-21
 
 ### NaukriGulf deep research → API-first applier + docs

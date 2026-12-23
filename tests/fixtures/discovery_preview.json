@@ -1,0 +1,10 @@
+{
+  "observed_at": "2026-12-21T12:00:00Z",
+  "catalog": [{"url":"https://example.org/jobs/1"}],
+  "listings": [
+    {"source":"greenhouse","company":"Example","posting":{"id":1,"title":"Engineer","absolute_url":"https://example.org/jobs/1?utm_source=board","first_published":"2026-12-20T13:00:00+01:00"}},
+    {"source":"lever","company":"Example","posting":{"id":"2","text":"Developer","hostedUrl":"https://example.org/jobs/2","createdAt":1797768000000}},
+    {"source":"ashby","company":"Demo","posting":{"id":"3","title":"Designer","jobUrl":"https://example.net/jobs/3"}},
+    {"source":"ashby","company":"Demo","posting":{"id":"3","title":"Designer","applyUrl":"https://example.net/jobs/3?ref=feed"}}
+  ]
+}
