@@ -1,0 +1,7 @@
+{
+  "total": 2,
+  "jobs": [
+    {"id":"synthetic-fingerprint","title":"Platform Engineer","company":"Example","location":"Dubai","source":"demo-board","url":"https://boards.greenhouse.io/example/jobs/234?ref=feed","jd_text":"Develop AI tools.","status":"scraped","resume_id":null,"posted_at":"2026-12-19T12:00:00Z","deadline":null,"applied_at":null,"scraped_at":"2026-12-20T12:00:00Z","research_notes":null,"dismissed_at":null},
+    {"id":"another-fingerprint","title":"AI Engineer","company":"Sample","location":"London","source":"demo-board","url":"https://jobs.lever.co/sample/abc","jd_text":null,"status":"scraped","dismissed_at":"2026-12-19T12:00:00Z"}
+  ]
+}
