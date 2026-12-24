@@ -303,6 +303,12 @@ def main() -> int:
     parser.add_argument("--no-never-skip", action="store_true", help="Do not pass --never-skip to supervisors.")
     parser.add_argument("--multi-candidate", action="store_true", help="Evaluate enabled candidate_schedules cleanly via core.candidates.scheduler.")
     parser.add_argument("--data-dir", default=None, help="Private multi-candidate data directory (default: MK_DATA_DIR or ../mk-autoapply-data).")
+    parser.add_argument("--browserless-discovery", action="store_true",
+                        help="Run one browserless ATS-board discovery pass (dry-run unless --discovery-apply).")
+    parser.add_argument("--discovery-apply", action="store_true", help="Ingest browserless discovery results into the shared catalog.")
+    parser.add_argument("--discovery-distribute", action="store_true", help="Also distribute catalog jobs to eligible candidates (implies --discovery-apply).")
+    parser.add_argument("--discovery-max-boards", type=int, default=None, help="Limit ATS boards for browserless discovery.")
+    parser.add_argument("--discovery-titles", default="all", choices=["all", "ai"], help="Title scope for browserless discovery.")
     args = parser.parse_args()
 
     day = date.today().isoformat()
@@ -387,6 +393,26 @@ def main() -> int:
     hiringcafe_line = "" if args.status else run_hiringcafe_discovery()
     thehub_line = "" if args.status else run_thehub_discovery()
 
+    browserless_line = ""
+    if getattr(args, "browserless_discovery", False):
+        if args.status:
+            browserless_line = "skipped (--status report only)"
+        else:
+            try:
+                from core.discovery.routine_step import run_browserless_discovery, summary_line
+
+                rep = run_browserless_discovery(
+                    root=ROOT,
+                    data_root=args.data_dir,
+                    apply=bool(args.discovery_apply or args.discovery_distribute),
+                    distribute=bool(args.discovery_distribute),
+                    max_boards=args.discovery_max_boards,
+                    titles=args.discovery_titles,
+                )
+                browserless_line = summary_line(rep)
+            except Exception as exc:  # noqa: BLE001 - discovery must never break the routine
+                browserless_line = f"error: {str(exc)[:80]}"
+
     lines = [f"[routine] {day} {time.strftime('%H:%M')} target={args.target}/platform"]
     for platform, action, remaining in plan:
         have = counts.get(platform, 0)
@@ -409,6 +435,8 @@ def main() -> int:
         lines.append(f"  hiringcafe    discovery: {hiringcafe_line}")
     if thehub_line:
         lines.append(f"  thehub        discovery: {thehub_line}")
+    if browserless_line:
+        lines.append(f"  browserless   discovery: {browserless_line}")
     report = "\n".join(lines)
     print(report)
 

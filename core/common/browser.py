@@ -38,6 +38,13 @@ CHROME_ARGS = [
     "--start-maximized",
     "--no-first-run",
     "--no-default-browser-check",
+    # Memory containment: GPU + shm + per-site renderer sharing keep a long-lived
+    # shared Chrome from ballooning to ~10 GB across worker recycles.
+    "--disable-gpu",
+    "--disable-dev-shm-usage",
+    "--process-per-site",
+    "--disable-features=Translate,BackForwardCache",
+    "--disk-cache-size=268435456",
     *(["--use-mock-keychain"] if sys.platform == "darwin" else []),
 ]
 
@@ -131,20 +138,26 @@ def ensure_chrome_open(
     raise RuntimeError(f"Chrome did not expose CDP port {resolved_port} within 12 seconds.")
 
 
-def _pick_or_open_tab(context: BrowserContext, tab_domain: str | None = None, new_tab: bool = False) -> Page:
-    """Return a domain-isolated Chrome tab so concurrent platform runners never hijack another platform's active tab."""
+def _pick_or_open_tab(context: BrowserContext, tab_domain: str | None = None, new_tab: bool = False) -> tuple[Page, bool]:
+    """Return (tab, created) — domain-isolated Chrome tab so concurrent runners never hijack another tab.
+
+    ``created`` tells get_context() whether this call opened the tab; tabs opened here
+    are closed on context exit so repeated worker recycles cannot leak Chrome tabs.
+    """
     if new_tab:
-        return context.new_page()
+        return context.new_page(), True
     if tab_domain:
         dom = tab_domain.lower()
         for existing in context.pages:
             try:
                 if dom in (existing.url or "").lower():
-                    return existing
+                    return existing, False
             except Exception:
                 continue
-        return context.new_page()
-    return context.pages[0] if context.pages else context.new_page()
+        return context.new_page(), True
+    if context.pages:
+        return context.pages[0], False
+    return context.new_page(), True
 
 
 def _ensure_page_target(port: int | None = None) -> None:
@@ -202,16 +215,24 @@ def get_context(
         with sync_playwright() as playwright:
             browser = playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{resolved_port}")
             context = browser.contexts[0] if browser.contexts else browser.new_context()
-            page = _pick_or_open_tab(context, tab_domain=tab_domain, new_tab=new_tab)
+            page, _tab_created = _pick_or_open_tab(context, tab_domain=tab_domain, new_tab=new_tab)
             try:
                 yield context, page
             finally:
+                # Close only a tab this context created; reuse tabs (domain tabs)
+                # stay for the next pass. Without this, every 180 s worker recycle
+                # plus every probe left a new renderer tab behind (hundreds of procs, ~10 GB).
+                if _tab_created:
+                    try:
+                        if not page.is_closed():
+                            page.close()
+                    except Exception:
+                        pass
                 # Do NOT call browser.close() here. On a connect_over_cdp session
                 # Playwright's close() terminates the attached Chrome, which kills
                 # any other run sharing the window ("Target page... has been
                 # closed"). Leaving the CDP client to be collected keeps the
                 # persistent browser alive, which is the whole point of keep_open.
-                pass
         return
 
     profile_path = Path(profile_dir).resolve()

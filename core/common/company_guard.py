@@ -1,10 +1,16 @@
-"""One company = one application, one job, one URL — mandatory company-level blocking.
+"""Company-level duplicate guard.
 
-Policy (2026-12-18, reinstates and hardens the 2026-12-15 rule and supersedes the
-2026-12-17 requisition-only policy): once a company has ONE application in the ledger
-(``submitted``, ``submission_unknown``, ``needs_review``, or an ambiguous submit outcome
-that probably landed), that company is permanently closed. No other role, URL or platform
-at the same company may ever be opened or applied to again.
+Policy (2026-12-23, owner-approved "attempted-retry"): a company is permanently closed
+only when the ledger has **submission evidence** for it (``submitted``,
+``submission_unknown``, ``needs_review``, ambiguous submit outcome, or a portal
+``already_applied`` skip). Earlier form attempts that never reached a submission
+(non-ambiguous ``skipped`` / ``failed`` rows) no longer block the company — they are
+safe to retry because history proves no application was submitted.
+
+Requisition-level checks (platform job id, canonical URL, ATS requisition id,
+company+normalised title) still block the same opening listed on another portal.
+Claims are per COMPANY (one live claim file per company), so two runners cannot open
+two different roles at the same company concurrently.
 
 Company identity is checked by every identifier available (any match blocks):
 
@@ -530,7 +536,11 @@ def find_attempted_match(
     url: str = "",
     company_domain: str = "",
 ) -> dict | None:
-    """Return the ledger row for an earlier attempt to open this company's application."""
+    """Return the ledger row for an earlier form attempt at this company (informational).
+
+    Diagnostic/reporting only since the 2026-12-23 attempted-retry approval: the
+    returned row reflects an attempt without submission evidence and does not block.
+    """
     ids = company_identifiers(company, url, company_domain)
     if not ids:
         return None
@@ -550,7 +560,7 @@ def is_company_attempted(
     url: str = "",
     company_domain: str = "",
 ) -> bool:
-    """True when this company was already opened/attempted (applied or form reached)."""
+    """True when this company has an earlier form attempt row (diagnostic only)."""
     return find_attempted_match(company, csv_path, url=url, company_domain=company_domain) is not None
 
 
@@ -566,16 +576,12 @@ def guard_reason(
 ) -> str:
     """Return the permanent block reason, or '' when this application may proceed.
 
-    Order (mandatory): one company = one application → ``company_already_applied``
-    (checked by name, domain and ATS slug, with or without a job identity); one company =
-    one attempt → ``company_already_attempted`` (the company page/form was already opened
-    once — never open the same company again, even if that attempt failed/skipped); then
-    the requisition checks → ``requisition_already_applied``.
+    Order: submission evidence at the company (name, domain or ATS slug) →
+    ``company_already_applied``; then requisition checks → ``requisition_already_applied``.
+    Earlier attempts without submission evidence are retry-eligible (approved 2026-12-23).
     """
     if is_company_applied(company, csv_path, url=url, company_domain=company_domain):
         return BLOCK_REASON
-    if is_company_attempted(company, csv_path, url=url, company_domain=company_domain):
-        return ATTEMPTED_REASON
     if (title or url or job_id) and is_requisition_applied(
         company, csv_path, title=title, url=url, job_id=job_id, platform=platform
     ):

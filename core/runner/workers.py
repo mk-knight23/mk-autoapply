@@ -611,7 +611,7 @@ def run_naukrigulf(
         free = 0
         if qpath.exists():
             idx = company_guard._applied_index(csv_path)
-            blocked = set(idx["by_company_id"]) | set(idx["by_company_attempted"])
+            blocked = set(idx["by_company_id"])
             for line in qpath.read_text(encoding="utf-8").splitlines():
                 if line.strip():
                     try:
@@ -621,7 +621,7 @@ def run_naukrigulf(
                     ids = company_guard.company_identifiers(rec.get("company", ""), rec.get("url", ""))
                     if not any(i in blocked for i in ids):
                         free += 1
-        if free < 20:
+        if free < 5:
             disc = Path(__file__).resolve().parent.parent.parent / "scripts" / "tools" / "discover_naukrigulf.py"
             if disc.exists():
                 print(f"[naukrigulf] fresh queue low ({free}) — refreshing discovery", flush=True)

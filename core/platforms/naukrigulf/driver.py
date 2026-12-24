@@ -236,8 +236,6 @@ def apply_from_queue(
         _ids = company_guard.company_identifiers(company, url)
         if _ids & applied_ids:
             pre_guard = company_guard.BLOCK_REASON
-        elif _ids & attempted_ids:
-            pre_guard = company_guard.ATTEMPTED_REASON
         else:
             pre_guard = company_guard.guard_reason(
                 company, csv_path=csv_path, title=title, url=url, job_id=job_id, platform="naukrigulf",

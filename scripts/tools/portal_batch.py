@@ -168,6 +168,13 @@ def indeed_cooldown_active(root: Path) -> bool:
         return True
 
 
+def record_indeed_cooldown(root: Path, minutes: int = 10) -> None:
+    """Persist the shared Indeed/SmartApply rate-limit cooldown deadline."""
+    path = root / "logs" / "indeed_cooldown.txt"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"{time.time() + max(1, int(minutes)) * 60:.0f}\n", encoding="utf-8")
+
+
 def authorize_submission(
     candidate: CandidateContext,
     root: Path,
@@ -446,6 +453,9 @@ def _main() -> int:
             if status == "blocked" or any(
                 term in reason.lower() for term in ("captcha", "challenge", "login_required", "rate_limit", "account_cap")
             ):
+                if args.send and "rate_limit" in reason.lower():
+                    record_indeed_cooldown(ROOT)
+                    print("rate limit recorded — 10 minute Indeed/SmartApply cooldown saved")
                 print("\n!! platform block or account gate — stopping this batch")
                 try:
                     page.close()

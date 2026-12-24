@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
+import time
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
@@ -14,6 +16,20 @@ from playwright.sync_api import Error as PlaywrightError
 from core.common.form_filler import is_visible_captcha
 
 logger = logging.getLogger(__name__)
+
+# Verification ledger wiring (P3). Off by default: writes logs/verification/{intents,outcomes}.jsonl
+# only when explicitly enabled; never changes control flow or the returned (status, reason).
+VERIFICATION_LEDGER_ENV = "MK_VERIFICATION_LEDGER"
+VERIFICATION_DIR_ENV = "MK_VERIFICATION_DIR"
+DEFAULT_VERIFICATION_DIR = "logs/verification"
+
+
+def verification_ledger_enabled() -> bool:
+    return os.environ.get(VERIFICATION_LEDGER_ENV, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def verification_dir() -> str:
+    return os.environ.get(VERIFICATION_DIR_ENV) or DEFAULT_VERIFICATION_DIR
 
 
 class ApplicationState(str, Enum):
@@ -76,6 +92,60 @@ class SubmissionBaseline:
     old_path: str
     previous_matches: set[str] = field(default_factory=set)
     baseline_available: bool = True
+    attempt_id: str = ""  # verification-ledger intent id when MK_VERIFICATION_LEDGER=1
+
+
+def _record_verification_intent(url: str) -> str:
+    """Persist a pre-submit intent (flag-gated). Returns attempt_id or "" on any failure."""
+    if not verification_ledger_enabled():
+        return ""
+    try:
+        from core.verification import ledger as vledger
+
+        intent = vledger.SubmissionIntent(url=url)
+        vledger.record_intent(verification_dir(), intent)
+        return intent.attempt_id
+    except Exception:  # noqa: BLE001 - verification is additive; never break submission flow
+        return ""
+
+
+def _record_verification_outcome(baseline: SubmissionBaseline, page: Any, platform: str,
+                                 status: str, reason: str) -> None:
+    """Record the post-submit outcome in the verification ledger (flag-gated, never raises)."""
+    if not verification_ledger_enabled() or not getattr(baseline, "attempt_id", ""):
+        return
+    try:
+        from core.verification import ledger as vledger
+
+        try:
+            cur_url = str(getattr(page, "url", "") or "")
+        except Exception:
+            cur_url = ""
+        intent = vledger.SubmissionIntent(attempt_id=baseline.attempt_id, url=cur_url, platform=str(platform or ""))
+        evidence: list[Any] = []
+        st = str(status or "").strip().lower()
+        if st == "submitted":
+            evidence.append(
+                vledger.Evidence(
+                    kind="confirmation_page",
+                    captured_at=time.time(),
+                    text=str(reason or "")[:500],
+                    url=cur_url,
+                    attempt_id=intent.attempt_id,
+                    source="post_submit_verifier",
+                )
+            )
+        decision = vledger.classify_outcome(
+            intent,
+            evidence,
+            validation_failed=(st == "failed"),
+            pre_submit_error="",
+            explicit_rejection=False,
+            reconciliation_attempted=False,
+        )
+        vledger.record_outcome(verification_dir(), decision)
+    except Exception:  # noqa: BLE001 - verification is additive; never break submission flow
+        return
 
 
 def capture_submission_baseline(
@@ -101,7 +171,9 @@ def capture_submission_baseline(
             available = False
 
     previous = {m.casefold() for m in confirm_re.findall(body_text)} if body_text else set()
-    return SubmissionBaseline(old_path=old_path, previous_matches=previous, baseline_available=available)
+    baseline = SubmissionBaseline(old_path=old_path, previous_matches=previous, baseline_available=available)
+    baseline.attempt_id = _record_verification_intent(str(getattr(page, "url", "") or ""))
+    return baseline
 
 
 def extract_visible_validation_error(root: Any, page: Any | None = None) -> str:
@@ -121,6 +193,39 @@ def extract_visible_validation_error(root: Any, page: Any | None = None) -> str:
 
 
 def verify_post_submit_outcome(
+    root: Any,
+    page: Any,
+    baseline: SubmissionBaseline,
+    *,
+    platform: str,
+    confirm_re: re.Pattern[str] = DEFAULT_CONFIRM_RE,
+    confirm_path_suffixes: tuple[str, ...] = ("/confirmation", "/thanks", "/submitted", "/post-apply", "/application-submitted"),
+    verification_re: re.Pattern[str] = DEFAULT_VERIFICATION_RE,
+    poll_attempts: int = 4,
+    poll_interval_ms: int = 1000,
+) -> tuple[str, str]:
+    """Shared post-submit verification entry point.
+
+    Delegates to ``_verify_post_submit_outcome_impl`` (unchanged logic) and, when
+    ``MK_VERIFICATION_LEDGER=1``, records the outcome in the verification ledger using the
+    attempt id captured before the Submit click. Returns the identical ``(status, reason)``.
+    """
+    status, reason = _verify_post_submit_outcome_impl(
+        root,
+        page,
+        baseline,
+        platform=platform,
+        confirm_re=confirm_re,
+        confirm_path_suffixes=confirm_path_suffixes,
+        verification_re=verification_re,
+        poll_attempts=poll_attempts,
+        poll_interval_ms=poll_interval_ms,
+    )
+    _record_verification_outcome(baseline, page, platform, status, reason)
+    return status, reason
+
+
+def _verify_post_submit_outcome_impl(
     root: Any,
     page: Any,
     baseline: SubmissionBaseline,

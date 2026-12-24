@@ -55,7 +55,9 @@ def record_overflow_url(
 
     target = Path(queue_path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    with _OVERFLOW_LOCK:
+    from core.common.filelock import locked_path
+
+    with _OVERFLOW_LOCK, locked_path(target):
         seen: set[str] = set()
         if target.exists():
             for line in target.read_text(encoding="utf-8").splitlines():

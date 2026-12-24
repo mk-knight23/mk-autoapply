@@ -459,7 +459,18 @@ def build_overview_payload(root: Path = ROOT_DIR, max_recent_rows: int = 350) ->
         "recentApplications": recent_rows,
         "repoInventory": repo_inventory,
         "sessionReport": _build_session_report(ROOT_DIR),
+        "browserIntelligence": _browser_intel(root),
     }
+
+
+def _browser_intel(root: Path) -> dict[str, Any]:
+    """Browser Intelligence payload (engines, governor, benchmark, review queue, maintenance)."""
+    try:
+        from scripts.web.browser_intel_data import build_browser_intelligence
+
+        return build_browser_intelligence(root)
+    except Exception as exc:  # noqa: BLE001 - dashboard payload must never fail on this section
+        return {"error": type(exc).__name__}
 
 
 def _build_session_report(root: Path) -> dict[str, Any]:

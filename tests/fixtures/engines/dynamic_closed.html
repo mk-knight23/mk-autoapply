@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Job — Closed Fixture</title></head>
+<body>
+  <div id="root"><p class="loading">Checking vacancy status…</p></div>
+  <script>
+    // Simulates a client-side vacancy-status check that resolves to "closed".
+    setTimeout(function () {
+      document.getElementById("root").innerHTML =
+        '<main class="vacancy" data-status="closed"><h1 class="job-title">Cloud Support Engineer</h1>' +
+        '<p class="closed-notice">This job is no longer open for applications.</p></main>';
+      window.__CLOSED__ = true;
+    }, 120);
+  </script>
+</body>
+</html>

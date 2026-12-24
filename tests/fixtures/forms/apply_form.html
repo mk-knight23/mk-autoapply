@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Fixture ATS application form</title></head>
+<body>
+  <form id="application" onsubmit="event.preventDefault(); document.body.dataset.submitted = '1';">
+    <div class="field">
+      <label for="first_name">First name *</label>
+      <input id="first_name" name="first_name" type="text" autocomplete="given-name" required>
+    </div>
+    <div class="field">
+      <label for="last_name">Last name *</label>
+      <input id="last_name" name="last_name" type="text" autocomplete="family-name" required>
+    </div>
+    <div class="field">
+      <label for="email">Email address *</label>
+      <input id="email" name="email" type="email" autocomplete="email" required>
+    </div>
+    <div class="field">
+      <label for="phone">Mobile phone</label>
+      <input id="phone" name="phone" type="tel" autocomplete="tel">
+    </div>
+    <div class="field">
+      <label for="linkedin">LinkedIn profile</label>
+      <input id="linkedin" name="linkedin" type="url" placeholder="https://linkedin.com/in/...">
+    </div>
+    <div class="field">
+      <label for="country">Country *</label>
+      <select id="country" name="country" required>
+        <option value="">Select…</option>
+        <option value="in">India</option>
+        <option value="us">United States</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="salary">Expected salary (USD)</label>
+      <input id="salary" name="salary" type="text">
+    </div>
+    <div class="field">
+      <label for="work_auth">Are you authorized to work in the United States without visa sponsorship? *</label>
+      <input id="work_auth" name="work_auth" type="text" role="combobox" aria-required="true">
+    </div>
+    <div class="field">
+      <label for="why">Why do you want to work here? *</label>
+      <textarea id="why" name="why" required></textarea>
+    </div>
+    <div class="fieldEntry">
+      <div class="select__container">
+        <input id="visa" name="visa" role="combobox" aria-required="true">
+      </div>
+      <label>Do you require visa sponsorship? *</label>
+    </div>
+    <div class="field">
+      <label for="resume">Upload resume *</label>
+      <input id="resume" name="resume" type="file" aria-label="Upload resume" required>
+    </div>
+    <fieldset>
+      <legend>Work preferences</legend>
+      <label><input type="checkbox" name="pref" value="remote"> Remote</label>
+      <label><input type="checkbox" name="pref" value="hybrid"> Hybrid</label>
+    </fieldset>
+    <label for="consent"><input id="consent" name="consent" type="checkbox" required> I agree to the privacy policy *</label>
+    <button type="submit" id="submit">Submit application</button>
+  </form>
+</body>
+</html>

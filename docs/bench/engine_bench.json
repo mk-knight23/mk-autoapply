@@ -1,0 +1,693 @@
+{
+  "generated_at": "2026-12-24T20:24:56+0530",
+  "host": {
+    "platform": "darwin",
+    "python": "3.12.16",
+    "fixtures": 7
+  },
+  "base_url": "http://127.0.0.1:57536",
+  "repeats": 3,
+  "engines": {
+    "httpx": {
+      "engine": "httpx",
+      "status": "ok",
+      "workloads": {
+        "static_board": {
+          "passed": true,
+          "cards_found": 6,
+          "elapsed_sec": 0.034,
+          "bytes": 1244
+        },
+        "dynamic_hydrate": {
+          "passed": false,
+          "cards_found": 1,
+          "elapsed_sec": 0.006,
+          "bytes": 1064
+        },
+        "dynamic_fetch": {
+          "passed": false,
+          "cards_found": 1,
+          "elapsed_sec": 0.005,
+          "bytes": 955
+        },
+        "dynamic_paged_2": {
+          "passed": false,
+          "cards_found": 1,
+          "elapsed_sec": 0.006,
+          "bytes": 1257
+        },
+        "dynamic_closed": {
+          "passed": false,
+          "cards_found": 0,
+          "elapsed_sec": 0.006,
+          "bytes": 625
+        },
+        "js_redirect": {
+          "passed": false,
+          "cards_found": 0,
+          "elapsed_sec": 0.005,
+          "bytes": 352
+        },
+        "job_detail": {
+          "passed": true,
+          "cards_found": 0,
+          "elapsed_sec": 0.006,
+          "bytes": 1080
+        }
+      },
+      "workloads_passed": 2,
+      "workloads_total": 7,
+      "score_pct": 28.6,
+      "note": "browserless HTTP baseline: cannot execute JavaScript, so dynamic fixtures are expected to fail"
+    },
+    "chrome_headless": {
+      "engine": "chrome_headless",
+      "status": "ok",
+      "workloads": {
+        "static_board": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.206,
+          "p95_nav_sec": 0.207,
+          "p50_extract_sec": 0.004,
+          "cards_found": 6,
+          "title_found": "Careers \u2014 Static Fixture"
+        },
+        "dynamic_hydrate": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.271,
+          "p95_nav_sec": 0.282,
+          "p50_extract_sec": 0.003,
+          "cards_found": 4,
+          "title_found": "Careers \u2014 Hydrate Fixture"
+        },
+        "dynamic_fetch": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.018,
+          "p95_nav_sec": 0.024,
+          "p50_extract_sec": 0.002,
+          "cards_found": 5,
+          "title_found": "Careers \u2014 Fetch Fixture"
+        },
+        "dynamic_paged_2": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.258,
+          "p95_nav_sec": 0.262,
+          "p50_extract_sec": 0.004,
+          "cards_found": 2,
+          "title_found": "Careers \u2014 Paged Fixture"
+        },
+        "dynamic_closed": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.227,
+          "p95_nav_sec": 0.249,
+          "p50_extract_sec": 0.003,
+          "cards_found": 0,
+          "title_found": "Job \u2014 Closed Fixture"
+        },
+        "js_redirect": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.323,
+          "p95_nav_sec": 0.345,
+          "p50_extract_sec": 0.004,
+          "cards_found": 6,
+          "title_found": "Careers \u2014 Static Fixture"
+        },
+        "job_detail": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.176,
+          "p95_nav_sec": 0.224,
+          "p50_extract_sec": 0.003,
+          "cards_found": 0,
+          "title_found": "AI Engineer \u2014 Acme Careers"
+        }
+      },
+      "repeats": 3,
+      "launch_sec": 0.438,
+      "connect_sec": 0.355,
+      "startup_total_sec": 0.907,
+      "capability": {
+        "engine": "chrome_headless",
+        "version": "",
+        "supports_javascript": true,
+        "supports_cdp": true,
+        "supports_browser_contexts": true,
+        "supports_persistent_profiles": true,
+        "supports_cookies": true,
+        "supports_local_storage": true,
+        "supports_indexeddb": true,
+        "supports_iframes": true,
+        "supports_shadow_dom": true,
+        "supports_network_events": true,
+        "supports_parallel_pages": true,
+        "supports_markdown": false,
+        "supports_screenshots": true,
+        "supports_visual_layout": true,
+        "supports_file_upload": true,
+        "supports_dynamic_forms": true,
+        "supports_authenticated_sessions": true,
+        "supports_final_submission": true,
+        "supports_mcp": false,
+        "discovery_allowed": true,
+        "application_allowed": true,
+        "notes": "Full-browser baseline (headless Chrome, isolated temp profile)",
+        "evidence": {}
+      },
+      "idle_rss_mb": 813.45,
+      "cpu_seconds_start": 1.463,
+      "multi_tab": {
+        "pages": 3,
+        "loads": 9,
+        "total_sec": 2.903,
+        "per_load_sec": 0.323
+      },
+      "peak_rss_mb": 977.41,
+      "cpu_seconds_end": 3.752,
+      "cpu_seconds_used": 2.289,
+      "shutdown": {
+        "engine": "chrome_headless",
+        "launch_sec": 0.438,
+        "connect_sec": 0.355,
+        "process": {
+          "pid": 23423,
+          "name": "chrome_headless",
+          "graceful": true,
+          "killed": false,
+          "survived": false
+        },
+        "shutdown_sec": 0.204
+      },
+      "orphan_after_shutdown": false,
+      "workloads_passed": 7,
+      "workloads_total": 7,
+      "score_pct": 100.0,
+      "workers": {
+        "workers_3": {
+          "wall_sec": 3.68,
+          "loads_ok": 12,
+          "loads_expected": 12,
+          "aggregate_rss_mb": 2815.6,
+          "avg_rss_per_worker_mb": 938.5,
+          "errors": []
+        }
+      }
+    },
+    "lightpanda": {
+      "engine": "lightpanda",
+      "status": "ok",
+      "workloads": {
+        "static_board": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.212,
+          "p95_nav_sec": 0.226,
+          "p50_extract_sec": 0.004,
+          "cards_found": 6,
+          "title_found": "Careers \u2014 Static Fixture"
+        },
+        "dynamic_hydrate": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.199,
+          "p95_nav_sec": 0.253,
+          "p50_extract_sec": 0.004,
+          "cards_found": 4,
+          "title_found": "Careers \u2014 Hydrate Fixture"
+        },
+        "dynamic_fetch": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.008,
+          "p95_nav_sec": 0.009,
+          "p50_extract_sec": 0.002,
+          "cards_found": 5,
+          "title_found": "Careers \u2014 Fetch Fixture"
+        },
+        "dynamic_paged_2": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.199,
+          "p95_nav_sec": 0.223,
+          "p50_extract_sec": 0.004,
+          "cards_found": 2,
+          "title_found": "Careers \u2014 Paged Fixture"
+        },
+        "dynamic_closed": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.133,
+          "p95_nav_sec": 0.188,
+          "p50_extract_sec": 0.003,
+          "cards_found": 0,
+          "title_found": "Job \u2014 Closed Fixture"
+        },
+        "js_redirect": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.455,
+          "p95_nav_sec": 0.469,
+          "p50_extract_sec": 0.004,
+          "cards_found": 6,
+          "title_found": "Careers \u2014 Static Fixture"
+        },
+        "job_detail": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.175,
+          "p95_nav_sec": 0.194,
+          "p50_extract_sec": 0.004,
+          "cards_found": 0,
+          "title_found": "AI Engineer \u2014 Acme Careers"
+        }
+      },
+      "repeats": 3,
+      "launch_sec": 0.184,
+      "connect_sec": 0.312,
+      "startup_total_sec": 0.497,
+      "capability": {
+        "engine": "lightpanda",
+        "version": "1.0.10",
+        "supports_javascript": true,
+        "supports_cdp": true,
+        "supports_browser_contexts": true,
+        "supports_persistent_profiles": false,
+        "supports_cookies": true,
+        "supports_local_storage": false,
+        "supports_indexeddb": false,
+        "supports_iframes": true,
+        "supports_shadow_dom": false,
+        "supports_network_events": false,
+        "supports_parallel_pages": true,
+        "supports_markdown": false,
+        "supports_screenshots": false,
+        "supports_visual_layout": false,
+        "supports_file_upload": false,
+        "supports_dynamic_forms": false,
+        "supports_authenticated_sessions": false,
+        "supports_final_submission": false,
+        "supports_mcp": false,
+        "discovery_allowed": true,
+        "application_allowed": false,
+        "notes": "Public/JS job discovery candidate; rendering, auth and form capabilities unverified",
+        "evidence": {}
+      },
+      "idle_rss_mb": 30.2,
+      "cpu_seconds_start": 0.038,
+      "multi_tab": {
+        "pages": 3,
+        "loads": 9,
+        "total_sec": 2.39,
+        "per_load_sec": 0.266
+      },
+      "peak_rss_mb": 44.0,
+      "cpu_seconds_end": 0.506,
+      "cpu_seconds_used": 0.468,
+      "shutdown": {
+        "engine": "lightpanda",
+        "launch_sec": 0.184,
+        "connect_sec": 0.312,
+        "process": {
+          "pid": 23524,
+          "name": "lightpanda",
+          "graceful": true,
+          "killed": false,
+          "survived": false
+        },
+        "shutdown_sec": 0.187
+      },
+      "orphan_after_shutdown": false,
+      "workloads_passed": 7,
+      "workloads_total": 7,
+      "score_pct": 100.0,
+      "workers": {
+        "workers_1": {
+          "wall_sec": 1.89,
+          "loads_ok": 4,
+          "loads_expected": 4,
+          "aggregate_rss_mb": 40.4,
+          "avg_rss_per_worker_mb": 40.4,
+          "errors": []
+        },
+        "workers_2": {
+          "wall_sec": 2.29,
+          "loads_ok": 8,
+          "loads_expected": 8,
+          "aggregate_rss_mb": 80.6,
+          "avg_rss_per_worker_mb": 40.3,
+          "errors": []
+        },
+        "workers_4": {
+          "wall_sec": 2.26,
+          "loads_ok": 16,
+          "loads_expected": 16,
+          "aggregate_rss_mb": 161.7,
+          "avg_rss_per_worker_mb": 40.4,
+          "errors": []
+        }
+      }
+    },
+    "obscura": {
+      "engine": "obscura",
+      "status": "ok",
+      "workloads": {
+        "static_board": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.263,
+          "p95_nav_sec": 0.286,
+          "p50_extract_sec": 0.005,
+          "cards_found": 6,
+          "title_found": "Careers \u2014 Static Fixture"
+        },
+        "dynamic_hydrate": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.245,
+          "p95_nav_sec": 0.255,
+          "p50_extract_sec": 0.004,
+          "cards_found": 4,
+          "title_found": "Careers \u2014 Hydrate Fixture"
+        },
+        "dynamic_fetch": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.012,
+          "p95_nav_sec": 0.013,
+          "p50_extract_sec": 0.002,
+          "cards_found": 5,
+          "title_found": "Careers \u2014 Fetch Fixture"
+        },
+        "dynamic_paged_2": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.223,
+          "p95_nav_sec": 0.267,
+          "p50_extract_sec": 0.004,
+          "cards_found": 2,
+          "title_found": "Careers \u2014 Paged Fixture"
+        },
+        "dynamic_closed": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.141,
+          "p95_nav_sec": 0.196,
+          "p50_extract_sec": 0.004,
+          "cards_found": 0,
+          "title_found": "Job \u2014 Closed Fixture"
+        },
+        "js_redirect": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.425,
+          "p95_nav_sec": 0.451,
+          "p50_extract_sec": 0.004,
+          "cards_found": 6,
+          "title_found": "Careers \u2014 Static Fixture"
+        },
+        "job_detail": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.236,
+          "p95_nav_sec": 0.254,
+          "p50_extract_sec": 0.004,
+          "cards_found": 0,
+          "title_found": "AI Engineer \u2014 Acme Careers"
+        }
+      },
+      "repeats": 3,
+      "launch_sec": 0.165,
+      "connect_sec": 0.299,
+      "startup_total_sec": 0.466,
+      "capability": {
+        "engine": "obscura",
+        "version": "0.2.9",
+        "supports_javascript": true,
+        "supports_cdp": true,
+        "supports_browser_contexts": true,
+        "supports_persistent_profiles": false,
+        "supports_cookies": true,
+        "supports_local_storage": false,
+        "supports_indexeddb": false,
+        "supports_iframes": true,
+        "supports_shadow_dom": false,
+        "supports_network_events": false,
+        "supports_parallel_pages": true,
+        "supports_markdown": false,
+        "supports_screenshots": true,
+        "supports_visual_layout": true,
+        "supports_file_upload": false,
+        "supports_dynamic_forms": false,
+        "supports_authenticated_sessions": false,
+        "supports_final_submission": false,
+        "supports_mcp": false,
+        "discovery_allowed": true,
+        "application_allowed": false,
+        "notes": "Lightweight discovery + visual inspection candidate; form/upload capabilities unverified",
+        "evidence": {}
+      },
+      "idle_rss_mb": 24.48,
+      "cpu_seconds_start": 0.051,
+      "multi_tab": {
+        "pages": 3,
+        "loads": 9,
+        "total_sec": 2.673,
+        "per_load_sec": 0.297
+      },
+      "peak_rss_mb": 45.53,
+      "cpu_seconds_end": 0.512,
+      "cpu_seconds_used": 0.461,
+      "shutdown": {
+        "engine": "obscura",
+        "launch_sec": 0.165,
+        "connect_sec": 0.299,
+        "process": {
+          "pid": 23947,
+          "name": "obscura",
+          "graceful": true,
+          "killed": false,
+          "survived": false
+        },
+        "shutdown_sec": 0.189
+      },
+      "orphan_after_shutdown": false,
+      "workloads_passed": 7,
+      "workloads_total": 7,
+      "score_pct": 100.0,
+      "workers": {
+        "workers_1": {
+          "wall_sec": 1.6,
+          "loads_ok": 4,
+          "loads_expected": 4,
+          "aggregate_rss_mb": 33.9,
+          "avg_rss_per_worker_mb": 33.9,
+          "errors": []
+        },
+        "workers_2": {
+          "wall_sec": 1.83,
+          "loads_ok": 8,
+          "loads_expected": 8,
+          "aggregate_rss_mb": 66.4,
+          "avg_rss_per_worker_mb": 33.2,
+          "errors": []
+        },
+        "workers_4": {
+          "wall_sec": 1.86,
+          "loads_ok": 16,
+          "loads_expected": 16,
+          "aggregate_rss_mb": 134.1,
+          "avg_rss_per_worker_mb": 33.5,
+          "errors": []
+        }
+      }
+    },
+    "moli": {
+      "engine": "moli",
+      "status": "ok",
+      "workloads": {
+        "static_board": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.235,
+          "p95_nav_sec": 0.241,
+          "p50_extract_sec": 0.006,
+          "cards_found": 6,
+          "title_found": "Careers \u2014 Static Fixture"
+        },
+        "dynamic_hydrate": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.193,
+          "p95_nav_sec": 0.288,
+          "p50_extract_sec": 0.004,
+          "cards_found": 4,
+          "title_found": "Careers \u2014 Hydrate Fixture"
+        },
+        "dynamic_fetch": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.012,
+          "p95_nav_sec": 0.019,
+          "p50_extract_sec": 0.002,
+          "cards_found": 5,
+          "title_found": "Careers \u2014 Fetch Fixture"
+        },
+        "dynamic_paged_2": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.21,
+          "p95_nav_sec": 0.226,
+          "p50_extract_sec": 0.004,
+          "cards_found": 2,
+          "title_found": "Careers \u2014 Paged Fixture"
+        },
+        "dynamic_closed": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.139,
+          "p95_nav_sec": 0.205,
+          "p50_extract_sec": 0.004,
+          "cards_found": 0,
+          "title_found": "Job \u2014 Closed Fixture"
+        },
+        "js_redirect": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.352,
+          "p95_nav_sec": 0.406,
+          "p50_extract_sec": 0.005,
+          "cards_found": 6,
+          "title_found": "Careers \u2014 Static Fixture"
+        },
+        "job_detail": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.175,
+          "p95_nav_sec": 0.204,
+          "p50_extract_sec": 0.004,
+          "cards_found": 0,
+          "title_found": "AI Engineer \u2014 Acme Careers"
+        }
+      },
+      "repeats": 3,
+      "launch_sec": 0.192,
+      "connect_sec": 0.464,
+      "startup_total_sec": 0.658,
+      "capability": {
+        "engine": "moli",
+        "version": "1.1.35",
+        "supports_javascript": true,
+        "supports_cdp": true,
+        "supports_browser_contexts": true,
+        "supports_persistent_profiles": false,
+        "supports_cookies": true,
+        "supports_local_storage": false,
+        "supports_indexeddb": false,
+        "supports_iframes": true,
+        "supports_shadow_dom": false,
+        "supports_network_events": false,
+        "supports_parallel_pages": true,
+        "supports_markdown": false,
+        "supports_screenshots": true,
+        "supports_visual_layout": true,
+        "supports_file_upload": false,
+        "supports_dynamic_forms": false,
+        "supports_authenticated_sessions": false,
+        "supports_final_submission": false,
+        "supports_mcp": false,
+        "discovery_allowed": true,
+        "application_allowed": false,
+        "notes": "Broad web-compatibility candidate (CDP/BiDi); layout enabled on demand via --layout",
+        "evidence": {}
+      },
+      "idle_rss_mb": 41.69,
+      "cpu_seconds_start": 0.095,
+      "multi_tab": {
+        "pages": 3,
+        "loads": 9,
+        "total_sec": 2.676,
+        "per_load_sec": 0.297
+      },
+      "peak_rss_mb": 84.14,
+      "cpu_seconds_end": 0.736,
+      "cpu_seconds_used": 0.641,
+      "shutdown": {
+        "engine": "moli",
+        "launch_sec": 0.192,
+        "connect_sec": 0.464,
+        "process": {
+          "pid": 23997,
+          "name": "moli",
+          "graceful": true,
+          "killed": false,
+          "survived": false
+        },
+        "shutdown_sec": 0.19
+      },
+      "orphan_after_shutdown": false,
+      "workloads_passed": 7,
+      "workloads_total": 7,
+      "score_pct": 100.0,
+      "workers": {
+        "workers_1": {
+          "wall_sec": 1.7,
+          "loads_ok": 4,
+          "loads_expected": 4,
+          "aggregate_rss_mb": 57.6,
+          "avg_rss_per_worker_mb": 57.6,
+          "errors": []
+        },
+        "workers_2": {
+          "wall_sec": 1.78,
+          "loads_ok": 8,
+          "loads_expected": 8,
+          "aggregate_rss_mb": 115.3,
+          "avg_rss_per_worker_mb": 57.6,
+          "errors": []
+        },
+        "workers_4": {
+          "wall_sec": 1.84,
+          "loads_ok": 16,
+          "loads_expected": 16,
+          "aggregate_rss_mb": 230.2,
+          "avg_rss_per_worker_mb": 57.5,
+          "errors": []
+        }
+      }
+    }
+  },
+  "orphans_after_run": []
+}

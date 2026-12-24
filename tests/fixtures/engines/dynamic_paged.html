@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Careers — Paged Fixture</title></head>
+<body>
+  <div id="root"></div>
+  <button id="next" type="button">Next page</button>
+  <script>
+    // Simulates client-side routing / pagination rendered entirely in JS.
+    var PAGES = {
+      1: [["PG-3001", "AI Engineer", "Remote - India"], ["PG-3002", "Data Engineer", "Pune, India"]],
+      2: [["PG-3003", "Cloud Engineer", "Hyderabad, India"], ["PG-3004", "MLOps Engineer", "Remote"]]
+    };
+    window.__PAGE__ = 1;
+    function render(page) {
+      window.__PAGE__ = page;
+      var root = document.getElementById("root");
+      root.innerHTML = '<main class="careers-list">' + PAGES[page].map(function (j) {
+        return '<div class="job-card" data-job-id="' + j[0] + '"><h2 class="job-title">' + j[1] +
+          '</h2><a href="/jobs/' + j[0].toLowerCase() + '">View job</a><span class="location">' + j[2] + '</span></div>';
+      }).join("") + '</main>';
+    }
+    document.getElementById("next").addEventListener("click", function () { render(2); });
+    window.addEventListener("hashchange", function () { render(location.hash === "#page-2" ? 2 : 1); });
+    render(location.hash === "#page-2" ? 2 : 1);
+  </script>
+</body>
+</html>

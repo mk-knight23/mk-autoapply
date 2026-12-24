@@ -1,0 +1,218 @@
+{
+  "available": 10,
+  "count": 11,
+  "repos": [
+    {
+      "archived": false,
+      "available": true,
+      "default_branch": "main",
+      "description": "Let AI agents use your real, logged-in browser without interrupting your work. CLI + extension for browser automation across any shell-capable AI agent.",
+      "html_url": "https://github.com/Tencent/BrowserSkill",
+      "latest_commit": {
+        "date": "2026-12-24T12:39:31Z",
+        "sha": "8ba0eb651c35"
+      },
+      "latest_release": {
+        "published_at": "2026-12-18T13:32:49Z",
+        "tag": "cli-v0.7.1"
+      },
+      "license_name": "MIT License",
+      "license_spdx": "MIT",
+      "open_issues": 120,
+      "pushed_at": "2026-12-24T12:39:32Z",
+      "repo": "Tencent/BrowserSkill",
+      "stars": 11217
+    },
+    {
+      "available": false,
+      "reason": "not_found_or_inaccessible",
+      "repo": "Luna44493/dwarf-fortress-tools"
+    },
+    {
+      "archived": false,
+      "available": true,
+      "default_branch": "main",
+      "description": "Firecrawl is the knowledge infrastructure to make your agents smarter. It connects your agents to the web, and to Alexandria, our library of everything else.",
+      "html_url": "https://github.com/firecrawl/firecrawl",
+      "latest_commit": {
+        "date": "2026-12-22T06:06:24Z",
+        "sha": "25528c1c5e87"
+      },
+      "latest_release": {
+        "published_at": "2026-06-19T15:09:30Z",
+        "tag": "v2.11.0"
+      },
+      "license_name": "GNU Affero General Public License v3.0",
+      "license_spdx": "AGPL-3.0",
+      "open_issues": 1106,
+      "pushed_at": "2026-12-24T12:52:56Z",
+      "repo": "firecrawl/firecrawl",
+      "stars": 223638
+    },
+    {
+      "archived": false,
+      "available": true,
+      "default_branch": "main",
+      "description": "Official Crawl4AI Cloud: a hosted web scraping, extraction, and search API for AI agents. Free API key, 1,000 credits a month, no card. Fully open source: this repo is the Apache-2.0 crawler that powe",
+      "html_url": "https://github.com/unclecode/crawl4ai",
+      "latest_commit": {
+        "date": "2026-12-24T12:29:31Z",
+        "sha": "ae5bf8403c68"
+      },
+      "latest_release": {
+        "published_at": "2026-12-24T11:57:08Z",
+        "tag": "v0.9.7"
+      },
+      "license_name": "Apache License 2.0",
+      "license_spdx": "Apache-2.0",
+      "open_issues": 428,
+      "pushed_at": "2026-12-24T12:30:00Z",
+      "repo": "unclecode/crawl4ai",
+      "stars": 89372
+    },
+    {
+      "archived": false,
+      "available": true,
+      "default_branch": "main",
+      "description": "Reliable AI Skill + MCP toolkit for agent-driven desktop CAD automation.",
+      "html_url": "https://github.com/wzyn20051216/solidworks-automation-skill",
+      "latest_commit": {
+        "date": "2026-12-20T03:48:54Z",
+        "sha": "07704974cbff"
+      },
+      "latest_release": {
+        "published_at": "2026-11-22T01:30:28Z",
+        "tag": "v2.2.0"
+      },
+      "license_name": "MIT License",
+      "license_spdx": "MIT",
+      "open_issues": 11,
+      "pushed_at": "2026-12-20T04:42:26Z",
+      "repo": "wzyn20051216/solidworks-automation-skill",
+      "stars": 3555
+    },
+    {
+      "archived": false,
+      "available": true,
+      "default_branch": "main",
+      "description": "Windows desktop automation for DeepSeek Harness: the in-box MCP client bridge mounted against CursorTouch/Windows-MCP, with an off-by-default Computer Use switch and an in-app dependency installer.",
+      "html_url": "https://github.com/helloHub1212/dsh-windows-mcp",
+      "latest_commit": {
+        "date": "2026-12-17T02:29:27Z",
+        "sha": "bd706441898c"
+      },
+      "latest_release": {
+        "published_at": "2026-12-16T14:45:39Z",
+        "tag": "v0.2.24"
+      },
+      "license_name": "MIT License",
+      "license_spdx": "MIT",
+      "open_issues": 0,
+      "pushed_at": "2026-12-17T02:29:33Z",
+      "repo": "helloHub1212/dsh-windows-mcp",
+      "stars": 4166
+    },
+    {
+      "archived": false,
+      "available": true,
+      "default_branch": "main",
+      "description": "Playwright is a framework for Web Testing and Automation. It allows testing Chromium, Firefox and WebKit with a single API. ",
+      "html_url": "https://github.com/microsoft/playwright",
+      "latest_commit": {
+        "date": "2026-12-24T04:29:15Z",
+        "sha": "2f0ecd695e14"
+      },
+      "latest_release": {
+        "published_at": "2026-12-18T00:10:29Z",
+        "tag": "v1.66.1"
+      },
+      "license_name": "Apache License 2.0",
+      "license_spdx": "Apache-2.0",
+      "open_issues": 25,
+      "pushed_at": "2026-12-24T10:14:43Z",
+      "repo": "microsoft/playwright",
+      "stars": 103326
+    },
+    {
+      "archived": false,
+      "available": true,
+      "default_branch": "main",
+      "description": "Browser automation CLI for AI agents",
+      "html_url": "https://github.com/vercel-labs/agent-browser",
+      "latest_commit": {
+        "date": "2026-12-22T01:25:15Z",
+        "sha": "4afc37cda839"
+      },
+      "latest_release": {
+        "published_at": "2026-12-15T02:25:39Z",
+        "tag": "v0.45.1"
+      },
+      "license_name": "Apache License 2.0",
+      "license_spdx": "Apache-2.0",
+      "open_issues": 519,
+      "pushed_at": "2026-12-23T20:32:13Z",
+      "repo": "vercel-labs/agent-browser",
+      "stars": 56772
+    },
+    {
+      "archived": false,
+      "available": true,
+      "default_branch": "main",
+      "description": "Give your AI agent eyes to see the entire internet. Read & search Twitter, Reddit, YouTube, GitHub, Bilibili, XiaoHongShu \u2014 one CLI, zero API fees.",
+      "html_url": "https://github.com/Panniantong/Agent-Reach",
+      "latest_commit": {
+        "date": "2026-12-24T13:38:02Z",
+        "sha": "af15a76c4a1d"
+      },
+      "latest_release": {
+        "published_at": "2026-12-22T08:48:39Z",
+        "tag": "v1.6.3"
+      },
+      "license_name": "MIT License",
+      "license_spdx": "MIT",
+      "open_issues": 258,
+      "pushed_at": "2026-12-24T13:38:02Z",
+      "repo": "Panniantong/Agent-Reach",
+      "stars": 123358
+    },
+    {
+      "archived": false,
+      "available": true,
+      "default_branch": "main",
+      "description": "\ud83d\udd77\ufe0f The BEST Web Scraping framework that handles everything from a single request to a full-scale crawl! Don't be shy, join here: https://discord.gg/EMgGbDceNQ and follow here for daily tips and tricks",
+      "html_url": "https://github.com/D4Vinci/Scrapling",
+      "latest_commit": {
+        "date": "2026-12-23T09:30:59Z",
+        "sha": "5ada7ab81b4e"
+      },
+      "latest_release": {
+        "published_at": "2026-12-13T18:50:11Z",
+        "tag": "v0.5.4"
+      },
+      "license_name": "BSD 3-Clause \"New\" or \"Revised\" License",
+      "license_spdx": "BSD-3-Clause",
+      "open_issues": 19,
+      "pushed_at": "2026-12-23T12:00:57Z",
+      "repo": "D4Vinci/Scrapling",
+      "stars": 110458
+    },
+    {
+      "archived": false,
+      "available": true,
+      "default_branch": "main",
+      "description": "Autonomous job application form filler (Greenhouse/Ashby/Lever/Workday) with LLM answer mapping, React Select combobox handling, and vision-verified fill reporting",
+      "html_url": "https://github.com/Reqeique/auto-apply",
+      "latest_commit": {
+        "date": "2026-08-20T08:51:26Z",
+        "sha": "d3f2f4b4106d"
+      },
+      "latest_release": null,
+      "license_name": "MIT License",
+      "license_spdx": "MIT",
+      "open_issues": 0,
+      "pushed_at": "2026-08-20T08:52:25Z",
+      "repo": "Reqeique/auto-apply",
+      "stars": 1
+    }
+  ]
+}

@@ -104,6 +104,30 @@ indeed_regions:
   SG: {subdomain: sg, location: "Remote"}
   CA: {subdomain: ca, location: "Remote"}
 
+# Regional discovery portals (discovery-only; applications route through Indeed Apply
+# or the employer's own page). Country codes must be supported by the adapter:
+#   simplyhired: US, CA  (core/platforms/simplyhired/driver.py HOSTS)
+#   glassdoor:   GB US CA AU IE DE IN SG NZ FR (core/platforms/aggregator/driver.py)
+# run_simplyhired_batch() derives its country batches from portals.simplyhired.entries;
+# with no entries it silently returns without running any batch.
+portals:
+  simplyhired:
+    keywords: "AI Engineer"
+    max_pages: 2
+    entries:
+      - country: US
+        location: "Remote"
+      - country: CA
+        location: "Remote"
+  glassdoor:
+    keywords: "AI Engineer"
+    max_pages: 2
+    entries:
+      - country: US
+        location: "Remote"
+      - country: GB
+        location: "Remote"
+
 # Optional runtime flags (environment variables, not YAML):
 #   MK_ELIGIBILITY_SKIP=1  skip ATS postings whose text explicitly refuses visa sponsorship
 #                          or requires citizenship / security clearance (default: report-only

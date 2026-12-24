@@ -876,7 +876,9 @@ class TestFormFillerAndNewPlatforms(unittest.TestCase):
                     resp.json.return_value = {"jobs": [{"title": "Agentic AI Researcher", "applicationUrl": "https://jobs.ashbyhq.com/demo/30/application"}]}
                 return resp
 
-            with patch("scripts.scrape.scrape_ats_boards.curl_requests.get", side_effect=_mock_get):
+            with patch("scripts.scrape.scrape_ats_boards.requests.get", side_effect=_mock_get), patch(
+                "scripts.scrape.scrape_ats_boards.curl_requests.get", side_effect=_mock_get
+            ):
                 gh = scrape_ats_boards.fetch_greenhouse_board("demo")
                 lv = scrape_ats_boards.fetch_lever_board("demo")
                 ab = scrape_ats_boards.fetch_ashby_board("demo")

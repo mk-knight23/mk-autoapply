@@ -11,10 +11,10 @@ from typing import Any
 
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _PHONE_RE = re.compile(r"(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)|\d{2,4})[\s.-]?\d{3,4}[\s.-]?\d{3,5}")
-_LINKEDIN_RE = re.compile(r"https?://(?:www\.)?linkedin\.com/in/[A-Za-z0-9_-]+/?", re.I)
-_GITHUB_RE = re.compile(r"https?://(?:www\.)?github\.com/[A-Za-z0-9_-]+/?", re.I)
+_LINKEDIN_RE = re.compile(r"(?:https?://)?(?:www\.)?linkedin\.com/in/[A-Za-z0-9_%-]+/?", re.I)
+_GITHUB_RE = re.compile(r"(?:https?://)?(?:www\.)?github\.com/[A-Za-z0-9_-]+/?", re.I)
 _URL_RE = re.compile(r"https?://[^\s<>\"')]+", re.I)
-_YEARS_RE = re.compile(r"\b(\d{1,2})\+?\s+years?\s+(?:of\s+)?experience\b", re.I)
+_YEARS_RE = re.compile(r"\b(\d{1,2}(?:\.\d+)?)\+?\s+years?\b[^.\n]{0,45}?\bexperience\b", re.I)
 
 _INJECTION_PATTERNS = (
     re.compile(r"ignore\s+(?:all\s+)?previous\s+instructions?", re.I),
@@ -28,6 +28,11 @@ _KNOWN_SKILLS = (
     "PostgreSQL", "Redis", "MongoDB", "Docker", "Kubernetes", "AWS", "GCP", "Azure",
     "PyTorch", "TensorFlow", "LangGraph", "LangChain", "RAG", "LLM", "Zendesk",
     "Intercom", "Jira", "Salesforce", "GraphQL", "REST", "Git", "Playwright",
+    # Cloud / IT support stack
+    "Microsoft 365", "Office 365", "Microsoft Entra ID", "Entra ID", "Exchange Online",
+    "SharePoint Online", "OneDrive", "Microsoft Teams", "Intune", "Hexnode", "PowerShell",
+    "Bash", "Active Directory", "Google Workspace", "Conditional Access", "MFA", "RBAC",
+    "Identity and Access Management", "Incident management", "Troubleshooting",
 )
 
 _EDUCATION_MARKERS = (

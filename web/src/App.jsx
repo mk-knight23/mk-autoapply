@@ -5,6 +5,7 @@ import {
   GitBranch,
   Table2,
   BrainCircuit,
+  Cpu,
   RefreshCw,
   TerminalSquare,
   Radio,
@@ -17,12 +18,14 @@ import ArchitectureSection from './components/ArchitectureSection'
 import LedgerSection from './components/LedgerSection'
 import KnowledgeSection from './components/KnowledgeSection'
 import SessionSection from './components/SessionSection'
+import BrowserIntelSection from './components/BrowserIntelSection'
 
 const TABS = [
   { id: 'session', label: 'Today', icon: Activity },
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'platforms', label: 'Platforms', icon: Layers },
   { id: 'architecture', label: 'Architecture', icon: GitBranch },
+  { id: 'browser-intel', label: 'Browser Intel', icon: Cpu },
   { id: 'ledger', label: 'Applications Log', icon: Table2 },
   { id: 'knowledge', label: 'Q&A & Config', icon: BrainCircuit },
 ]
@@ -32,6 +35,8 @@ export default function App() {
   const [data, setData] = useState(staticSnapshot)
   const [liveMode, setLiveMode] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  // Browser Intelligence is private-dashboard data; hide the tab on the public static snapshot.
+  const visibleTabs = TABS.filter((tab) => tab.id !== 'browser-intel' || Boolean(data.browserIntelligence))
 
   const syncFromLiveServer = useCallback(async () => {
     setRefreshing(true)
@@ -90,7 +95,7 @@ export default function App() {
           </div>
 
           <nav aria-label="Primary sections" className="flex flex-wrap items-center gap-1.5">
-            {TABS.map((tab) => {
+            {visibleTabs.map((tab) => {
               const Icon = tab.icon
               const active = activeTab === tab.id
               return (
@@ -146,6 +151,9 @@ export default function App() {
         )}
         {activeTab === 'architecture' && (
           <ArchitectureSection evolutionStages={data.evolutionStages} repoInventory={data.repoInventory} />
+        )}
+        {activeTab === 'browser-intel' && data.browserIntelligence && (
+          <BrowserIntelSection intel={data.browserIntelligence} />
         )}
         {activeTab === 'ledger' && (
           <LedgerSection

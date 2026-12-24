@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Careers — Fetch Fixture</title></head>
+<body>
+  <div id="root"><p class="loading">Loading…</p></div>
+  <script>
+    // Simulates an SPA that fetches a JSON job feed and renders cards client-side.
+    window.__FETCH_DONE__ = false;
+    fetch("/api/jobs.json").then(function (r) { return r.json(); }).then(function (data) {
+      var root = document.getElementById("root");
+      root.innerHTML = '<main class="careers-list">' + data.jobs.map(function (j) {
+        return '<div class="job-card" data-job-id="' + j.id + '"><h2 class="job-title">' + j.title +
+          '</h2><a href="/jobs/' + j.id.toLowerCase() + '">View job</a><span class="location">' + j.location + '</span></div>';
+      }).join("") + '</main>';
+      window.__FETCH_DONE__ = true;
+    }).catch(function (e) {
+      document.getElementById("root").textContent = "Error: " + e;
+    });
+  </script>
+</body>
+</html>

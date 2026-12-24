@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 import time
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -53,20 +54,22 @@ def _resolve_greenhouse_root(page: Page) -> Page | FrameLocator:
 
 
 def _wait_for_form_ready(root: Page | FrameLocator, page: Page, timeout_s: float = 12.0) -> bool:
-    """Poll until the Greenhouse form controls exist inside `root` (embedded iframes render late).
+    """Poll until a VISIBLE Greenhouse form field exists inside `root` (embedded iframes render late).
 
-    The old flow checked a selector on the outer page, got a hit on the iframe element
-    itself, and filled nothing when the iframe document had not finished rendering —
-    producing "First Name*" validation errors on custom careers sites.
+    Counting DOM nodes alone matched hidden legacy forms on custom careers pages (Dropbox), so we
+    require a visible first-name/file/combobox control before filling.
     """
     deadline = time.time() + timeout_s
     while time.time() < deadline:
         try:
-            if (
-                root.locator('#first_name, input[name="first_name"], input[type="file"]').count() > 0
-                or root.locator('input[role="combobox"]').count() > 0
-            ):
-                return True
+            for sel in ('#first_name', 'input[name="first_name"]', 'input[type="file"]', 'input[role="combobox"]'):
+                loc = root.locator(sel)
+                try:
+                    if loc.count() > 0 and loc.first.is_visible():
+                        return True
+                except Exception:
+                    if loc.count() > 0:
+                        return True
         except Exception:
             pass
         try:
@@ -78,6 +81,83 @@ def _wait_for_form_ready(root: Page | FrameLocator, page: Page, timeout_s: float
 
 def _first_empty_required(root: Page | FrameLocator) -> str:
     return first_empty_required(root)
+
+
+
+def _embedded_form_src(page: Page) -> str:
+    try:
+        srcs = page.locator("iframe").evaluate_all(
+            "els => els.map(e => e.src || '').filter(s => s.indexOf('greenhouse') >= 0)"
+        )
+    except Exception:
+        srcs = []
+    for s in srcs or []:
+        if s.startswith("http"):
+            return s
+    return ""
+
+
+def _recover_embedded_form(page: Page, job_url: str):
+    """Employer-hosted Greenhouse pages (Dropbox, Qualtrics, Stripe, Datadog) redirect to custom
+    portals that hide the Greenhouse form. Try the canonical Greenhouse embed URL first, then an
+    iframe src, then a visible Apply click."""
+    jid = ""
+    slug = ""
+    try:
+        u = urllib.parse.urlparse(job_url)
+        q = urllib.parse.parse_qs(u.query)
+        jid = (q.get("gh_jid") or [""])[0]
+        if not jid:
+            m = re.search(r"/jobs?/(\d+)", job_url)
+            jid = m.group(1) if m else ""
+        host = u.hostname or ""
+        if "greenhouse.io" in host:
+            parts = [p for p in u.path.split("/") if p]
+            if parts and parts[0] not in ("embed", "job_app", "jobs"):
+                slug = parts[0]
+        else:
+            labs = [p for p in host.split(".") if p not in ("www", "jobs", "job", "careers", "career", "com", "co", "io", "net", "org", "us", "en")]
+            if labs:
+                slug = labs[0]
+    except Exception:
+        pass
+    if jid and slug:
+        cands = [slug]
+        if slug.endswith("hq") and len(slug) > 3:
+            cands.append(slug[:-2])
+        for sl in cands:
+            try:
+                goto_with_retry(page, f"https://boards.greenhouse.io/embed/job_app?for={sl}&token={jid}")
+                page.wait_for_timeout(900)
+                root = _resolve_greenhouse_root(page)
+                if _wait_for_form_ready(root, page, timeout_s=8.0):
+                    return root
+            except Exception:
+                continue
+    src = _embedded_form_src(page)
+    if src:
+        try:
+            goto_with_retry(page, src)
+            page.wait_for_timeout(900)
+            root = _resolve_greenhouse_root(page)
+            if _wait_for_form_ready(root, page, timeout_s=8.0):
+                return root
+        except Exception:
+            pass
+    for sel in ('a:has-text("Apply for this job")', 'a:has-text("Apply now")', 'button:has-text("Apply now")',
+                'a:has-text("Apply")', 'button:has-text("Apply")'):
+        try:
+            btn = page.locator(sel).first
+            if btn.count() and btn.is_visible():
+                btn.click(timeout=2500)
+                page.wait_for_timeout(1800)
+                root = _resolve_greenhouse_root(page)
+                if _wait_for_form_ready(root, page, timeout_s=6.0):
+                    return root
+                break
+        except Exception:
+            continue
+    return _resolve_greenhouse_root(page)
 
 
 def apply_to_job(
@@ -118,7 +198,9 @@ def apply_to_job(
 
     root = _resolve_greenhouse_root(page)
     if not _wait_for_form_ready(root, page):
-        return {"status": "failed", "reason": "form_not_ready", "url": job_url}
+        root = _recover_embedded_form(page, job_url)
+        if not _wait_for_form_ready(root, page, timeout_s=6.0):
+            return {"status": "failed", "reason": "form_not_ready", "url": job_url}
 
     title = job_title
     if not title:

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Fixture label-less application form</title></head>
+<body>
+  <form id="application" onsubmit="event.preventDefault(); document.body.dataset.submitted = '1';">
+    <!-- label-less control with an autocomplete hint (widget renders no visible label) -->
+    <div class="field">
+      <input id="x_given" name="candidate_given" type="text" autocomplete="given-name" required>
+    </div>
+    <div class="field">
+      <label for="x_email">Email address *</label>
+      <input id="x_email" name="email" type="email" autocomplete="email" required>
+    </div>
+    <!-- control with no label and no machine-readable hint: must stay empty -->
+    <div class="field">
+      <input id="x_unknown" name="mystery_value" type="text">
+    </div>
+    <button type="submit">Submit application</button>
+  </form>
+</body>
+</html>

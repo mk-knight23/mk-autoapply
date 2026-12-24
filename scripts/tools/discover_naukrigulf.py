@@ -115,7 +115,7 @@ def main() -> int:
     existing = load_existing_ids(queue_out)
     try:
         idx = company_guard._applied_index(csv_path)
-        blocked_ids = set(idx["by_company_id"]) | set(idx["by_company_attempted"])
+        blocked_ids = set(idx["by_company_id"])
     except Exception:
         blocked_ids = set()
 

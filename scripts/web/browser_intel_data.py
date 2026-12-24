@@ -1,0 +1,294 @@
+"""Browser Intelligence payload for the MK AutoApply dashboard.
+
+Composes read-only runtime facts for the dashboard's "Browser Intel" tab:
+
+  * engines       — engine catalog rows from ``EngineRegistry`` (installed/available/reason,
+                    discovery/application capability, kind, isolation) + pinned versions
+  * governor      — resource-governor state, snapshot metrics and computed limits
+  * enginesRunning— managed lightweight engine processes (age/RSS/CDP health) + orphan count
+  * benchmark     — compact summary of ``docs/bench/engine_bench.json`` when present
+  * reviewQueue   — verification-ledger pending reconciliation rows (sanitized URLs, no
+                    personal data, no answer values)
+  * maintenance   — latest maintenance tick engine-hygiene summary when present
+
+Privacy: only aggregate / process / engine metadata is exposed. Candidate answers,
+profile values and URL query strings are never included. Every section is wrapped so a
+missing file or broken optional dependency never breaks the dashboard payload.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+ROOT_DIR = Path(__file__).resolve().parents[2]
+
+PINNED_ENGINE_VERSIONS = {
+    "lightpanda": "1.0.10",
+    "obscura": "0.2.9",
+    "moli": "1.1.35",
+}
+
+
+def _sanitize_url(url: str) -> str:
+    """Drop query/fragment; keep scheme://host/path truncated to 200 chars."""
+    try:
+        parts = urlsplit(str(url or ""))
+        if not parts.scheme or not parts.netloc:
+            return str(url or "")[:120]
+        return f"{parts.scheme}://{parts.netloc}{parts.path}"[:200]
+    except Exception:
+        return ""
+
+
+def build_engines() -> list[dict[str, Any]]:
+    try:
+        from core.automation.registry import EngineRegistry
+
+        rows = EngineRegistry().describe_all()
+    except Exception:  # noqa: BLE001 - optional section
+        return []
+    out: list[dict[str, Any]] = []
+    for row in sorted(rows, key=lambda r: str(r.get("name") or "")):
+        caps = row.get("capabilities") or {}
+        name = str(row.get("name") or "")
+        out.append(
+            {
+                "name": name,
+                "kind": str(caps.get("kind") or ""),
+                "installed": bool(row.get("installed")),
+                "available": bool(row.get("available")),
+                "reason": str(row.get("reason") or "")[:160],
+                "discovery": bool(caps.get("discovery")),
+                "application": bool(caps.get("application")),
+                "requiresBrowser": bool(caps.get("requires_browser")),
+                "requiresAuth": bool(caps.get("requires_auth")),
+                "isolation": str(caps.get("isolation") or ""),
+                "notes": str(caps.get("notes") or "")[:200],
+                "pinnedVersion": PINNED_ENGINE_VERSIONS.get(name, ""),
+            }
+        )
+    return out
+
+
+def build_governor(root: Path | None = None) -> dict[str, Any]:
+    try:
+        from core.orchestration.config import ExecutionConfig
+        from core.orchestration.resources import ResourceGovernor
+
+        cfg_raw: dict[str, Any] = {}
+        cfg_path = (Path(root) if root else ROOT_DIR) / "config.yaml"
+        if cfg_path.is_file():
+            try:
+                import yaml
+
+                cfg_raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+            except Exception:
+                cfg_raw = {}
+        exe = ExecutionConfig.from_config(cfg_raw if isinstance(cfg_raw, dict) else {})
+        gov = ResourceGovernor.from_execution(exe)
+        state = gov.sample(force=True)
+        snap = gov.snapshot
+        try:
+            engine_base = max(1, int(os.environ.get("MK_LIGHTWEIGHT_MAX_CONCURRENT", "2") or 2))
+        except ValueError:
+            engine_base = 2
+        return {
+            "state": state,
+            "lastReading": getattr(gov, "_last_reading", state),
+            "thresholds": {
+                "pollIntervalSec": exe.resource_poll_interval_sec,
+                "automationMemorySoftMb": exe.automation_memory_soft_limit_mb,
+                "automationMemoryHardMb": exe.automation_memory_hard_limit_mb,
+                "recoveryStableSamples": exe.resource_recovery_stable_samples,
+            },
+            "snapshot": {
+                "availableMemoryPct": round(float(snap.available_memory_pct), 1),
+                "availableMemoryMb": round(float(snap.available_memory_mb), 0),
+                "totalMemoryMb": round(float(snap.total_memory_mb), 0),
+                "loadPerCore": round(float(snap.load_per_core), 2),
+                "automationRssMb": round(float(snap.automation_rss_mb), 1),
+                "automationProcesses": int(snap.automation_processes),
+                "source": str(getattr(snap, "source", "") or ""),
+            },
+            "bases": {
+                "apply": exe.application_tab_concurrency,
+                "discovery": exe.discovery_concurrency,
+                "engine": engine_base,
+            },
+            "limits": {
+                "apply": gov.apply_limit(exe.application_tab_concurrency),
+                "discovery": gov.discovery_limit(exe.discovery_concurrency),
+                "engine": gov.engine_limit(engine_base),
+            },
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {"error": type(exc).__name__}
+
+
+def build_engines_running() -> dict[str, Any]:
+    try:
+        from core.orchestration.engine_hygiene import inspect_engines
+
+        rep = inspect_engines(idle_timeout_min=10)
+        return {
+            "managed": [
+                {
+                    "name": str(m.get("name") or ""),
+                    "pid": int(m.get("pid") or 0),
+                    "port": int(m.get("port") or 0),
+                    "ageSec": float(m.get("age_sec") or 0.0),
+                    "rssMb": float(m.get("rss_mb") or 0.0),
+                    "cdpReady": bool(m.get("cdp_ready")),
+                    "eligibleForShutdown": bool(m.get("eligible_for_shutdown")),
+                }
+                for m in (rep.get("managed") or [])
+            ],
+            "managedCount": int(rep.get("managed_count") or 0),
+            "eligibleCount": len(rep.get("eligible_pids") or []),
+            "orphanCount": int(rep.get("orphan_count") or 0),
+            "orphanPids": [int(o.get("pid") or 0) for o in (rep.get("orphans") or []) if o.get("pid")],
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {"error": type(exc).__name__, "managed": [], "managedCount": 0, "orphanCount": 0}
+
+
+def build_benchmark(root: Path | None = None, bench_path: str | Path | None = None) -> dict[str, Any]:
+    path = Path(bench_path) if bench_path else (Path(root) if root else ROOT_DIR) / "docs" / "bench" / "engine_bench.json"
+    if not path.is_file():
+        return {"available": False, "source": str(path)}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {"available": False, "source": str(path)}
+    rows: list[dict[str, Any]] = []
+    for name, engine in sorted((data.get("engines") or {}).items()):
+        if not isinstance(engine, dict):
+            continue
+        workers = engine.get("workers") or {}
+        worker_rows = []
+        for key, w in sorted(workers.items()):
+            if not isinstance(w, dict):
+                continue
+            worker_rows.append(
+                {
+                    "label": str(key).replace("workers_", "") + "w",
+                    "aggregateRssMb": float(w.get("aggregate_rss_mb") or 0.0),
+                    "loadsOk": int(w.get("loads_ok") or 0),
+                    "loadsExpected": int(w.get("loads_expected") or 0),
+                }
+            )
+        rows.append(
+            {
+                "name": name,
+                "status": str(engine.get("status") or ""),
+                "scorePct": float(engine.get("score_pct") or 0.0),
+                "workloadsPassed": int(engine.get("workloads_passed") or 0),
+                "workloadsTotal": int(engine.get("workloads_total") or 0),
+                "idleRssMb": engine.get("idle_rss_mb"),
+                "peakRssMb": engine.get("peak_rss_mb"),
+                "launchSec": engine.get("launch_sec"),
+                "shutdownSec": (engine.get("shutdown") or {}).get("shutdown_sec")
+                if isinstance(engine.get("shutdown"), dict) else None,
+                "orphanAfterShutdown": bool(engine.get("orphan_after_shutdown")),
+                "cpuSecondsUsed": engine.get("cpu_seconds_used"),
+                "workers": worker_rows,
+            }
+        )
+    return {
+        "available": True,
+        "source": str(path),
+        "generatedAt": str(data.get("generated_at") or ""),
+        "repeats": int(data.get("repeats") or 0),
+        "orphansAfterRun": len(data.get("orphans_after_run") or []),
+        "engines": rows,
+    }
+
+
+def build_review_queue(root: Path | None = None, ledger_dir: str | Path | None = None) -> dict[str, Any]:
+    base = Path(ledger_dir) if ledger_dir else Path(
+        os.environ.get("MK_VERIFICATION_DIR") or ((Path(root) if root else ROOT_DIR) / "logs" / "verification")
+    )
+    try:
+        from core.verification import ledger as vledger
+
+        intents, outcomes = vledger.read_ledger(base)
+        pending = vledger.pending_reconciliation(base)
+        latest: dict[str, str] = {}
+        for row in outcomes:
+            aid = str(row.get("attempt_id") or "")
+            if aid:
+                latest[aid] = str(row.get("state") or "")
+        counts = Counter(latest.values())
+        rows = []
+        for row in pending[:50]:
+            rows.append(
+                {
+                    "attemptId": str(row.get("attempt_id") or ""),
+                    "url": _sanitize_url(str(row.get("url") or "")),
+                    "platform": str(row.get("platform") or ""),
+                    "state": str(row.get("state") or ""),
+                    "at": row.get("at"),
+                }
+            )
+        return {
+            "ledgerDir": str(base),
+            "enabled": bool(vledger and base.is_dir() and (base / "intents.jsonl").is_file()),
+            "intents": len(intents),
+            "outcomes": len(outcomes),
+            "pendingCount": len(pending),
+            "states": dict(counts),
+            "rows": rows,
+        }
+    except Exception:  # noqa: BLE001
+        return {"ledgerDir": str(base), "enabled": False, "intents": 0, "outcomes": 0,
+                "pendingCount": 0, "states": {}, "rows": []}
+
+
+def build_maintenance(root: Path | None = None) -> dict[str, Any]:
+    base = (Path(root) if root else ROOT_DIR) / "logs" / "maintenance"
+    files = sorted(base.glob("maintenance-*.json")) if base.is_dir() else []
+    if not files:
+        return {"available": False}
+    latest = files[-1]
+    try:
+        data = json.loads(latest.read_text(encoding="utf-8"))
+    except Exception:
+        return {"available": False}
+    engines = data.get("engines") if isinstance(data.get("engines"), dict) else {}
+    return {
+        "available": True,
+        "file": latest.name,
+        "timestamp": str(data.get("timestamp") or ""),
+        "apply": bool(data.get("apply")),
+        "engines": {
+            "managed": engines.get("managed_count"),
+            "orphans": engines.get("orphan_count"),
+            "shutdown": len(engines.get("shutdown") or []),
+        },
+    }
+
+
+def build_browser_intelligence(
+    root: str | Path | None = None,
+    *,
+    bench_path: str | Path | None = None,
+    ledger_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    root_path = Path(root) if root else ROOT_DIR
+    return {
+        "generatedAt": datetime.now().isoformat(timespec="seconds"),
+        "timestamp": time.time(),
+        "engines": build_engines(),
+        "governor": build_governor(root_path),
+        "enginesRunning": build_engines_running(),
+        "benchmark": build_benchmark(root_path, bench_path),
+        "reviewQueue": build_review_queue(root_path, ledger_dir),
+        "maintenance": build_maintenance(root_path),
+    }

@@ -35,6 +35,10 @@ queue/*.jsonl
 # OS
 .DS_Store
 
+# Local editor/tool backups
+*.bak
+*.bak-*
+
 # Web showcase dependencies & build output
 web/node_modules/
 node_modules/

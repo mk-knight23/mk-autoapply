@@ -248,9 +248,16 @@ class CandidateContext:
         if self.is_stopped():
             return False, "candidate_stopped"
         # Approval alone does not yet establish the required identity, browser,
-        # resume, scope and per-submission limit checks for another person.
+        # resume, scope and per-submission limit checks for another person. A
+        # non-owner candidate becomes live-capable only when the owner has recorded
+        # an explicit, candidate-bound ``ownerVerifiedLive`` marker in that
+        # candidate's authorization.json (identity, browser, resume, scope and
+        # limits verified). Missing/mismatched markers stay dry-run only.
         if not self.is_owner or self.candidate_id != OWNER_CANDIDATE_ID:
-            return False, "non_owner_submission_not_verified"
+            auth = self.load_authorization()
+            auth_cid = str(auth.get("candidateId") or "").strip().upper()
+            if auth_cid != self.candidate_id or not bool(auth.get("ownerVerifiedLive")):
+                return False, "non_owner_submission_not_verified"
         return True, "approved"
 
     def load_profile(self) -> dict[str, Any]:

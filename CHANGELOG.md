@@ -1,4 +1,246 @@
-## [Unreleased]
+## [1.0.41] — 2026-12-24
+
+Release roll-up for the headless-engine architecture pass (P1–P6): lightweight browser engines (Lightpanda/Obscura/Moli) installed and benchmarked behind capability-gated adapters and a `benchmark_required` qualification gate (Lightpanda promoted, discovery only); adaptive JS discovery fallback and governor-driven engine capacity; classification-assisted label filling (`MK_SEMANTIC_FILL=1`) and verification-ledger wiring (`MK_VERIFICATION_LEDGER=1`); engine lifecycle hygiene and supervisor startup recovery; Browser Intelligence dashboard tab; P6 final validation harness and completion report. All new runtime paths are default-off or discovery-only; live campaign stays STOPPED; nothing committed or deployed.
+
+### P6 — final validation
+
+- `scripts/ops/final_validation.py` (new): one-command harness recording unit suite, targeted
+  integration modules, isolation suites, 4-worker load test, bounded soak test (repeated
+  navigate + page create/destroy cycles per engine), SIGKILL failure-recovery test, version
+  parity, deliverable docs and privacy audit into `docs/bench/final_validation.json`.
+- Version bumped `1.0.40 → 1.0.41` via `scripts/ops/version_sync.py --bump` (VERSION, README
+  badge, web/package.json, web/index.html synced; snapshot and web bundle rebuilt).
+- Docs: `docs/COMPLETION-REPORT-2026-12-24.md` (status-labelled completion report).
+- Tests: `tests/test_final_validation_helpers.py` (record parser + PII sweep helper).
+
+### P5 — dashboard: Browser Intelligence tab
+
+- `scripts/web/browser_intel_data.py` (new): `build_browser_intelligence(root)` composing engine
+  catalog rows (installed/routable/reason/discovery/application/pinned version), resource-governor
+  state + snapshot + computed limits (apply/discovery/engine), managed engine process + orphan
+  summary, benchmark summary from `docs/bench/engine_bench.json`, verification-ledger review queue
+  (sanitized URLs, pending count, per-state counts), latest maintenance tick summary. Every section
+  degrades gracefully when its data source is absent.
+- `scripts/web/build_web_data.py`: overview payload now includes `browserIntelligence`; public
+  snapshot (`public_snapshot`) still excludes it (aggregate-only public build unchanged).
+- Front-end: new `web/src/components/BrowserIntelSection.jsx` (governor panel, engine catalogue
+  table, running-engine table, benchmark table, review-queue table, maintenance line) + "Browser
+  Intel" tab in `web/src/App.jsx`, hidden on the public static snapshot (shown only when the
+  private `/api/overview` payload contains the section). `npm run lint` clean; rebuilt
+  `web/dist` with `VITE_BASE=/mk-autoapply/`.
+- Tests: `tests/test_browser_intel_data.py` (11). Full suite: 645 tests OK (25 skipped) — was 634.
+- Docs: `docs/DASHBOARD-BROWSER-INTEL.md`.
+
+### P4 — parallelism & resilience: engine capacity, lifecycle hygiene, recovery
+
+- `core/orchestration/resources.py`: `ResourceGovernor.engine_limit(base)` — lightweight engine
+  capacity per state (green=base, yellow=base−1, orange=min(2, base//2), red=0, recovery=max(1,
+  base//2)).
+- `core/discovery/routine_step.py`: `governor_capacity(governor)` helper (returns None for
+  legacy governors) passed into `ProviderRegistry(capacity=...)`;
+  `providers/registry.py` + `providers/lightweight_browser.py`: `capacity` callback,
+  `effective_cap()`, zero-capacity refusal `discovery_throttled:engine_capacity`; deadline-free
+  static cap preserved when capacity unavailable/erroring.
+- `core/orchestration/engine_hygiene.py` (new): `inspect_engines()` (managed engine age/RSS/CDP
+  health/idle eligibility + orphan binaries) and `cleanup_engines(apply=False, idle_timeout_min=10,
+  kill_orphans=False)` — dry-run default, verified graceful shutdown of idle-eligible managed
+  engines, optional verified orphan termination.
+- `scripts/ops/maintenance_tick.py`: `--engine-hygiene`, `--engine-idle-min` flags, `report["engines"]`
+  and summary line.
+- `core/orchestration/supervisor.py`: read-only `_engine_startup_hygiene()` at supervisor start
+  (prunes dead engine registry entries, logs orphans/idle engines; never terminates).
+- Tests: `tests/test_parallel_hygiene.py` (12, incl. real Lightpanda shutdown by hygiene).
+  Full suite: 634 tests OK (25 skipped) — was 622.
+- Docs: `docs/RESOURCE-GOVERNOR.md`.
+
+### P3 — application intelligence: classification-assisted filling + verification-ledger wiring
+
+- `core/forms/assist.py`: deterministic classification-assisted label resolution — maps a
+  label-less / technical-identifier control to its snapshot element (DOM index + tag re-check)
+  and substitutes the canonical question phrase for a confident canonical key (≥ 0.75, never
+  `custom_question`/`needs_review`); resolution still goes through `resolve_field_answer`
+  (profile → verified bank → policy). Never produces an answer value; never overrides readable
+  labels; unresolved synthetic labels are skipped silently (not recorded as unknown questions).
+- `core/common/form_filler.py`: new independent flag `MK_SEMANTIC_FILL=1` (default off). Wrapper
+  captures a pre-fill snapshot when either flag is on, passes it to `_fill_form_fields_impl`
+  via new optional `semantic_snapshot` parameter, runs the audit only when `MK_SEMANTIC_FORMS=1`.
+  Applied to text/select/combobox loops. With both flags off the code path is unchanged.
+- `core/forms/snapshot.py`: `SNAPSHOT_JS` container-label fallback now ignores `<label for=…>`
+  bound to a *different* control (sibling label bleed misclassified label-less fields).
+- `core/common/lifecycle.py`: verification-ledger wiring at the shared pre/post-submit funnel,
+  behind `MK_VERIFICATION_LEDGER=1` (default off): `capture_submission_baseline` records a
+  `SubmissionIntent` before the click (`SubmissionBaseline.attempt_id`);
+  `verify_post_submit_outcome` keeps its signature and appends the outcome (`submitted` →
+  CONFIRMED with fresh `confirmation_page` evidence; `failed` → VALIDATION_FAILED; unknown /
+  blocked / email-verification → SUBMISSION_UNKNOWN). Ledger dir `MK_VERIFICATION_DIR` or
+  `logs/verification`; ledger errors are swallowed.
+- Tests: `tests/test_semantic_fill_assist.py` (9 incl. real-DOM Chrome test on new fixture
+  `tests/fixtures/forms/labelless_form.html`), `tests/test_verification_ledger_wiring.py` (6).
+  Full suite: 622 tests OK (25 skipped) — was 607.
+- Docs: `docs/SEMANTIC-FORMS.md`, `docs/APPLICATION-VERIFICATION.md`.
+
+### P2 — discovery optimization: adaptive JS fallback + governor admission
+
+- `core/discovery/manager.py`: `html_listing` preference adds `lightweight_browser`;
+  new `browser_listing` kind; **adaptive JS fallback** — when the browserless provider returns
+  0 jobs or raises, the manager makes one attempt through the qualified lightweight engine
+  (`lightweight_browser`), records `selected_provider` / `fallback_from` / `fallback_reason` /
+  `fallback_provider` / `fallback_jobs` (or `fallback_skipped`) in the decision log, and never
+  falls back for explicit `provider=` or `extra={"js_fallback": False}`. Provider exceptions are
+  captured into `errors` instead of crashing the manager.
+- `core/discovery/providers/lightweight_browser.py`: shared resource-governor `admission`
+  predicate checked before an engine launch (`discovery_throttled:governor`), bounded
+  concurrency (`max_concurrent`, env `MK_LIGHTWEIGHT_MAX_CONCURRENT`, default 2;
+  `discovery_throttled:max_concurrent_reached`), slot always released in `finally`.
+  `ProviderRegistry(admission=...)` wires the predicate into the provider.
+- `scripts/ops/bench_discovery.py`: new `adaptive_routing` benchmark — static fixture 6 jobs via
+  scrapling in 4 ms with 0 engine launches; JS fixture falls back to Lightpanda, 4 jobs,
+  1.215 s, 1 launch (`docs/bench/discovery_bench_p2.json`).
+- Tests: `tests/test_discovery_routing.py` (11: adaptive fallback paths, disabled/skip reasons,
+  explicit-provider no-fallback, admission denial, concurrency cap, slot release on crash,
+  live Scrapling-miss → Lightpanda fallback on a local JS fixture).
+- Docs: `docs/DISCOVERY-PROVIDERS.md` (provider row, selection, adaptive fallback, admission),
+  `docs/INTEGRATION-BENCHMARKS.md` (P2 measurements).
+
+### Lightweight headless engines — install, benchmark, discovery provider, qualification gate
+
+- Installed three lightweight engines in an isolated eval tree (`~/.mk-autoapply-eval/engines`,
+  outside both repos): **Lightpanda v1.0.10** (AGPL-3.0), **Obscura v0.2.9** (Apache-2.0, default
+  render build — no stealth), **Moli v1.1.35** (MIT/Apache-2.0); sha256 recorded for each artifact.
+- Add `core/automation/engines/`: `BrowserEngine` contract + `EngineCapability` flags +
+  `CapabilityError`, `BrowserProcessManager` (atomic port reservation, blocked candidate ports
+  9222/9223/9224, PID+start-time registry, graceful→forced shutdown, orphan detection, process-tree
+  RSS/CPU), shared `CdpBrowserEngine` (Playwright `connect_over_cdp`), adapters for
+  Lightpanda/Obscura/Moli + a headless Chrome baseline. Application ops (`fill_field`,
+  `upload_file`, `inspect_form`, `capture_evidence`) raise `CapabilityError` on lightweight engines.
+- Add `core/discovery/providers/lightweight_browser.py` (discovery provider driven by a qualified
+  engine; public-URL guard, `JOB_CARDS_JS` extraction, `NormalizedJob` normalization, verified
+  shutdown). Registered disabled-by-default in `default_providers`.
+- Registry/router: `lightpanda`/`obscura`/`moli` in `ENGINE_CATALOG` (discovery-only, requires
+  browser), binary probes, and a **`benchmark_required` gate** (`engine_qualification`: env
+  `MK_ENABLE_<ENGINE>=1` or qualification file `promoted`). Discovery priority adds them between
+  `crawl4ai` and `playwright_native`; application priority unchanged. `mk doctor` lists installed
+  but not-routed engines.
+- Add `core/automation/stagehand_assistant.py`: optional Stagehand policy wrapper — redacted
+  form outlines only (no values), strict classification validation, disabled by default; Stagehand
+  4.5.0 installed only in an isolated venv (`~/.mk-autoapply-eval/venvs/stagehand`).
+- Add `scripts/ops/bench_engines.py` (7 local fixture workloads, repeats, p50/p95, RSS/CPU,
+  multi-tab, worker scaling, shutdown/orphan check), `scripts/ops/probe_engine_live.py` (bounded
+  read-only public page probe), `scripts/ops/engine_admin.py`
+  (list/health/orphans/shutdown/cleanup/promote/demote/route/benchmark), fixture set
+  `tests/fixtures/engines/`.
+- Benchmark results (`docs/bench/engine_bench.json`, `docs/HEADLESS-ENGINE-BENCHMARKS.md`):
+  all four browser engines pass 7/7 fixture workloads; HTTPX 2/7. Idle RSS: Chrome headless
+  813 MB, Lightpanda 30 MB, Obscura 24 MB, Moli 42 MB; 4 workers aggregate 162/134/230 MB vs
+  Chrome 3 workers 2.8 GB; 0 orphans after shutdown.
+- **Lightpanda promoted (discovery only)** in the qualification file with benchmark evidence;
+  Obscura/Moli stay `benchmark_required`. Reversible via `engine_admin.py demote lightpanda`.
+- Tests: `tests/test_browser_engines.py` (18: capability policy, registry gate, qualification
+  file, process manager safety, discovery-provider unit + live lightpanda fixture, live engine
+  static/dynamic tests), `tests/test_stagehand_assistant.py` (7). Nothing wired into live
+  campaign drivers; STOP file and cron state unchanged; no candidate data touched.
+- Docs: `docs/BROWSER-ENGINES.md` (install record, engine layer, admin commands, rollback),
+  `docs/HEADLESS-ENGINE-BENCHMARKS.md`.
+
+### Open-source automation intelligence — browserless discovery, routing, verification, diagnostics
+
+- Add `core/discovery/` multi-provider browserless discovery: canonical `NormalizedJob` schema,
+  shared-catalog writer with content hashes/provenance, adaptive dispatcher (bounded
+  concurrency, per-origin gates, retry budget, rate-limit cooldown, cancellation, governor
+  admission hook), and providers `official_ats` (public Greenhouse/Lever/Ashby JSON), `httpx`
+  (public JSON feeds, SSRF guard), `scrapling` (versioned selector profiles + JSON-LD +
+  validated adaptive recovery flagged `needs_review`; application/login profiles rejected),
+  optional `crawl4ai` (disabled default, reuses local dispatcher) and optional `firecrawl`
+  (disabled default, hosted map client, public-URL/candidate-field guards, credit tracking).
+- Add `core/automation/`: engine capability catalog, read-only engine probes, and
+  `AutomationRouter` with persisted decisions and safe-fallback policy (never falls back on
+  restriction categories or after submit intent; unauthorized submit routes to human review).
+- Add `core/forms/`: privacy-aware semantic form snapshots (`@eN` refs, has_value only, six
+  invalidation events) and deterministic canonical field classifier with sensitive/unknown
+  flags.
+- Add `core/verification/ledger.py`: append-only submission intent/outcome ledger with six
+  states, fresh/identity-matched evidence validation and retry rules (post-intent never
+  retried).
+- Add `core/diagnostics/` + `scripts/ops/mk_doctor.py`: read-only, timeout-bounded, redacting
+  JSON diagnostics (`--json`, `--check`, `--connectors`) and connector registry.
+- Add `scripts/ops/upstream_research.py` (+ `docs/upstream_repos.json`) and
+  `scripts/ops/bench_discovery.py`; local fixture benchmarks (0.55 ms/page, ~53 MB RSS,
+  0 browser launches) and docs under `docs/OPEN-SOURCE-RESEARCH.md`, `DEPENDENCY-DECISIONS.md`,
+  `DISCOVERY-PROVIDERS.md`, `AUTOMATION-ROUTER.md`, `BROWSER-ENGINES.md`, `SEMANTIC-FORMS.md`,
+  `APPLICATION-VERIFICATION.md`, `RESOURCE-GOVERNOR.md`, `PLATFORM-DIAGNOSTICS.md`,
+  `INTEGRATION-BENCHMARKS.md`, `SCALING.md`.
+- Dependencies added (dev/live shared venv): `httpx==0.28.1`, `psutil==7.1.3`,
+  `scrapling==0.5.4` (parser only — upstream `scrapling.fetchers` is broken in 0.5.4:
+  missing `playwright_blocker`). Playwright stays 1.65.3 (upgrade deferred).
+- Tests: 46 new tests in `test_discovery_providers.py`, `test_automation_router.py`,
+  `test_semantic_forms.py`, `test_verification_ledger.py`, `test_doctor.py`. Full suite:
+  552 tests OK (24 skipped).
+- Nothing activated: no live submissions, no candidate activation, STOP/paused states and
+  cron jobs unchanged.
+
+### Browserless discovery wired into the daily routine (dry-run first)
+
+- Add `core/discovery/routine_step.py` + `scripts/ops/browserless_discovery.py`: reads
+  `ats_boards.{greenhouse,lever,ashby}`, runs `DiscoveryManager` with providers built from
+  `ProviderRegistry(admission=governor_admission(ResourceGovernor()))`, fetches all titles for
+  the shared catalog (`--titles all`, legacy `ai` filter kept), dry-run unless `--apply`,
+  `--distribute` for un-stopped candidates, STOP/PAUSE skip, JSON report in `logs/discovery/`
+  and decision log. `OfficialAtsProvider`/`HttpxProvider`/`Crawl4AIProvider` accept the
+  admission callback and pass it to their dispatchers; `official_ats` can fetch unfiltered
+  board postings for shared discovery.
+- Wire into `scripts/ops/routine.py` (`--browserless-discovery`, `--discovery-apply`,
+  `--discovery-distribute`, `--discovery-max-boards`, `--discovery-titles`) and
+  `scripts/ops/maintenance_tick.py` (`--browserless-discovery`, `--browserless-apply`,
+  `--browserless-distribute`, `--browserless-max-boards`); Hermes daily maintenance wrapper now
+  passes `--browserless-discovery` (dry-run, no apply) at 03:30 IST.
+- Live dry-run smoke (public boards, no browser): 6 Greenhouse boards → 3,084 jobs / 0 errors /
+  3.27 s; 4 Lever+Ashby boards → 601 + 1,214 jobs / 0 errors / 3.04 s; governor green. In the
+  live runtime with `STOP` present the CLI reports `skipped: stop_file_present`.
+- Tests: `tests/test_discovery_routine_step.py` (13 tests). Full suite: 565 tests OK (24 skipped).
+
+### Semantic form snapshots wired into the form filler behind `MK_SEMANTIC_FORMS=1`
+
+- Add `core/forms/integration.py` (capture/audit bridge) and refactor
+  `core.common.form_filler.fill_form_fields` into a thin wrapper over
+  `_fill_form_fields_impl` with the identical signature: flag off → unchanged behaviour; flag
+  on → pre/post snapshots + one JSON audit line in `logs/forms/snapshot_audit.jsonl`
+  (classified controls, unfilled required, unknown/sensitive for review, added/removed fields).
+  The audit never fills, answers, clicks or alters the returned tuple; audit errors are swallowed.
+- `SNAPSHOT_JS` label resolution now falls back to the nearest label/legend in a small field
+  container (≤ 4 controls), fixing label-less Greenhouse/react-select comboboxes without
+  grabbing unrelated form labels.
+- Validation: real Chromium DOM against `tests/fixtures/forms/apply_form.html` (snapshot →
+  classification → fill with flag on → audit + no submit) and a read-only live snapshot of a
+  public Greenhouse application form (`job-boards.greenhouse.io/anthropic/jobs/5437172008`):
+  55 controls, 35 classified, 0 unlabeled, 22 required, 25 sensitive, 21 needs_review; nothing
+  filled or submitted.
+- Tests: `tests/test_semantic_forms_wiring.py` (6 tests, incl. the local-Chromium DOM test).
+  Full suite: 571 tests OK (24 skipped).
+
+## [1.0.40] — 2026-12-24
+
+### Multi-candidate safety, adaptive resource governor, browser hygiene, cleanup & root migration
+
+- Add `core/orchestration/resources.py`: dependency-free adaptive resource governor
+  (macOS `vm_stat`/`sysctl` + Linux `/proc/meminfo` + `ps`) with GREEN/YELLOW/ORANGE/RED/RECOVERY
+  hysteresis; supervisor gates new apply/discovery workers based on memory, load and automation RSS.
+- Extend `scripts/ops/cleanup.py`: multi-root `--data-root`, old `*.bak-*` retention, and safe
+  Chrome cache pruning for closed managed profiles only (`--browser-cache`), never cookies/logins,
+  with symlink-escape protection and active-profile skipping (dry-run default).
+- Add `core/orchestration/browser_hygiene.py` + CLI: discover managed Chrome instances, report
+  tab/runner/RSS state, close only verified idle managed browsers (0 tabs, no active runner);
+  personal Chrome is never touched.
+- Add `scripts/ops/maintenance_tick.py` + hourly/daily Hermes cron wrappers (local delivery).
+- Add `scripts/ops/migrate_roots.py`: dry-run/apply/verify/rollback candidate data-root
+  consolidation with SQLite online backups, path rewriting, registry merge, idempotency and
+  running-Chrome refusal; preserved STOP/paused state.
+- Fix `core/candidates/resume_parser.py`: decimal years (`3.6+ years`), scheme-less LinkedIn/GitHub
+  links, cloud-support skills. Refresh MK-0003 resume parse + answers; fix MK-0002 salary 10× error.
+- Consolidate MK-0002 workspace/registry into canonical `~/mk-autoapply-data` (source preserved;
+  backup manifest under `system/migrations/`); reclaim ~653 MB of disposable Chrome caches/logs.
+- Tests: new `test_resources.py`, `test_browser_hygiene.py`, `test_migrate_roots.py`, extended
+  `test_cleanup.py`; fixed date-fragile orchestration test and scrape mock. Full suite green.
+
 
 - Normalize remote Wellfound role URLs. Require explicit NaukriGulf API receipts and report ambiguous submissions separately.
 - Compare remote sources and flag disputed claims and stale listing restrictions.
@@ -10,6 +252,24 @@
 - Prepare candidate scopes and reconcile Handler evidence against private ledger projections.
 - Add offline company details, portable tasks, document previews and discovery reporting.
 - Add an optional offline ATS discovery preview with UTC posting dates and duplicate explanations.
+
+- Add `core/orchestration/task_queue.py` + `scripts/ops/tasks.py`: SQLite WAL durable task queue
+  with atomic claims, lease expiry, worker fencing, idempotency keys and submission-intent safety
+  (expired submission intent → SUBMISSION_UNKNOWN, never retried). Tests: `test_task_queue.py`.
+- Add `scripts/ops/shared_discovery_sync.py`: normalise owner+candidate ATS overflow queues into
+  the canonical shared catalog (dry-run default; optional distribute; respects STOP/paused).
+  Applied live: 1,224 jobs ingested → active catalog 1,000. Tests: `test_shared_discovery_sync.py`.
+- Add `scripts/ops/privacy_audit.py`: read-only Git tree + history PII exposure audit; live audit
+  confirmed mk-handler-pilot history still contains knowledge/answers.json, knowledge/profile.json
+  and 6 resume PDFs (rewrite deferred pending explicit owner authorization). Tests: `test_privacy_audit.py`.
+
+- Candidate ops: MK-0002 `preferences.json` aligned (canonical keys); disabled candidate_schedules created
+  for MK-0002 (dry_run, 25/day) and MK-0003 (live, 30/day, still STOPped) with IST 09–18 window.
+- `portal_batch.py`: rate-limit blocks now persist the 10-minute Indeed/SmartApply cooldown file
+  (stops subsequent live batches from hammering the account); maintenance tick daily also syncs
+  public queues into the shared catalog (`--shared-sync`).
+- Indeed SmartApply: broader confirmation phrases + bounded 8 s confirmation poll after submit
+  (reduces false `modal_incomplete_after_submit`); tests added.
 
 ## [1.0.39] — 2026-12-21
 

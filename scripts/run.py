@@ -604,11 +604,14 @@ def run_ats(
     queue_state_path: str = "queue_state.json",
     target_sent: int | None = None,
     cdp_port: int | None = None,
+    ats_family: str | None = None,
 ) -> dict[str, int]:
-    """Process queued offsite Greenhouse/Lever ATS URLs with throttle and CSV logging."""
+    """Process queued offsite Greenhouse/Lever/Ashby ATS URLs with throttle and CSV logging."""
     counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0, "submission_unknown": 0}
     run_id = new_run_id()
-    if not _acquire_ats_lock():
+    _family = str(ats_family or "").strip().lower() or None
+    _lock_path = f".ats_run_{_family}.lock" if _family else ".ats_run.lock"
+    if not _acquire_ats_lock(_lock_path):
         return counts
     if Path("STOP").exists():
         print("STOP file detected — halting")
@@ -637,6 +640,8 @@ def run_ats(
         raw_ats = str(item.get("ats") or "").strip().lower()
         ats_kind = overflow.classify_ats(url) if raw_ats in ("", "other") else raw_ats
         if not is_supported_ats(ats_kind):
+            continue
+        if _family and ats_kind != _family:
             continue
         _excluded = {str(e).strip().lower() for e in (config.get("_excluded_employers") or []) if str(e).strip()}
         _comp_low = str(item.get("company") or "").strip().lower()
@@ -989,6 +994,7 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Stop after this many submitted applications (ignoring skipped jobs).",
     )
+    parser.add_argument("--ats-family", choices=["greenhouse", "lever", "ashby"], default=None, help="ATS mode: one family only + per-family lock.")
     parser.add_argument(
         "--linkedin-driver",
         choices=["extension", "python"],
@@ -1281,6 +1287,7 @@ def main() -> int:
                 queue_state_path=_qstate,
                 target_sent=args.target_sent,
                 cdp_port=_port,
+                ats_family=getattr(args, "ats_family", None),
             )
         )
 
@@ -1418,6 +1425,8 @@ def main() -> int:
                 cmd.extend(["--target-sent", str(args.target_sent)])
             if args.linkedin_driver != "extension":
                 cmd.extend(["--linkedin-driver", args.linkedin_driver])
+            if getattr(args, "ats_family", None) and name == "ats":
+                cmd.extend(["--ats-family", args.ats_family])  # per-family lock/filter
             if getattr(args, "skip_profile_check", False):
                 cmd.append("--skip-profile-check")
             proc = subprocess.Popen(cmd, stdout=None, stderr=None, text=True)

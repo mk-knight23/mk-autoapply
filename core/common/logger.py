@@ -12,6 +12,8 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+from core.common.filelock import locked_path
+
 CSV_HEADERS = [
     "timestamp",
     "platform",
@@ -150,7 +152,7 @@ def log_application(
         str(application_id),
     ]
 
-    with _CSV_LOCK:
+    with _CSV_LOCK, locked_path(target):
         target.parent.mkdir(parents=True, exist_ok=True)
         needs_header = not target.exists() or target.stat().st_size == 0
         with target.open("a", newline="", encoding="utf-8") as handle:
@@ -171,7 +173,7 @@ def log_health(
     timestamp = datetime.now().isoformat(timespec="seconds")
     row = [timestamp, platform, event, detail]
 
-    with _CSV_LOCK:
+    with _CSV_LOCK, locked_path(target):
         target.parent.mkdir(parents=True, exist_ok=True)
         needs_header = not target.exists() or target.stat().st_size == 0
         with target.open("a", newline="", encoding="utf-8") as handle:

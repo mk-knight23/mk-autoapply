@@ -539,10 +539,12 @@ def _fill_container_questions(
         if not label_text:
             continue
         ans = _resolve_modal_answer(label_text)
+        zr_sel_ok = False
         if ans:
             ans_low = ans.strip().lower()
             try:
                 sel.select_option(label=ans)
+                zr_sel_ok = True
             except Exception:
                 opts = sel.locator("option")
                 for j in range(opts.count()):
@@ -550,13 +552,26 @@ def _fill_container_questions(
                     if opt_txt and _option_matches(opt_txt.lower(), ans_low):
                         try:
                             sel.select_option(label=opt_txt)
+                            zr_sel_ok = True
                         except Exception:
                             pass
                         break
         else:
             record_unknown(label_text, answer_bank, path=answers_path)
-            if sel.get_attribute("required") is not None:
-                return False, f"unanswered_required_question: {label_text}"
+        if not zr_sel_ok:
+            try:
+                from core.common.form_filler import _fallback_option_text
+                _opts = sel.locator("option")
+                _opt_texts = [(_opts.nth(j).inner_text() or "").strip() for j in range(_opts.count())]
+                _fb = _fallback_option_text(_opt_texts, label_text, profile)
+                if _fb:
+                    sel.select_option(label=_fb)
+                    zr_sel_ok = True
+                    logger.info("[zr-fallback-select] %r -> %r", label_text[:60], _fb[:40])
+            except Exception:
+                pass
+        if not zr_sel_ok and sel.get_attribute("required") is not None:
+            return False, f"unanswered_required_question: {label_text}"
 
     # Handle visible radio groups inside fieldsets and [role="radiogroup"]
     fieldsets = container.locator('fieldset, [role="radiogroup"]')
@@ -655,6 +670,38 @@ def _fill_container_questions(
             )
             if clicked:
                 continue
+        # Fallback: binary/consent radio group without a curated answer — choose a
+        # sensible rendered option so the form is not abandoned mid-application.
+        try:
+            from core.common.form_filler import _fallback_option_text
+            _ropts = fs.evaluate(
+                """el => [...el.querySelectorAll('[role=radio], input[type=radio]')].map(r => {
+                    const lid = r.getAttribute('aria-labelledby');
+                    const le = lid ? document.getElementById(lid) : null;
+                    const forEl = r.id ? document.querySelector(`label[for="${r.id}"]`) : null;
+                    return (le?.innerText || forEl?.innerText || r.getAttribute('aria-label') || r.closest('label')?.innerText || '').trim();
+                }).filter(Boolean)"""
+            ) or []
+            _fb = _fallback_option_text([str(x) for x in _ropts], q_text, profile)
+            if _fb:
+                _fb_clicked = bool(fs.evaluate(
+                    """(el, target) => {
+                      const t = (target || '').trim().toLowerCase();
+                      const txtOf = (r) => {
+                        const lid = r.getAttribute('aria-labelledby');
+                        const le = lid ? document.getElementById(lid) : null;
+                        const forEl = r.id ? document.querySelector(`label[for="${r.id}"]`) : null;
+                        return (le?.innerText || forEl?.innerText || r.getAttribute('aria-label') || r.closest('label')?.innerText || '').trim().toLowerCase();
+                      };
+                      for (const r of el.querySelectorAll('[role=radio], input[type=radio]')) { if (txtOf(r) === t) { r.click(); return true; } }
+                      for (const l of el.querySelectorAll('label')) { if ((l.innerText || '').trim().toLowerCase() === t) { l.click(); return true; } }
+                      return false;
+                    }""", _fb))
+                if _fb_clicked:
+                    logger.info("[zr-fallback-radio] %r -> %r", q_text[:60], _fb[:40])
+                    continue
+        except Exception:
+            pass
         record_unknown(q_text, answer_bank, path=answers_path)
         if os.environ.get("MK_NEVER_SKIP") == "1":
             # Only free-text gets the neutral non-claim. A radio group asks a factual
@@ -826,6 +873,40 @@ def _fill_container_questions(
                     cur_after = (qbtn.inner_text(timeout=800) or "").strip()
                     if zr_combobox_selected(cur_after, ans_low):
                         chosen = True
+                except Exception:
+                    pass
+            if not chosen:
+                # Fallback: pick a sensible rendered option instead of abandoning the form.
+                try:
+                    from core.common.form_filler import _fallback_option_text
+                    _opts_txt = []
+                    for _j in range(min(opts.count(), 40)):
+                        _t = (opts.nth(_j).inner_text() or "").strip()
+                        if _t:
+                            _opts_txt.append(_t)
+                    if not _opts_txt:
+                        _dlg = page_ref.locator('[role="dialog"] [role="option"]:visible, [role="dialog"] li:visible')
+                        for _j in range(min(_dlg.count(), 40)):
+                            _t = (_dlg.nth(_j).inner_text() or "").strip()
+                            if _t and _t.lower() not in ("continue", "close", "submit", "cancel", "back"):
+                                _opts_txt.append(_t)
+                    _fb = _fallback_option_text(_opts_txt, aria, profile)
+                    if _fb:
+                        for _j in range(min(opts.count(), 40)):
+                            if (opts.nth(_j).inner_text() or "").strip() == _fb:
+                                opts.nth(_j).click(timeout=2000)
+                                chosen = True
+                                break
+                        if not chosen:
+                            _dlg = page_ref.locator('[role="dialog"] [role="option"]:visible, [role="dialog"] li:visible')
+                            for _j in range(min(_dlg.count(), 40)):
+                                if (_dlg.nth(_j).inner_text() or "").strip() == _fb:
+                                    _dlg.nth(_j).click(timeout=2000)
+                                    chosen = True
+                                    break
+                        if chosen:
+                            page_ref.wait_for_timeout(250)
+                            logger.info("[zr-fallback-combo] %r -> %r", aria[:60], _fb[:40])
                 except Exception:
                     pass
             if not chosen:
@@ -1203,6 +1284,7 @@ def apply_from_search_pages(
     on_result: Callable[[dict[str, Any]], None] | None = None,
     wait_fn: Callable[[], Any] | None = None,
     csv_path: str | Path = "applications.csv",
+    query_cursor_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Run split-pane 1-Click Apply across ZipRecruiter search pages."""
     answer_bank = answer_bank if answer_bank is not None else {}
@@ -1212,8 +1294,19 @@ def apply_from_search_pages(
     processed = 0
     blocked_reason = ""
 
-    for kw in keywords_list:
-        for page_num in range(1, max(1, int(max_pages)) + 1):
+    from core.common.query_rotation import QueryRotationCursor, rotate_queries
+
+    cursor_path = query_cursor_path or str(Path(csv_path).with_name("queue_state.query_cursor.json"))
+    _cursor = QueryRotationCursor(cursor_path, platform="ziprecruiter")
+    _offset = _cursor.claim_next_offset(len(keywords_list))
+    _ordered_queries = rotate_queries(keywords_list, _offset)
+    exhausted_queries: set[str] = set()
+    # Round-robin across queries: every query gets page 1 before any query gets
+    # page 2, so two saturated queries can no longer starve the other six.
+    for page_num in range(1, max(1, int(max_pages)) + 1):
+        for kw in _ordered_queries:
+            if kw in exhausted_queries:
+                continue
             if target_sent is not None and counts["submitted"] >= target_sent:
                 return {**counts, "blocked": blocked_reason}
             if limit is not None and processed >= limit:
@@ -1272,8 +1365,9 @@ def apply_from_search_pages(
                     return {**counts, "blocked": "browser_context_closed"}
                 continue
             if total_cards == 0:
-                logger.info("No cards on %s page %d; moving to next query.", kw, page_num)
-                break
+                logger.info("No cards on %s page %d; marking query exhausted for this run.", kw, page_num)
+                exhausted_queries.add(kw)
+                continue
 
             try:
                 page_cards: list[dict[str, Any]] = page.evaluate(
@@ -1307,6 +1401,7 @@ def apply_from_search_pages(
             ]
             if not eligible_cards:
                 continue
+            _cursor.record_progress(kw, page_num)
 
             for card in eligible_cards:
                 if target_sent is not None and counts["submitted"] >= target_sent:

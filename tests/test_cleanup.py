@@ -89,5 +89,72 @@ class TestCleanup(unittest.TestCase):
             self.assertTrue((ev / "proof.png").exists())
 
 
+    def test_browser_cache_pruning_skips_active_profiles_and_protects_auth_files(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from scripts.ops.cleanup import run_cleanup, active_browser_profiles, prune_browser_caches
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "live"
+            root.mkdir()
+            cand_root = Path(tmp) / "data"
+            prof = cand_root / "candidates" / "MK-0002" / "browser_data" / "chrome"
+            for rel in ("Default/Cache", "Default/Code Cache", "Default/Local Storage", "Default/IndexedDB", "Default/Service Worker"):
+                d = prof / rel
+                d.mkdir(parents=True)
+                (d / "f").write_bytes(b"x" * 100)
+            (prof / "Default" / "Cookies").write_text("cookie", encoding="utf-8")
+            old_bak = root / "answers.json.bak-20260101"
+            old_bak.write_text("{}", encoding="utf-8")
+            old_ts = 2_000_000.0
+            os.utime(old_bak, (old_ts - 30 * 86400, old_ts - 30 * 86400))
+
+            ps = f"  123 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --user-data-dir={prof} --remote-debugging-port=9223\n"
+            self.assertIn(str(prof.resolve()), active_browser_profiles(ps))
+
+            # While active: nothing pruned
+            dry_active = run_cleanup(
+                root, apply=True, data_roots=[cand_root], browser_cache=True,
+                active_profiles=active_browser_profiles(ps), now_ts=old_ts,
+            )
+            self.assertEqual(dry_active["browser_cache_dirs"], 0)
+            self.assertEqual(dry_active["browser_profiles_skipped_active"], 1)
+            self.assertTrue((prof / "Default" / "Cache").exists())
+            self.assertFalse(old_bak.exists())  # old backup still cleaned independently
+
+            # Closed profile: only allow-listed cache dirs removed, auth state preserved
+            dry_closed = run_cleanup(
+                root, apply=True, data_roots=[cand_root], browser_cache=True,
+                active_profiles=set(), now_ts=old_ts,
+            )
+            self.assertEqual(dry_closed["browser_cache_dirs"], 2)
+            self.assertGreater(dry_closed["browser_cache_bytes"], 0)
+            self.assertFalse((prof / "Default" / "Cache").exists())
+            self.assertFalse((prof / "Default" / "Code Cache").exists())
+            self.assertTrue((prof / "Default" / "Local Storage").exists())
+            self.assertTrue((prof / "Default" / "IndexedDB").exists())
+            self.assertTrue((prof / "Default" / "Service Worker").exists())
+            self.assertTrue((prof / "Default" / "Cookies").exists())
+
+    def test_symlink_escape_in_browser_cache_is_ignored(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from scripts.ops.cleanup import prune_browser_caches
+
+        with tempfile.TemporaryDirectory() as tmp:
+            outside = Path(tmp) / "outside"
+            outside.mkdir()
+            (outside / "keep.txt").write_text("keep", encoding="utf-8")
+            prof = Path(tmp) / "profile"
+            (prof / "Default").mkdir(parents=True)
+            try:
+                (prof / "Default" / "Cache").symlink_to(outside, target_is_directory=True)
+            except OSError:
+                self.skipTest("symlink not supported")
+            res = prune_browser_caches([prof], active_profiles=set(), apply=True)
+            self.assertEqual(res["browser_cache_dirs"], 0)
+            self.assertTrue((outside / "keep.txt").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

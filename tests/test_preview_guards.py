@@ -25,11 +25,15 @@ class GuardPreviewTests(unittest.TestCase):
             self.assertEqual([c["decision"] for c in result["two"]["checks"]], ["unblocked"] * 3)
 
     def test_existing_guard_blocks(self):
-        for status in ("submitted", "submission_unknown", "needs_review", "failed"):
+        # Submission evidence blocks; failed attempts without submission are retry-eligible.
+        for status in ("submitted", "submission_unknown", "needs_review"):
             self.data["histories"] = {"a": [dict(company="Example", status=status, reason="form_not_ready")]}
             result = preview(self.data)["candidates"]["a"]
             self.assertEqual(result["checks"][1]["decision"], "blocked")
             self.assertEqual(result["checks"][1]["baseline"], result["checks"][1]["protected"])
+        self.data["histories"] = {"a": [dict(company="Example", status="failed", reason="form_not_ready")]}
+        result = preview(self.data)["candidates"]["a"]
+        self.assertNotEqual(result["checks"][1]["decision"], "blocked")
 
     def test_company_alias_by_domain(self):
         self.data["histories"] = {

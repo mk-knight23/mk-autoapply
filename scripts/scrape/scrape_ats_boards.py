@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+import requests
 import yaml
 from curl_cffi import requests as curl_requests
 
@@ -220,10 +221,18 @@ def discover_slugs_from_overflow(queue_path: Path) -> dict[str, set[str]]:
     return discovered
 
 
+def _board_get(url: str):
+    """Public ATS JSON: prefer plain requests (fast), fall back to curl_cffi impersonation."""
+    try:
+        return requests.get(url, timeout=10, headers={"Accept": "application/json"})
+    except Exception:
+        return curl_requests.get(url, impersonate="chrome124", timeout=15)
+
+
 def fetch_greenhouse_board(slug: str, title_keywords: list[str] | tuple[str, ...] | None = None) -> list[dict[str, str]]:
     """Fetch AI jobs from public Greenhouse boards-api JSON."""
     url = f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs"
-    resp = curl_requests.get(url, impersonate="chrome124", timeout=15)
+    resp = _board_get(url)
     if resp.status_code != 200:
         return []
     jobs = (resp.json() or {}).get("jobs") or []
@@ -241,7 +250,7 @@ def fetch_greenhouse_board(slug: str, title_keywords: list[str] | tuple[str, ...
 def fetch_lever_board(slug: str, title_keywords: list[str] | tuple[str, ...] | None = None) -> list[dict[str, str]]:
     """Fetch AI jobs from public Lever postings JSON."""
     url = f"https://api.lever.co/v0/postings/{slug}?mode=json"
-    resp = curl_requests.get(url, impersonate="chrome124", timeout=15)
+    resp = _board_get(url)
     if resp.status_code != 200:
         return []
     jobs = resp.json() or []
@@ -261,7 +270,7 @@ def fetch_lever_board(slug: str, title_keywords: list[str] | tuple[str, ...] | N
 def fetch_ashby_board(slug: str, title_keywords: list[str] | tuple[str, ...] | None = None) -> list[dict[str, str]]:
     """Fetch AI jobs from public Ashby job-board JSON."""
     url = f"https://api.ashbyhq.com/posting-api/job-board/{slug}"
-    resp = curl_requests.get(url, impersonate="chrome124", timeout=15)
+    resp = _board_get(url)
     if resp.status_code != 200:
         return []
     jobs = (resp.json() or {}).get("jobs") or []
@@ -281,6 +290,7 @@ def scrape_ats_boards(
     config_path: str = "config.yaml",
     max_per_run: int = 500,
     dry_run: bool = False,
+    ats_filter: str | None = None,
 ) -> dict[str, int]:
     """Scrape public AI company ATS feeds and append deduplicated AI roles to queue/ats_overflow.jsonl."""
     cfg: dict[str, Any] = {}
@@ -306,7 +316,12 @@ def scrape_ats_boards(
     }
 
     counts = {"greenhouse": 0, "lever": 0, "ashby": 0, "total_added": 0, "fetched": 0}
+    want_family = str(ats_filter or "").strip().lower() or None
+    if want_family and want_family not in fetchers:
+        raise ValueError(f"unsupported ats family {ats_filter!r}; choose greenhouse, lever or ashby")
     for ats_name, slugs in slugs_by_ats.items():
+        if want_family and ats_name != want_family:
+            continue
         fetcher = fetchers[ats_name]
         for slug in slugs:
             if counts["total_added"] >= max_per_run:
@@ -344,9 +359,13 @@ def main() -> int:
     parser.add_argument("--config", default="config.yaml", help="Config YAML path")
     parser.add_argument("--max", type=int, default=500, help="Maximum new AI jobs to queue")
     parser.add_argument("--dry-run", action="store_true", help="Count matching jobs without writing to queue")
+    parser.add_argument("--ats", dest="ats_filter", choices=["greenhouse", "lever", "ashby"],
+                        help="Only scrape one ATS family (used by parallel per-family workers)")
     args = parser.parse_args()
 
-    stats = scrape_ats_boards(queue_path=args.queue, config_path=args.config, max_per_run=args.max, dry_run=args.dry_run)
+    stats = scrape_ats_boards(queue_path=args.queue, config_path=args.config,
+                              max_per_run=args.max, dry_run=args.dry_run,
+                              ats_filter=args.ats_filter)
     print(json.dumps(stats))
     return 0
 

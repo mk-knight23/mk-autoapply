@@ -133,6 +133,10 @@ def build_search_url(portal: str, country_code: str, keywords: str,
         url += f"&l={quote_plus(location)}"
     if page_num > 1:
         url += f"&pn={page_num}"
+    # SimplyHired US now redirects /search to a JS /discover swipe UI with no crawlable
+    # job links; &view=classic keeps the classic server-rendered listing cards.
+    if portal == "simplyhired" and host.endswith("simplyhired.com"):
+        url += "&view=classic"
     return url
 
 
@@ -191,19 +195,22 @@ def append_queue(records: list[dict[str, Any]], path: str) -> int:
     """Append discovery records to a JSONL queue, skipping ids already present."""
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    existing: set[str] = set()
-    if p.exists():
-        for line in p.read_text(encoding="utf-8").splitlines():
-            try:
-                existing.add(json.loads(line).get("job_id", ""))
-            except json.JSONDecodeError:
-                continue
+    from core.common.filelock import locked_path
+
     added = 0
-    with p.open("a", encoding="utf-8") as fh:
-        for rec in records:
-            if rec["job_id"] in existing:
-                continue
-            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
-            existing.add(rec["job_id"])
-            added += 1
+    with locked_path(p):
+        existing: set[str] = set()
+        if p.exists():
+            for line in p.read_text(encoding="utf-8").splitlines():
+                try:
+                    existing.add(json.loads(line).get("job_id", ""))
+                except json.JSONDecodeError:
+                    continue
+        with p.open("a", encoding="utf-8") as fh:
+            for rec in records:
+                if rec["job_id"] in existing:
+                    continue
+                fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                existing.add(rec["job_id"])
+                added += 1
     return added

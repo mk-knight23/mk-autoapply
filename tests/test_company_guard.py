@@ -1,9 +1,9 @@
-"""Mandatory one-company rule: one company = one application, one job, one URL.
+"""Company duplicate guard: submission evidence blocks; attempts without submission are retry-eligible.
 
-Policy (2026-12-18): once a company has ONE applied row (submitted / submission_unknown /
-needs_review / ambiguous submit), no other role, URL or platform at that company may ever
-be opened or applied to again. Company identity is checked by normalised name, company
-domain and ATS slug; requisition-level checks still apply on top.
+Policy (2026-12-23, owner-approved attempted-retry): a company is blocked only when the
+ledger contains submission evidence (submitted / submission_unknown / needs_review /
+ambiguous submit / portal already_applied). Non-ambiguous skipped/failed attempts no
+longer block and are retried safely. Requisition-level checks still apply on top.
 """
 
 from __future__ import annotations
@@ -132,14 +132,16 @@ class TestCompanyGuard(unittest.TestCase):
         self.assertEqual(guard_reason("Delta Ltd", self.csv, title="Data Scientist"), "")
         self.assertEqual(guard_reason("Epsilon", self.csv, title="Platform Eng"), "")
 
-    def test_formed_skip_burns_company_attempt(self) -> None:
-        # Beta reached the Indeed screening form (unanswered question) → one attempt used.
-        self.assertTrue(is_company_attempted("Beta Corp", self.csv))
-        self.assertEqual(guard_reason("Beta Corp", self.csv, title="Another Beta Role"), ATTEMPTED_REASON)
-        self.assertTrue(is_block_reason(ATTEMPTED_REASON))
+    def test_formed_skip_is_retry_eligible(self) -> None:
+        # Beta reached the Indeed screening form without a submission → no submission
+        # evidence, so the company stays retry-eligible (approved 2026-12-23).
+        self.assertTrue(is_company_attempted("Beta Corp", self.csv))  # diagnostic only
+        self.assertFalse(is_company_applied("Beta Corp", self.csv))
+        self.assertEqual(guard_reason("Beta Corp", self.csv, title="Another Beta Role"), "")
+        self.assertTrue(is_block_reason(ATTEMPTED_REASON))  # legacy skip-reason classification
 
-    def test_failed_attempts_close_company_forever(self) -> None:
-        # Stripe-style hammering: failed form_not_ready rows with zero submissions.
+    def test_failed_attempts_without_submission_are_retry_eligible(self) -> None:
+        # Stripe-style failed form_not_ready rows with zero submissions are safe to retry.
         fail_csv = Path(self._tmp.name) / "fail.csv"
         fail_csv.write_text(
             "timestamp,platform,job_id,title,company,url,status,reason,application_id\n"
@@ -149,10 +151,36 @@ class TestCompanyGuard(unittest.TestCase):
             encoding="utf-8",
         )
         self.assertFalse(is_company_applied("Stripe", fail_csv))
-        self.assertTrue(is_company_attempted("Stripe", fail_csv))
-        self.assertEqual(guard_reason("Stripe, Inc.", fail_csv, title="Any Stripe Role"), ATTEMPTED_REASON)
-        self.assertEqual(guard_reason("Stripe Payments", fail_csv, url="https://jobs.lever.co/stripe/abc"), ATTEMPTED_REASON)
-        self.assertEqual(guard_reason("Anything", fail_csv, url="https://stripe.com/careers"), ATTEMPTED_REASON)
+        self.assertTrue(is_company_attempted("Stripe", fail_csv))  # diagnostic only
+        self.assertEqual(guard_reason("Stripe, Inc.", fail_csv, title="Any Stripe Role"), "")
+        self.assertEqual(guard_reason("Stripe Payments", fail_csv, url="https://jobs.lever.co/stripe/abc"), "")
+        self.assertEqual(guard_reason("Anything", fail_csv, url="https://stripe.com/careers"), "")
+        # A later real submission at the same company closes it permanently again.
+        with fail_csv.open("a", encoding="utf-8") as fh:
+            fh.write("2026-12-23T19:00:00,ats,9000002,AI Engineer,Stripe,"
+                     "https://job-boards.greenhouse.io/stripe/jobs/9000002,submitted,,x\n")
+        self.assertEqual(guard_reason("Stripe, Inc.", fail_csv, title="Another Stripe Role"), BLOCK_REASON)
+
+    def test_ambiguous_failed_attempt_still_blocks(self) -> None:
+        # captcha_after_submit may have landed → counts as submission evidence.
+        self.assertTrue(is_company_applied("Gamma LLC", self.csv))
+        self.assertEqual(guard_reason("Gamma LLC", self.csv, title="Another Role"), BLOCK_REASON)
+
+    def test_submission_unknown_attempt_blocks_retry(self) -> None:
+        unknown_csv = Path(self._tmp.name) / "unknown.csv"
+        unknown_csv.write_text(
+            "timestamp,platform,job_id,title,company,url,status,reason,application_id\n"
+            "2026-12-23T10:00:00,ats,501,AI Engineer,UnkCo,https://boards.greenhouse.io/unkco/jobs/501,"
+            "submission_unknown,ashby_unknown_result_after_submit,x\n",
+            encoding="utf-8",
+        )
+        self.assertTrue(is_company_applied("UnkCo", unknown_csv))
+        self.assertEqual(guard_reason("UnkCo", unknown_csv, title="Other Role"), BLOCK_REASON)
+
+    def test_claim_for_application_allowed_for_attempted_only_company(self) -> None:
+        # Beta Corp has only an unanswered-question skip: safe retry must be claimable.
+        self.assertEqual(claim_for_application("Beta Corp", self.csv, owner="test", title="Another Role"), "")
+        release_company("Beta Corp", self.csv, title="Another Role")
 
     def test_infra_failures_do_not_burn_company(self) -> None:
         # Chrome dying before the page was worked is not an attempt on the company.

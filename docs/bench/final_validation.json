@@ -1,0 +1,174 @@
+{
+  "checks": {
+    "docs": {
+      "expected": 10,
+      "missing": [],
+      "ok": true
+    },
+    "failure_recovery": {
+      "crashDetected": true,
+      "deadPidGone": true,
+      "ok": true,
+      "recoveredCards": 6,
+      "registryPruned": true,
+      "shutdownSurvived": false
+    },
+    "integration": {
+      "ok": true,
+      "ran": 67,
+      "returncode": 0,
+      "seconds": 17.0,
+      "skipped": 0,
+      "status": "OK",
+      "tail": [
+        "----------------------------------------------------------------------",
+        "Ran 67 tests in 16.671s",
+        "",
+        "OK"
+      ]
+    },
+    "isolation": {
+      "ok": true,
+      "ran": 32,
+      "returncode": 0,
+      "seconds": 0.6,
+      "skipped": 0,
+      "status": "OK",
+      "tail": [
+        "----------------------------------------------------------------------",
+        "Ran 32 tests in 0.310s",
+        "",
+        "OK"
+      ]
+    },
+    "load": {
+      "engines": {
+        "lightpanda": {
+          "aggregateRssMb": 162.2,
+          "avgRssPerWorkerMb": 40.5,
+          "errors": [],
+          "loadsExpected": 32,
+          "loadsOk": 32,
+          "ok": true,
+          "wallSec": 3.06
+        },
+        "moli": {
+          "aggregateRssMb": 248.9,
+          "avgRssPerWorkerMb": 62.2,
+          "errors": [],
+          "loadsExpected": 32,
+          "loadsOk": 32,
+          "ok": true,
+          "wallSec": 2.69
+        }
+      },
+      "loads_per_worker": 8,
+      "ok": true,
+      "workers": 4
+    },
+    "privacy": {
+      "docEmails": [],
+      "ok": true,
+      "repos": [
+        {
+          "exposed": false,
+          "historySensitive": 0,
+          "publicRemote": true,
+          "trackedSensitive": 0
+        }
+      ],
+      "returncode": 0
+    },
+    "soak": {
+      "lightpanda": {
+        "baselineRssMb": 33.59,
+        "elapsedSec": 30.1,
+        "engine": "lightpanda",
+        "failures": 0,
+        "finalRssMb": 40.98,
+        "growthBounded": true,
+        "growthMb": 7.39,
+        "iterations": 128,
+        "ok": true,
+        "orphanAfterShutdown": false,
+        "peakRssMb": 42.5,
+        "rssSamplesMb": [
+          40.2,
+          42.2,
+          42.2,
+          42.3,
+          42.3,
+          42.4,
+          42.4,
+          42.5,
+          42.5,
+          42.5,
+          40.5,
+          40.5
+        ],
+        "shutdown": {
+          "graceful": true,
+          "killed": false,
+          "survived": false
+        },
+        "target_seconds": 30.0
+      },
+      "moli": {
+        "baselineRssMb": 44.62,
+        "elapsedSec": 30.3,
+        "engine": "moli",
+        "failures": 0,
+        "finalRssMb": 61.33,
+        "growthBounded": true,
+        "growthMb": 16.71,
+        "iterations": 123,
+        "ok": true,
+        "orphanAfterShutdown": false,
+        "peakRssMb": 61.33,
+        "rssSamplesMb": [
+          59.5,
+          60.2,
+          60.4,
+          60.4,
+          59.4,
+          60.3,
+          59.9,
+          60.4,
+          60.6,
+          60.6,
+          60.9,
+          60.9
+        ],
+        "shutdown": {
+          "graceful": true,
+          "killed": false,
+          "survived": false
+        },
+        "target_seconds": 30.0
+      }
+    },
+    "soak_ok": true,
+    "unit_full": {
+      "ok": true,
+      "ran": 648,
+      "returncode": 0,
+      "seconds": 49.9,
+      "skipped": 25,
+      "status": "OK",
+      "tail": [
+        "----------------------------------------------------------------------",
+        "Ran 648 tests in 49.308s",
+        "",
+        "OK (skipped=25)"
+      ]
+    },
+    "version_parity": {
+      "ok": true,
+      "output": "version OK: 1.0.41"
+    }
+  },
+  "generated_at": "2026-12-24T21:07:39+0530",
+  "host": "darwin",
+  "ok": true,
+  "python": "3.12.16"
+}

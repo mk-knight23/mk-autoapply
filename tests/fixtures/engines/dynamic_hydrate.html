@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Careers — Hydrate Fixture</title></head>
+<body>
+  <div id="root"><p class="loading">Loading open roles…</p></div>
+  <script>
+    // Simulates a client-side framework hydrating job cards after a short delay.
+    window.__HYDRATED__ = false;
+    setTimeout(function () {
+      var jobs = [
+        ["HY-2001", "AI Engineer", "Remote - India"],
+        ["HY-2002", "Senior Data Engineer", "Pune, India"],
+        ["HY-2003", "Cloud Support Engineer", "Hyderabad, India"],
+        ["HY-2004", "Machine Learning Engineer", "Remote"]
+      ];
+      var root = document.getElementById("root");
+      root.innerHTML = '<main class="careers-list">' + jobs.map(function (j) {
+        return '<div class="job-card" data-job-id="' + j[0] + '"><h2 class="job-title">' + j[1] +
+          '</h2><a href="/jobs/' + j[0].toLowerCase() + '">View job</a><span class="location">' + j[2] + '</span></div>';
+      }).join("") + '</main>';
+      window.__HYDRATED__ = true;
+    }, 150);
+  </script>
+</body>
+</html>

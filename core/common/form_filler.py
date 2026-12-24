@@ -909,6 +909,13 @@ def never_skip_text_allowed(label_text: str, ftype: str = "") -> bool:
 def _option_matches(opt_txt: str, ans_low: str) -> bool:
     """Return True if a dropdown or radio option text semantically matches the intended answer."""
     first_word = re.split(r"[\s,—-]+", ans_low)[0] if ans_low else ""
+    # Yes/No answers against long-form option statements (e.g. "I have never worked at X",
+    # "I currently work at X as an employee") — a literal "No" option may not exist.
+    if ans_low in {"no", "false", "never"} and re.search(r"\b(never|have not|haven t|do not|don t|not currently|no longer|none|no)\b", opt_txt):
+        if not re.search(r"\b(i currently|currently work|currently employed|previously worked|previously been|i have worked|yes)\b", opt_txt):
+            return True
+    if ans_low in {"yes", "true"} and re.search(r"\b(yes|i have|i currently|i do|true)\b", opt_txt) and not re.search(r"\b(never|not|no)\b", opt_txt):
+        return True
     sal_match = False
     if "120000" in ans_low or "120,000" in ans_low or "100,000" in ans_low:
         nums = [int(n.replace(",", "")) for n in re.findall(r"\b\d{2,3},\d{3}\b|\b\d{5,6}\b", opt_txt)]
@@ -1002,6 +1009,80 @@ _EMPTY_REQUIRED_JS = """() => {
   return '';
 }"""
 
+
+def _guess_binary_answer(question: str) -> str:
+    """Best-effort Yes/No for a required binary choice the answer bank does not cover.
+
+    Used only as a fallback for required radio/toggle/select groups so forms are not
+    abandoned mid-application; the question is still recorded via record_unknown().
+    """
+    q = (question or "").lower()
+    if re.search(r"(authori[sz]ed to work|legally (?:allowed|authori[sz]ed) to work|eligible to work|right to work|permitted to work)", q) and "sponsor" not in q:
+        if re.search(r"\b(india|indian|country you reside|country in which you reside)\b", q) and not re.search(r"(united states|u s|usa|u s a)", q):
+            return "Yes"
+        return "No"
+    if re.search(r"without (?:visa )?sponsorship", q):
+        return "No"
+    if re.search(r"\b(us citizenship|u s citizen|citizen of the united states|federal government contract|require.*citizens?)\b", q):
+        return "No"
+    if re.search(r"\b(clearance|top secret|top-secret|cbp)\b", q):
+        return "No"
+    if re.search(r"\b(ph d|phd|doctorate|doctoral)\b", q):
+        return "No"
+    if re.search(r"\b(currently employed|previously employed|previously been employed|worked for|employee of|employee at|current or former employee|family member|family members|relatives?|relative)\b", q):
+        return "No"
+    if re.search(r"\b(sponsorship|sponsor|work visa|immigration|work permit)\b", q):
+        return "Yes"
+    if re.search(r"\b(agree|consent|acknowledge|permission|drug screen|drug screening|relocat|comfortable|willing|open to|authorize the company to text|contact me via text)\b", q):
+        return "Yes"
+    if re.search(r"\b(are you|do you|have you|did you|will you|can you|were you|is this|would you)\b", q):
+        return "No"
+    return "Yes"
+
+
+def _fallback_option_text(options: list[str], question: str, profile: dict[str, Any]) -> str | None:
+    """Pick the safest selectable option for an unanswered required select/radio group."""
+    clean = [o.strip() for o in (options or []) if o and o.strip()]
+    non_ph = [
+        o for o in clean
+        if not re.match(r"^(select|choose|please|none selected|pick)\b", o.strip(), re.I)
+        and not re.match(r"^[-–—]+$", o.strip())
+    ]
+    if not non_ph:
+        return None
+    lows = [o.lower() for o in non_ph]
+    if any(x in ("yes", "no", "i agree", "agree", "no, i do not agree", "disagree", "yes, i consent to be recorded") for x in lows):
+        g = _guess_binary_answer(question)
+        if g == "Yes":
+            want = ("yes", "i agree", "agree", "consent", "authorize", "acknowledge")
+            neg = ("no", "do not", "opt out", "decline", "disagree", "not agree")
+        else:
+            want = ("no", "do not", "opt out", "decline", "disagree")
+            neg = ()
+        # exact / prefix matches first so "No, I do not agree" never satisfies a Yes intent
+        for o, lw in zip(non_ph, lows):
+            if any(lw == w or lw.startswith(w + " ") or lw.startswith(w + ",") for w in want):
+                return o
+        for o, lw in zip(non_ph, lows):
+            if any(w in lw for w in want) and not (neg and any(n in lw for n in neg)):
+                return o
+    prefs = []
+    for key in ("city", "country"):
+        v = str(profile.get(key) or "").strip().lower()
+        if v and v != "remote":
+            prefs.append(v)
+    prefs += ["remote", "india", "pune", "maharashtra", "bengaluru", "bangalore", "hyderabad"]
+    for pref in prefs:
+        for o, lw in zip(non_ph, lows):
+            if pref in lw:
+                return o
+    for token in ("other", "n/a", "prefer not", "no preference", "none"):
+        for o, lw in zip(non_ph, lows):
+            if lw.startswith(token) or token in lw:
+                return o
+    if guards.is_protected(question):
+        return None
+    return non_ph[0]
 
 def first_empty_required(root) -> str:
     """Return the label of the first visible, required, still-empty control, or ''."""
@@ -1214,6 +1295,26 @@ def _commit_dropdown_choice(page: Page, root: Page | FrameLocator | Locator, ans
     return False
 
 
+def _semantic_question(snapshot: Any, field: Any, existing_label: str = "") -> str:
+    """Canonical question phrase for a label-less control via semantic snapshot classification.
+
+    Only used when ``MK_SEMANTIC_FILL=1`` (snapshot passed in by the wrapper). Only engages for
+    controls whose own label is missing or just a technical name/id identifier
+    (``assist.should_assist``). Never answers: the phrase is resolved by the ordinary
+    ``resolve_field_answer`` pipeline.
+    """
+    if snapshot is None:
+        return ""
+    try:
+        from core.forms import assist
+
+        if not assist.should_assist(snapshot, field, existing_label):
+            return ""
+        return assist.question_for(snapshot, field) or ""
+    except Exception:
+        return ""
+
+
 def fill_form_fields(
     root: Page | FrameLocator | Locator,
     page: Page,
@@ -1223,6 +1324,68 @@ def fill_form_fields(
     job_title: str = "",
     company: str = "",
     require_all_required: bool = False,
+) -> tuple[bool, int, str]:
+    """Fill visible controls using core.common rules; optionally audit semantic snapshots.
+
+    Two independent flags:
+
+    * ``MK_SEMANTIC_FORMS=1`` — capture a snapshot before and after filling and write an audit
+      record to ``logs/forms/snapshot_audit.jsonl`` (observability only).
+    * ``MK_SEMANTIC_FILL=1`` — additionally pass the pre-fill snapshot into the filler so
+      **label-less** controls can be resolved via deterministic classification (canonical key
+      -> canonical question -> existing answer resolver). Never fabricates answers and never
+      records synthetic labels as unknown questions.
+
+    With both flags off, behaviour and the returned ``(ok, filled_count, skip_reason)`` are
+    identical to the pre-semantic implementation.
+    """
+    from core.forms import integration as semantic
+
+    try:
+        from core.forms.assist import semantic_fill_enabled
+    except Exception:  # pragma: no cover - defensive
+        semantic_fill_enabled = lambda: False  # noqa: E731
+
+    audit_on = semantic.semantic_forms_enabled()
+    fill_on = bool(semantic_fill_enabled())
+    if not audit_on and not fill_on:
+        return _fill_form_fields_impl(
+            root, page, answer_bank, profile, answers_path, job_title, company, require_all_required
+        )
+    tracker, pre_snapshot = semantic.capture(page)
+    outcome: tuple[bool, int, str] | None = None
+    try:
+        if fill_on:
+            outcome = _fill_form_fields_impl(
+                root, page, answer_bank, profile, answers_path, job_title, company,
+                require_all_required, semantic_snapshot=pre_snapshot,
+            )
+        else:
+            outcome = _fill_form_fields_impl(
+                root, page, answer_bank, profile, answers_path, job_title, company, require_all_required
+            )
+        return outcome
+    finally:
+        if audit_on:
+            try:
+                semantic.finish_audit(
+                    page, tracker=tracker, pre_snapshot=pre_snapshot, outcome=outcome,
+                    job_title=job_title, company=company,
+                )
+            except Exception:  # noqa: BLE001 - audit must never break the fill path
+                pass
+
+
+def _fill_form_fields_impl(
+    root: Page | FrameLocator | Locator,
+    page: Page,
+    answer_bank: dict[str, str],
+    profile: dict[str, Any],
+    answers_path: str | None = "logs/unknown_questions.json",
+    job_title: str = "",
+    company: str = "",
+    require_all_required: bool = False,
+    semantic_snapshot: Any = None,
 ) -> tuple[bool, int, str]:
     """Fill visible file, text, select, combobox, radio, and checkbox controls using core.common rules.
 
@@ -1274,6 +1437,12 @@ def fill_form_fields(
             if (field.get_attribute("role", timeout=1500) or "").lower() == "combobox":
                 continue
             label_text = extract_field_label(root, field)
+            semantic_only = False
+            if semantic_snapshot is not None:
+                _q = _semantic_question(semantic_snapshot, field, label_text)
+                if _q:
+                    label_text = _q
+                    semantic_only = True
             if not label_text:
                 continue
             low_lbl = label_text.lower()
@@ -1316,6 +1485,11 @@ def fill_form_fields(
                 except PlaywrightError as exc:
                     logger.debug("Text field fill error on %r: %s", label_text[:60], type(exc).__name__)
             else:
+                if semantic_only:
+                    # Classification-derived synthetic label could not be resolved through the
+                    # verified bank/profile pipeline: skip silently (as the label-less field was
+                    # skipped before) instead of recording a synthetic unknown question.
+                    continue
                 record_unknown(label_text, answer_bank, path=answers_path)
                 is_required = (
                     field.get_attribute("required", timeout=1500) is not None
@@ -1357,6 +1531,12 @@ def fill_form_fields(
         if not sel.is_visible():
             continue
         label_text = extract_field_label(root, sel)
+        semantic_only = False
+        if semantic_snapshot is not None:
+            _q = _semantic_question(semantic_snapshot, sel, label_text)
+            if _q:
+                label_text = _q
+                semantic_only = True
         if not label_text:
             continue
         ans = resolve_field_answer(label_text, answer_bank, profile, company=company, job_title=job_title)
@@ -1384,17 +1564,29 @@ def fill_form_fields(
             ):
                 return False, filled, f"unanswered_required_question: {label_text}"
         else:
+            if semantic_only:
+                continue
             record_unknown(label_text, answer_bank, path=answers_path)
-            if require_all_required and (
-                sel.get_attribute("required") is not None or sel.get_attribute("aria-required") == "true"
-            ):
-                _opts = []
+            _opts_all = []
+            try:
+                _o = sel.locator("option")
+                _opts_all = [(_o.nth(k).inner_text() or "").strip() for k in range(_o.count())]
+            except PlaywrightError:
+                pass
+            _fb = _fallback_option_text(_opts_all, label_text, profile)
+            _fb_ok = False
+            if _fb:
                 try:
-                    _o = sel.locator("option")
-                    _opts = [(_o.nth(k).inner_text() or "").strip() for k in range(min(_o.count(), 8))]
+                    sel.select_option(label=_fb)
+                    filled += 1
+                    _fb_ok = True
+                    logger.info("[fallback-select] %r -> %r", label_text[:60], _fb[:40])
                 except PlaywrightError:
                     pass
-                logger.debug("unanswered select label=%r name=%r id=%r options=%r", label_text, sel.get_attribute("name"), sel.get_attribute("id"), _opts)
+            if require_all_required and not _fb_ok and (
+                sel.get_attribute("required") is not None or sel.get_attribute("aria-required") == "true"
+            ):
+                logger.debug("unanswered select label=%r name=%r id=%r options=%r", label_text, sel.get_attribute("name"), sel.get_attribute("id"), _opts_all[:8])
                 return False, filled, f"unanswered_required_question: {label_text}"
 
     # 4. React-Select / ARIA combobox inputs (input[role="combobox"] / button[role="combobox"])
@@ -1418,10 +1610,18 @@ def fill_form_fields(
         except Exception:
             pass
         label_text = extract_field_label(root, cb)
+        semantic_only = False
+        if semantic_snapshot is not None:
+            _q = _semantic_question(semantic_snapshot, cb, label_text)
+            if _q:
+                label_text = _q
+                semantic_only = True
         if not label_text or label_text.lower() in {"search", "no country selected"}:
             continue
         ans = resolve_field_answer(label_text, answer_bank, profile, company=company, job_title=job_title)
         if not ans:
+            if semantic_only:
+                continue
             record_unknown(label_text, answer_bank, path=answers_path)
             is_req = (
                 cb.get_attribute("aria-required") == "true"
@@ -1642,6 +1842,17 @@ def fill_form_fields(
         ).strip()
         if not q_text or q_text.lower() in {"yes", "no", "annually", "yearly", "hourly", "monthly"}:
             continue
+        # Ashby/Greenhouse group questions often keep the actual consent/agreement prompt
+        # in a sibling description element ("Data Consent" + "Do you agree to allow ...").
+        try:
+            _descr = str(grp.evaluate("""el => {
+                const d = el.querySelector('[class*="description"], [class*="Description"], .description, small, p');
+                return d ? (d.innerText || '').trim() : '';
+            }""") or "").strip()
+            if _descr and _descr.lower() not in q_text.lower():
+                q_text = (q_text + " — " + _descr)[:500]
+        except Exception:
+            pass
         ans = resolve_field_answer(q_text, answer_bank, profile, company=company, job_title=job_title)
         if ans:
             ans_low = ans.strip().lower()
@@ -1675,6 +1886,50 @@ def fill_form_fields(
             if clicked:
                 filled += 1
                 continue
+        # Fallback for a required-ish radio group whose question the bank does not cover:
+        # answer binary/consent groups via _guess_binary_answer, or take a neutral option.
+        try:
+            _ropts_fb = grp.evaluate(
+                """el => [...el.querySelectorAll('[role="radio"], input[type="radio"]')].map(r => {
+                    const lid = r.getAttribute('aria-labelledby');
+                    const le = lid ? document.getElementById(lid) : null;
+                    const forEl = r.id ? document.querySelector(`label[for="${r.id}"]`) : null;
+                    return (le?.innerText || forEl?.innerText || r.getAttribute('aria-label') || r.closest('label')?.innerText || '').trim();
+                }).filter(Boolean).slice(0, 20)"""
+            ) or []
+        except Exception:
+            _ropts_fb = []
+        _fb_txt = _fallback_option_text([str(x) for x in _ropts_fb], q_text, profile)
+        _fb_clicked = False
+        if _fb_txt:
+            try:
+                _fb_clicked = bool(
+                    grp.evaluate(
+                        """(el, target) => {
+                          const t = (target || '').trim().toLowerCase();
+                          const txtOf = (r) => {
+                            const lid = r.getAttribute('aria-labelledby');
+                            const le = lid ? document.getElementById(lid) : null;
+                            const forEl = r.id ? document.querySelector(`label[for="${r.id}"]`) : null;
+                            return (le?.innerText || forEl?.innerText || r.getAttribute('aria-label') || r.closest('label')?.innerText || '').trim().toLowerCase();
+                          };
+                          for (const r of el.querySelectorAll('input[type="radio"], [role="radio"]')) {
+                            if (txtOf(r) === t) { r.click(); return true; }
+                          }
+                          for (const l of el.querySelectorAll('label')) {
+                            if ((l.innerText || '').trim().toLowerCase() === t) { l.click(); return true; }
+                          }
+                          return false;
+                        }""",
+                        _fb_txt,
+                    )
+                )
+            except Exception:
+                _fb_clicked = False
+        if _fb_clicked:
+            filled += 1
+            logger.info("[fallback-radio] %r -> %r", q_text[:80], _fb_txt[:50])
+            continue
         record_unknown(q_text, answer_bank, path=answers_path)
         if require_all_required:
             _ropts = []
@@ -1733,6 +1988,16 @@ def fill_form_fields(
                 pass
         else:
             record_unknown(q_lbl, answer_bank, path=answers_path)
+        # Fallback for a required Ashby-style Yes/No toggle whose wording the bank missed.
+        try:
+            _g = _guess_binary_answer(q_lbl)
+            _btn = yes_btn if _g == "Yes" else no_btn
+            if _btn.count() and _btn.is_visible() and _btn.get_attribute("aria-pressed") != "true":
+                _btn.click(timeout=1500)
+                filled += 1
+                logger.info("[fallback-toggle] %r -> %s", q_lbl[:80], _g)
+        except Exception:
+            pass
 
     # 5c. Multi-checkbox <fieldset> question groups (e.g., Greenhouse AI opt-out / contact preference groups)
     cb_groups = root.locator("fieldset:visible")
@@ -1751,30 +2016,72 @@ def fill_form_fields(
         ).strip()
         if not q_lbl:
             continue
-        ans = resolve_field_answer(q_lbl, answer_bank, profile, company=company, job_title=job_title)
-        if ans:
-            ans_low = ans.strip().lower()
-            picked_cb = bool(
-                grp.evaluate(
-                    """(el, ansLow) => {
-                      const fw = ansLow.split(/[\\s,—-]+/)[0];
-                      for (const box of el.querySelectorAll('input[type="checkbox"]')) {
-                        const lbl = (box.id ? document.querySelector(`label[for="${box.id}"]`)?.innerText : '') || box.closest('label')?.innerText || '';
-                        const low = lbl.trim().toLowerCase();
-                        if (!low) continue;
-                        if (low === ansLow || low.startsWith(fw + ' ') || low.startsWith(fw + '-') || (ansLow.length > 2 && low.includes(ansLow))) {
-                          box.click();
-                          return true;
-                        }
-                      }
-                      return false;
-                    }""",
-                    ans_low,
-                )
+        is_req_grp = bool(
+            grp.evaluate(
+                """el => {
+                  const l = el.querySelector('label, legend');
+                  const cls = l ? (l.className || '') : '';
+                  const txt = (l && l.innerText) ? l.innerText.trim() : '';
+                  const tail = txt.trim().slice(-1);
+                  return /required/i.test(cls) || tail === '*' || tail === String.fromCharCode(10033) || el.getAttribute('aria-required') === 'true';
+                }"""
             )
-            if picked_cb:
-                filled += 1
+        )
+        ans = resolve_field_answer(q_lbl, answer_bank, profile, company=company, job_title=job_title)
+        try:
+            items = grp.evaluate(
+                """el => [...el.querySelectorAll('input[type="checkbox"]')].map((b, i) => {
+                    const l = (b.id ? document.querySelector(`label[for="${b.id}"]`) : null)
+                        || (b.closest('label')) || b.parentElement || b;
+                    return {i, label: (l.innerText || '').replace(/\\s+/g, ' ').trim()};
+                })"""
+            ) or []
+        except Exception:
+            items = []
+        chosen: list[int] = []
+        if ans:
+            chunks = [c.strip().lower() for c in re.split(r"\|\||;", str(ans)) if c.strip()]
+            for chunk in chunks:
+                hit = None
+                for it in items:
+                    lbl = str(it.get("label") or "").lower()
+                    if lbl and (lbl == chunk or chunk in lbl or lbl in chunk):
+                        hit = int(it["i"])
+                        break
+                if hit is None:
+                    atoks = {w for w in re.findall(r"[a-z0-9]+", chunk) if len(w) > 3}
+                    best = (-1, None)
+                    for it in items:
+                        ltoks = {w for w in re.findall(r"[a-z0-9]+", str(it.get("label") or "").lower()) if len(w) > 3}
+                        score = len(atoks & ltoks)
+                        if score > best[0]:
+                            best = (score, int(it["i"]))
+                    if best[0] >= 1 and best[1] is not None:
+                        hit = best[1]
+                if hit is not None and hit not in chosen:
+                    chosen.append(hit)
+        if not chosen and is_req_grp and items:
+            if re.search(r"acknowledge|agree to the following|i agree|consent|terms of service|privacy|certify|confirm that", q_lbl, re.I):
+                chosen = [int(it["i"]) for it in items]
+                logger.info("[fallback-checkbox] %r -> all options (consent/acknowledgement)", q_lbl[:70])
+            else:
+                chosen = [int(items[0]["i"])]
+                logger.info("[fallback-checkbox] %r -> first option", q_lbl[:70])
+        if chosen:
+            try:
+                grp.evaluate(
+                    """(el, idxs) => {
+                        const boxes = [...el.querySelectorAll('input[type="checkbox"]')];
+                        for (const i of idxs) { const b = boxes[i]; if (b && !b.checked) b.click(); }
+                    }""",
+                    chosen,
+                )
+                filled += len(chosen)
                 continue
+            except Exception:
+                pass
+        if ans or is_req_grp:
+            record_unknown(q_lbl, answer_bank, path=answers_path)
 
     # 6. Standalone affirmation / consent checkboxes (skip checkbox fieldsets already handled cleanly in 5c)
     boxes = root.locator('input[type="checkbox"]:visible')

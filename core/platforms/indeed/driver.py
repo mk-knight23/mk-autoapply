@@ -1113,7 +1113,9 @@ def _is_submitted(page: Page, baseline: SubmissionBaseline | None = None) -> boo
                 return True
         txt = (page.evaluate("() => (document.body && document.body.innerText) ? document.body.innerText.slice(0, 2500) : ''") or "")
         confirm_rx = re.compile(
-            r"(your application has been submitted|application submitted|you've applied to|you have applied to)",
+            r"(your application has been submitted|application submitted|application successfully submitted|"
+            r"thanks? (?:you )?for applying|application received|you've applied to|you have applied to|"
+            r"application sent(?: successfully)?)",
             re.I,
         )
         matches = {m.casefold() for m in confirm_rx.findall(txt)}
@@ -1122,6 +1124,32 @@ def _is_submitted(page: Page, baseline: SubmissionBaseline | None = None) -> boo
         return bool(matches)
     except Exception:
         return False
+
+
+def _wait_for_submission_confirmation(
+    page: Page,
+    baseline: "SubmissionBaseline | None" = None,
+    preexisting_pages: set | None = None,
+    *,
+    timeout_s: float = 8.0,
+) -> bool:
+    """Poll briefly for SmartApply's confirmation screen (React transitions can lag).
+
+    A single 2.5 s check reported real submissions as ``modal_incomplete_after_submit`` when
+    the confirmation text rendered later; this bounded poll costs at most timeout_s and
+    returns True as soon as any owned tab shows the confirmation.
+    """
+
+    deadline = time.time() + max(0.0, float(timeout_s))
+    while True:
+        if _is_submitted_anywhere(page, baseline=baseline, preexisting_pages=preexisting_pages):
+            return True
+        if time.time() >= deadline:
+            return False
+        try:
+            page.wait_for_timeout(700)
+        except Exception:
+            return False
 
 
 def _dismiss_portal_overlays(page: Page) -> None:
@@ -1339,8 +1367,7 @@ def apply_to_job(
                         "company": company,
                     }
                 submit_clicked = True
-                page.wait_for_timeout(2500)
-                if _is_submitted_anywhere(page, baseline=submit_baseline, preexisting_pages=submit_pages):
+                if _wait_for_submission_confirmation(page, submit_baseline, submit_pages):
                     evidence.save_submission_evidence(page, market_url, "indeed", "indeed_submitted")
                     return {"status": "submitted", "reason": "", "application_id": job_id, "url": market_url, "company": company}
                 if is_blocked(page):
@@ -1439,7 +1466,11 @@ def search_jobs(
             base_url=base_url,
         )
         page.goto(url, wait_until="domcontentloaded", timeout=30000)
-        page.wait_for_timeout(1400)
+        page.wait_for_timeout(1200)
+        try:
+            page.wait_for_selector("[data-jk]", timeout=6000)
+        except Exception:
+            pass
         if is_blocked(page):
             logger.warning("Indeed block detected while scraping %s", url)
             break
@@ -1509,11 +1540,18 @@ def apply_from_search_pages(
     on_result: Callable[[dict[str, Any]], None] | None = None,
     wait_fn: Callable[[], float] | None = None,
     csv_path: str | Path = "applications.csv",
+    checkpoint_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Traverse Indeed split-pane search cards and run dry-run or live SmartApply submissions."""
     bank = answer_bank if answer_bank is not None else {}
     prof = profile or {}
     seen = set(already_ids or set())
+    from core.common import page_recovery
+
+    _ckpt = page_recovery.PageCheckpoint(
+        checkpoint_path or "logs/indeed_checkpoint.json", platform="indeed"
+    )
+    seen |= _ckpt.skip_ids()
     counts: dict[str, int] = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
     blocked_reason = ""
     processed = 0
@@ -1540,7 +1578,11 @@ def apply_from_search_pages(
             )
             logger.info("Indeed split-pane search [%s p.%d]: %s", kw, page_num, search_url)
             page.goto(search_url, wait_until="domcontentloaded", timeout=30000)
-            page.wait_for_timeout(1600)
+            page.wait_for_timeout(1400)
+            try:
+                page.wait_for_selector("[data-jk]", timeout=6500)
+            except Exception:
+                pass
 
             if is_blocked(page):
                 blocked_reason = "captcha_or_cloudflare"
@@ -1552,6 +1594,15 @@ def apply_from_search_pages(
 
             card_loc = page.locator("[data-jk]")
             card_count = card_loc.count()
+            if card_count == 0:
+                # Listing cards occasionally hydrate late (lazy React render); retry once before moving on.
+                page.wait_for_timeout(2500)
+                try:
+                    page.wait_for_selector("[data-jk]", timeout=4000)
+                except Exception:
+                    pass
+                card_loc = page.locator("[data-jk]")
+                card_count = card_loc.count()
             if card_count == 0:
                 logger.info("No cards on Indeed [%s p.%d]; moving to next query.", kw, page_num)
                 break
@@ -1611,6 +1662,7 @@ def apply_from_search_pages(
                             on_result(res)
                         continue
 
+                    _ckpt.mark(jk, "in_progress", title=title, company=company, url=view_url)
                     _dismiss_portal_overlays(page)
                     click_target = page.locator(f'a[data-jk="{jk}"]').first
                     if click_target.count() == 0:
@@ -1793,6 +1845,7 @@ def apply_from_search_pages(
                         wait_fn()
 
                     apply_tab = page.context.new_page()
+                    _pre_apply_pages = set(page.context.pages)
                     keep_tab = False
                     try:
                         apply_res = apply_to_job(
@@ -1817,9 +1870,17 @@ def apply_from_search_pages(
                                 apply_tab.close()
                             except Exception:
                                 pass
+                            # Close any popup apply tab opened while submitting this job.
+                            for _stray in list(page.context.pages):
+                                if _stray not in _pre_apply_pages and _stray is not page:
+                                    try:
+                                        _stray.close()
+                                    except Exception:
+                                        pass
 
                     st = str(apply_res.get("status") or "failed")
                     rsn = str(apply_res.get("reason") or "")
+                    _ckpt.mark(jk, st, title=title, company=company, url=view_url, reason=rsn)
                     res = {
                         "job_id": jk,
                         "title": title,
@@ -1839,6 +1900,25 @@ def apply_from_search_pages(
                     if st == "awaiting_submit" and counts.get("awaiting_submit", 0) >= int(assisted_batch):
                         return _result_payload()
                 except Exception as exc:
+                    verdict = page_recovery.classify_item_exception(exc)
+                    if verdict["action"] != "failed":
+                        # A closed page/browser is not an application failure:
+                        # stop the run and leave the item + remainder pending.
+                        _jk = jk if "jk" in locals() else ""
+                        _loss = page_recovery.page_loss_kind(page)
+                        if _jk:
+                            _ckpt.mark(
+                                _jk, "page_closed",
+                                title=title if "title" in locals() else "",
+                                company=company if "company" in locals() else "",
+                                reason=verdict["reason"],
+                            )
+                        blocked_reason = "browser_closed" if _loss != "tab_closed" else "page_closed"
+                        logger.warning(
+                            "Indeed %s mid-run — stopping without marking the remaining items failed.",
+                            blocked_reason,
+                        )
+                        return _result_payload()
                     processed += 1
                     counts["failed"] += 1
                     if on_result:

@@ -1,0 +1,82 @@
+{
+  "adaptive_routing": {
+    "browser_launches_dynamic": 1,
+    "browser_launches_static": 0,
+    "cases": {
+      "dynamic_hydrate": {
+        "engine_launches_per_discover": 1,
+        "fallback_jobs": 4,
+        "fallback_used": true,
+        "jobs": 4,
+        "p50_sec": 1.215,
+        "provider": "lightweight_browser",
+        "selected_provider": "scrapling"
+      },
+      "static_board": {
+        "engine_launches_per_discover": 0,
+        "fallback_jobs": 0,
+        "fallback_used": false,
+        "jobs": 6,
+        "p50_sec": 0.004,
+        "provider": "scrapling",
+        "selected_provider": "scrapling"
+      }
+    },
+    "repeats": 2,
+    "status": "ok"
+  },
+  "fetch_and_dispatch": {
+    "browser_launches": 0,
+    "dispatcher_scaling": {
+      "concurrency_1": {
+        "max_inflight": 1,
+        "p50_sec": 0.0965,
+        "p95_sec": 0.1217,
+        "repeats": 3,
+        "success": 16,
+        "urls": 16
+      },
+      "concurrency_4": {
+        "max_inflight": 4,
+        "p50_sec": 0.0321,
+        "p95_sec": 0.0376,
+        "repeats": 3,
+        "success": 16,
+        "urls": 16
+      }
+    },
+    "fetch_json_feed": {
+      "mean_jobs": 2,
+      "p50_ms": 6.06,
+      "p95_ms": 10.18,
+      "requests": 20
+    }
+  },
+  "generated_at": "2026-12-24T20:39:52+0530",
+  "host": "darwin",
+  "parse": {
+    "browser_launches": 0,
+    "cold_extract_jobs": 2,
+    "errors": 0,
+    "fixture": "tests/fixtures/discovery/board_v1.html",
+    "jobs_extracted_per_page": 2,
+    "p50_sec_per_page": 0.000586,
+    "p95_sec_per_page": 0.001247,
+    "pages_per_run": 100,
+    "pages_per_sec": 1283.3,
+    "peak_rss_mb": 54.2,
+    "repeats": 3,
+    "rss_after_mb": 54.2,
+    "rss_before_mb": 53.9,
+    "stdlib_regex_ms_per_page": 0.006027
+  },
+  "python": "3.12.16",
+  "shared_catalog_model": {
+    "boards": 16,
+    "candidates": 10,
+    "note": "Request-count arithmetic from the shared catalog design; browser launches are 0 in both cases (browserless discovery).",
+    "per_candidate_requests": 160,
+    "reduction_pct": 90.0,
+    "shared_refresh_requests": 16
+  }
+}

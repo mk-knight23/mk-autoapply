@@ -55,7 +55,7 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ("School", "Undergraduate Institution", "What is your highest level of education completed?"),
     ),
     (
-        re.compile(r"\b(desired salary|desired compensation|salary expectation\w*|salary range|salary requirement\w*|compensation expectation\w*|annual.*salary|total compensation|target compensation|current pay expectation|expected compensation|compensation range|please enter the amount|monthly compensation|gross .* compensation)\b", re.I),
+        re.compile(r"\b(desired salary|desired compensation|salary expectation\w*|salary range|salary requirement\w*|compensation expectation\w*|annual.*salary|yearly salary|expected yearly|salary for (?:this|the) role|total compensation|target compensation|current pay expectation|expected compensation|compensation range|please enter the amount|monthly compensation|gross .* compensation)\b", re.I),
         ("What is your expected salary?", "Desired Salary"),
     ),
     (
@@ -123,7 +123,7 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ("Are you willing to relocate?", "Are you open to relocation?"),
     ),
     (
-        re.compile(r"\b(travel|of travel)\b", re.I),
+        re.compile(r"\b(what % of travel|what percentage of travel|percent(?:age)? of travel|% of travel|travel percentage|travel requirement percentage|what level of travel|level of travel are you)\b", re.I),
         ("What % of travel are you open to?",),
     ),
     (
@@ -457,6 +457,339 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         re.compile(r"\b(target salary|payment expectations for this role)\b", re.I),
         ("What is your target salary?", "What is your expected salary?"),
     ),
+    # --- 2026-12-23 mass-apply coverage (canonical answers added to the bank) ---
+    (
+        re.compile(r"\b(earliest (?:date )?(?:you )?(?:can )?(?:join|start|available)|date you can join|when can you join|available to join|start date)\b", re.I),
+        ("When can you start?", "What is the earliest date you can join us?"),
+    ),
+    (
+        re.compile(r"\b(family member|family members|relatives?|relative of|related to anyone)\b.{0,80}\b(employ|work|work for)|family members? (?:are )?(?:currently )?employed|\bany relatives?\b", re.I),
+        ("Are any of your family members currently employed by this company?",),
+    ),
+    (
+        re.compile(r"\b(do you agree|i agree|data consent|application consent|i consent|consent to (?:be|the|receive|process|store)|authorize the company to text|permission to contact me via text|contact me via (?:text|sms)|text message regarding my interest|i confirm that all information|i certify that|information i have provided is true)\b", re.I),
+        ("Data Consent",),
+    ),
+    (
+        re.compile(r"\bhow did you (?:hear|notice|find|learn) about\b|\bhow did you hear of\b|\bhow did you (?:notice|find) (?:this|the) (?:job|position|role|opportunity)\b", re.I),
+        ("How did you hear about us?",),
+    ),
+    (
+        re.compile(r"\b(hourly expectation|hourly pay|hourly rate|expected hourly)\b", re.I),
+        ("Expected Hourly Rate", "Expected hourly rate on W2?"),
+    ),
+    (
+        re.compile(r"\b(desired pay|pay for this role|desired base salary|current annual ctc|annual ctc|total compensation expectations|compensation expectations|ctc)\b", re.I),
+        ("What is your expected salary?", "Desired Salary"),
+    ),
+    (
+        re.compile(r"\b(have|hold).{0,40}\bclearance\b|\b(top secret|top-secret|cbp clearance|security clearance)\b", re.I),
+        ("Do you hold an active security clearance?", "Do you hold any security clearance?"),
+    ),
+    (
+        re.compile(r"\bph d\b|\bphd\b|\bdoctorate\b|\bdoctoral\b", re.I),
+        ("Do you have a PhD?",),
+    ),
+    (
+        re.compile(r"\bdrug (?:screen|screening|test)\b", re.I),
+        ("Are you willing to participate in pre-employment drug screening?",),
+    ),
+    (
+        re.compile(r"\b(meet all the qualifications|meet all qualifications|meet the qualifications|qualifications in the position)\b", re.I),
+        ("Do you meet all the qualifications for this role?",),
+    ),
+    (
+        re.compile(r"\b(advertising agency experience|crm or dealership|dealership management|automotive dealership)\b", re.I),
+        ("Do you have experience with CRM or dealership management systems?", "Do you have advertising agency experience?"),
+    ),
+    (
+        re.compile(r"\b(contingent upon an in person meeting|in person meeting no later than the first day)\b", re.I),
+        ("This role is contingent upon an in-person meeting no later than the first day of employment. The company will cover necessary travel costs per company policy.",),
+    ),
+    (
+        re.compile(r"\bexcited to be in person|in person in new york city|5 days a week\b.{0,25}\b(office|in person)\b", re.I),
+        ("Are you excited to be in-person in New York City 5 days a week?",),
+    ),
+    (
+        re.compile(r"\b(what is it about .* made you apply|what made you apply|why are you applying|what about this role.*aligns|aligns with what you re looking for|what interests you about (?:working|this)|made you want to join|caught your attention|what attracted you|why do you want to join|why this role|why n8n)", re.I),
+        ("What interests you about working for this company?", "Why do you want to work here?"),
+    ),
+    (
+        re.compile(r"\bcurrently employed by,? or have you previously been employed by\b|\bcurrent or former employee\b|\bpreviously been employed by\b|\bcurrently work(?:ing)? for\b|\bare you (?:a )?current\b.{0,90}\bemployee\b", re.I),
+        ("Are you a current or former employee of this company?", "Have you ever worked for this company before?"),
+    ),
+    (
+        re.compile(r"\bwhere are you currently working\b|\bwhere do you currently work\b", re.I),
+        ("Where are you currently working?",),
+    ),
+    (
+        re.compile(r"\bcurrent permanent address\b|\bpermanent address\b|\bcurrent address\b|\bmailing address\b", re.I),
+        ("Address", "Mailing Address"),
+    ),
+    (
+        re.compile(r"\blegal(?:ly)? (?:of )?age\b.{0,60}\btrue,? correct\b|\bdeclare that i am\b|\binformation provided about my citizenship\b", re.I),
+        ("Data Consent",),
+    ),
+    (
+        re.compile(r"\b(willing to meet the travel|travel expectations for this position|meet the travel expectations)\b", re.I),
+        ("Are you willing to meet the travel expectations for this position?",),
+    ),
+    (
+        re.compile(r"\bprovide previous employment details\b|\bif yes,? please provide.{0,40}details\b", re.I),
+        ("If Yes, please provide previous employment details. Type N/A if not applicable.",),
+    ),
+    (
+        re.compile(r"\b1 1 mentorship|mentorship model\b", re.I),
+        ("Were you previously a part of our 1-1 mentorship model?",),
+    ),
+    (
+        re.compile(r"\b(include 2 3 links|2 3 links to|hack the box|tryhackme|similar profile link)\b", re.I),
+        ("Please include 2-3 links to published research, talks, demo videos, articles or other relevant work.", "Hack The Box, TryHackMe or other similar profile link"),
+    ),
+    (
+        re.compile(r"\byears of experience do you have leading\b|\bleading enterprise applications\b", re.I),
+        ("How many years of experience do you have leading Enterprise Applications or IT organizations?",),
+    ),
+    (
+        re.compile(r"\b(are you legally allowed to work at the location|legally allowed to work at the location)\b", re.I),
+        ("Are you legally allowed to work at the location you are applying for?",),
+    ),
+    (
+        re.compile(r"\b(us state bar|state bar)\b", re.I),
+        ("Are you a member of at least 1 US state bar?",),
+    ),
+    (
+        re.compile(r"\b(legal authorization to work|legally authori[sz]ed to work|authori[sz]ation to work|authori[sz]ed to work|legal right to work|right to work|legally allowed to work)\b", re.I),
+        ("Are you authorized to work in the US?", "Are you legally authorized to work in the United States?"),
+    ),
+    (
+        re.compile(r"\b(can you code|can you program|do you code|programming in (?:python|java|javascript|typescript|go|sql))\b", re.I),
+        ("Can you code in Python?",),
+    ),
+    (
+        re.compile(r"\b(residing within the eu|reside in the eu|residing in the eu|residing in europe)\b", re.I),
+        ("Are you currently residing within the EU?",),
+    ),
+    (
+        re.compile(r"\b(chosen name|preferred name|name you go by)\b", re.I),
+        ("Chosen Name",),
+    ),
+    (
+        re.compile(r"\b(worked at .{0,60}(?:as an employee|as a contractor)|previously worked at|previously been employed by .{0,60}(?:employee|contractor))\b", re.I),
+        ("Are you a current or former employee of this company?",),
+    ),
+    (
+        re.compile(r"\b(most impressive thing (?:you have|you ve|you) done|most impressive (?:project|achievement)|proudest (?:project|achievement))\b", re.I),
+        ("What is the most impressive thing you’ve done in your career?",),
+    ),
+    (
+        re.compile(r"\b(preferred office location|preferred work location|office location preference|preferred location)\b", re.I),
+        ("What is your preferred office location?",),
+    ),
+    (
+        re.compile(r"\b(hands on (?:generative ai|genai|llm|large language model)|generative ai development and evaluation|genai development experience|hands on llm experience)\b", re.I),
+        ("Do you have hands-on generative AI development experience?",),
+    ),
+    (
+        re.compile(r"\b(available to work full time for \d+ weeks|full time for \d+ weeks in summer|summer 20\d\d internship|available.*for.*summer 20\d\d)\b", re.I),
+        ("Are you available to work full-time for 12 weeks in Summer 2027?",),
+    ),
+    (
+        re.compile(r"\b(procurement or contract award|contract award activities|procurement activities involving)\b", re.I),
+        ("Have you been involved in procurement or contract award activities involving a government employee or official?",),
+    ),
+    (
+        re.compile(r"\b(have you ever been affiliated with|affiliated with .* or .* inc|are you affiliated with)\b", re.I),
+        ("Have you ever been affiliated with this company?",),
+    ),
+    (
+        re.compile(r"\b(in what cities are you available to work|what cities are you available|available to work in (?:which|what) cities)\b", re.I),
+        ("In what cities are you available to work?",),
+    ),
+    (
+        re.compile(r"\b(legal resident of (?:the )?united states|are you a legal resident of (?:the )?us)\b", re.I),
+        ("Are you a legal resident of the United States?",),
+    ),
+    (
+        re.compile(r"\b(valid driver'?s licen[cs]e|driver'?s licen[cs]e)\b", re.I),
+        ("Do you have a valid driver's license?",),
+    ),
+    (
+        re.compile(r"\b(review,? test,? debug|ai generated code|maintain ai generated code)\b", re.I),
+        ("Do you have experience reviewing, testing, debugging and maintaining AI-generated code?",),
+    ),
+    (
+        re.compile(r"\b(racial or ethnic|ethnicity or race|gender identity|veteran status|disability status|self identify|race or ethnicity)\b", re.I),
+        ("What is your race or ethnicity?",),
+    ),
+    (
+        re.compile(r"^\s*(?:ethnicity|race)\s*$", re.I),
+        ("Ethnicity",),
+    ),
+    (
+        re.compile(r"\b(7b parameter|three candidate fine-tuned checkpoints|which one performs best in production|legacy model currently in production)\b", re.I),
+        ("Model evaluation question",),
+    ),
+    (
+        re.compile(r"\b(personal/familial relationships|personal or familial relationships|outside business activities|outside activities that you wish)\b", re.I),
+        ("Robinhood relationships/outside activities",),
+    ),
+    (
+        re.compile(r"\b(are you a currently .* employee|are you currently (?:an? )?employee of|are you a current employee of)\b", re.I),
+        ("Are you a current employee of this company?",),
+    ),
+    (
+        re.compile(r"\b(start date month|month you started|employment start month)\b", re.I),
+        ("Start date month",),
+    ),
+    (
+        re.compile(r"\b(end date month|month you ended|employment end month)\b", re.I),
+        ("End date month",),
+    ),
+    (
+        re.compile(r"\b(legal age to work|of legal age|at least 18 years|minimum age requirement)\b", re.I),
+        ("Are you of legal age to work?",),
+    ),
+    (
+        re.compile(r"\b(related to a current .* employee|name and relationship|being related to a current|specify name and relationship)\b", re.I),
+        ("Related to a current employee (name and relationship)",),
+    ),
+    (
+        re.compile(r"^\s*(?:what is your )?(?:sex|gender)\s*$", re.I),
+        ("Sex",),
+    ),
+    (
+        re.compile(r"\b(race or ethnicity|what is your race|racial or ethnic|race/ethnicity)\b", re.I),
+        ("What is your race or ethnicity?",),
+    ),
+    (
+        re.compile(r"\b(whatsapp messages|opt in to receive .*messages|opt-in to receive .*messages|receive whatsapp)\b", re.I),
+        ("Do you opt-in to receive recruiting WhatsApp messages?",),
+    ),
+    (
+        re.compile(r"\b(have you ever.{0,60}(?:working at|worked (?:at|for)|been employed|employed by)|have you been employed|otherwise engaged,? by|are you currently working at|currently working at .{0,60} or (?:are you )?(?:have you))\b", re.I),
+        ("Have you ever worked for this company?",),
+    ),
+    (
+        re.compile(r"\b(any deadlines we should be aware|deadlines? (?:we|you) should be aware|notice period deadline|upcoming deadlines|do you have any deadlines)\b", re.I),
+        ("Do you have any deadlines we should be aware of?",),
+    ),
+    (
+        re.compile(r"\b(citizen or legal permanent resident of cuba|export control laws|countries of which you are a citizen|citizen or legal permanent resident of (?:cuba|iran|north korea))\b", re.I),
+        ("Are you a citizen or legal permanent resident of Cuba, Iran, North Korea, Syria or Ukraine (Crimea region)?",),
+    ),
+    (
+        re.compile(r"\b(do you know anyone (?:currently )?at|know anyone currently at|do you know anyone at)\b", re.I),
+        ("Do you know anyone currently at this company?",),
+    ),
+    (
+        re.compile(r"\b(provide documentation reflecting|documentation reflecting the education|education and employment history listed|verify your education and employment)\b", re.I),
+        ("If requested, would you be able to provide documentation reflecting the education and employment history listed on your resume?",),
+    ),
+    (
+        re.compile(r"\b(flexibility to work from|pacific time in order to support|accommodate this schedule|7:00 am to 10:00 am pacific)\b", re.I),
+        ("Are you able to accommodate this schedule?",),
+    ),
+    (
+        re.compile(r"\b(family members? / relatives|relatives or personal relationships|personal relationships at .* or at any|family members or personal relationships)\b", re.I),
+        ("Do you have any family members or personal relationships at this company?",),
+    ),
+    (
+        re.compile(r"\b(open to working \d+ days onsite|days onsite in one of our|onsite in one of our central|one of our central offices)\b", re.I),
+        ("Are you open to working onsite in one of our offices?",),
+    ),
+    (
+        re.compile(r"\b(residency status in singapore)\b", re.I),
+        ("Residency Status in Singapore",),
+    ),
+    (
+        re.compile(r"\b(job authorization status in the us|work authorization status in the us|authorization status in the us)\b", re.I),
+        ("US work authorization status",),
+    ),
+    (
+        re.compile(r"\b(what time zone are you based in|time zone are you based)\b", re.I),
+        ("What time zone are you based in?",),
+    ),
+    (
+        re.compile(r"\b(which ai powered development tools|ai-powered development tools have you used|ai powered development tools have you used)\b", re.I),
+        ("AI dev tools essay",),
+    ),
+    (
+        re.compile(r"\b(which requests to address first|several technology-related requests|how would you determine which requests)\b", re.I),
+        ("Request prioritization essay",),
+    ),
+    (
+        re.compile(r"\b(ml training and evaluation pipeline|building ml training and evaluation)\b", re.I),
+        ("ML training and evaluation pipeline essay",),
+    ),
+    (
+        re.compile(r"\b(agree to privacy policy|privacy policy & terms of service|privacy policy and terms of service)\b", re.I),
+        ("Do you agree to the privacy policy and terms of service?",),
+    ),
+    (
+        re.compile(r"\b(years have you spent in roles focusing|enterprise apps,? business systems,? or automation)\b", re.I),
+        ("How many years of experience do you have in enterprise apps, business systems, or automation?",),
+    ),
+    (
+        re.compile(r"\b(complete your most recent degree|most recent degree|when did you,? or will you,? complete)\b", re.I),
+        ("Most recent degree completion date",),
+    ),
+    (
+        re.compile(r"\b(align with your compensation expectations|base salary for this role is|does this align with your compensation)\b", re.I),
+        ("Does the base salary align with your compensation expectations?",),
+    ),
+    (
+        re.compile(r"\b(travel regularly between|travel regularly between our|regularly between our .* locations)\b", re.I),
+        ("Are you able to travel regularly between our office locations?",),
+    ),
+    (
+        re.compile(r"\b(have you led a project|led a project,? and not simply|led a project and not)\b", re.I),
+        ("Have you led a project, and not simply been a member of the team?",),
+    ),
+    (
+        re.compile(r"\b(experience with healthcare or clinical|healthcare or clinical environments)\b", re.I),
+        ("Healthcare or clinical experience",),
+    ),
+    (
+        re.compile(r"\b(first generation professional|identify as a first generation|first-generation (?:college )?professional)\b", re.I),
+        ("First-generation professional status",),
+    ),
+    (
+        re.compile(r"\b(outside business activit|outside business interests|advisory,? consulting,? or board roles)\b", re.I),
+        ("Outside business activities",),
+    ),
+    (
+        re.compile(r"\b(microsoft copilot studio|power automate,? power platform|azure openai,? and azure ai search|power platform,? azure openai)\b", re.I),
+        ("Microsoft Power Platform experience",),
+    ),
+    (
+        re.compile(r"\b(where did you learn about|learn about .*\?|where did you first hear)\b", re.I),
+        ("How did you hear about us?",),
+    ),
+    (
+        re.compile(r"\b(do you have any publications|do you have publications|any publications\?)\b", re.I),
+        ("Do you have publications?",),
+    ),
+    (
+        re.compile(r"\b(url to past written publications|written publications that you|publications that you have created|links? to (?:your )?publications)\b", re.I),
+        ("Publication links",),
+    ),
+    (
+        re.compile(r"\b(type of employment visa sponsorship|visa sponsorship you require|what type of visa sponsorship)\b", re.I),
+        ("Visa sponsorship type",),
+    ),
+    (
+        re.compile(r"\b(clean driving record|valid driving record)\b", re.I),
+        ("Do you have a clean driving record?",),
+    ),
+    (
+        re.compile(r"\b(undergrad school|listed your undergrad|undergraduate school.*resume)\b", re.I),
+        ("Have you listed your undergrad school(s) in your resume?",),
+    ),
+    (
+        re.compile(r"\b(interview recording consent|consent to (?:record|recording).*interview|recording of (?:the |my )?interview)\b", re.I),
+        ("Interview Recording Consent",),
+    ),
 )
 
 
@@ -603,5 +936,16 @@ def record_unknown(
 
     answers[question.strip()] = ""
     if path:
+        # Merge any curated answers written to disk by other runs while this pass was alive,
+        # so a worker's end-of-pass save never clobbers manually added answer-bank entries.
+        try:
+            disk = load_answers(path)
+        except Exception:
+            disk = {}
+        for k, v in disk.items():
+            if str(v or "").strip():
+                answers[k] = v
+            elif k not in answers:
+                answers[k] = v
         save_answers(answers, path=path)
     return True

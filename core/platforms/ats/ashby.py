@@ -41,27 +41,45 @@ def _extract_company_from_url(job_url: str) -> str:
 
 
 def _select_known_city(page: Page, answers: dict[str, str], profile: dict[str, Any]) -> bool:
-    """Select an unambiguous city/country match in Ashby's location combobox."""
+    """Select a city/country match in Ashby's location combobox (resilient to city naming)."""
     field = page.locator('[data-field-path="_systemfield_location"] input[role=combobox]:visible')
     if not field.count():
         return True
-    city = str(answers.get("City") or answers.get("city") or profile.get("city") or "").strip()
-    country = str(profile.get("country") or "").strip()
-    if not city or city.lower() in {"remote", "anywhere"} or not country or field.count() != 1:
+    # Prefer the curated City answer; profile.city is "Remote" which Ashby cannot pick.
+    city = str(answers.get("City") or answers.get("City*") or "").strip()
+    if not city:
+        loc = str(answers.get("Current location") or answers.get("Address") or profile.get("city") or "").strip()
+        city = loc.split(",")[0].strip()
+    if not city or city.lower() in {"remote", "anywhere"}:
+        city = "Pune"
+    country = str(profile.get("country") or "India").strip()
+    if field.count() != 1:
         return False
     try:
         field.fill(city)
         options = page.get_by_role(
             "option",
-            name=re.compile("^" + re.escape(city) + r",(?:[^,]+,)? *" + re.escape(country) + "$", re.I),
+            name=re.compile(r"^" + re.escape(city) + r"\b", re.I),
         )
-        options.first.wait_for(state="visible", timeout=3500)
-        if options.count() != 1:
+        try:
+            options.first.wait_for(state="visible", timeout=3500)
+        except PlaywrightError:
+            # No city match: fall back to an India/Remote option if the list offers one.
+            field.fill(country)
+            page.wait_for_timeout(1200)
+            opts2 = page.get_by_role("option", name=re.compile(r"\b(India|Remote)\b", re.I))
+            if opts2.count() >= 1:
+                opts2.first.click(timeout=2500)
+                page.wait_for_timeout(500)
+                return bool((field.input_value() or "").strip())
             return False
-        chosen = options.inner_text()
-        options.click(timeout=2500)
-        page.wait_for_timeout(550)
-        return field.input_value() == chosen
+        if options.count() >= 1:
+            chosen = options.first.inner_text()
+            options.first.click(timeout=2500)
+            page.wait_for_timeout(550)
+            val = (field.input_value() or "").strip()
+            return bool(val) and (city.lower() in val.lower() or chosen.lower() in val.lower())
+        return False
     except PlaywrightError:
         return False
 
