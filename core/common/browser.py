@@ -187,6 +187,70 @@ def _ensure_page_target(port: int | None = None) -> None:
         record_suppressed("core.common.browser._ensure_page_target", _suppressed_exc)
 
 
+def _tab_manager(port: int | None = None, profile_dir: str = "./user_data"):
+    """Best-effort TabManager for the current working root (None when unavailable)."""
+    try:
+        from core.browser.tab_manager import get_tab_manager
+
+        return get_tab_manager(os.environ.get("MK_TAB_STATE_ROOT") or os.getcwd(), port=port)
+    except Exception:
+        return None
+
+
+def _managed_pick_or_open(
+    context: BrowserContext,
+    *,
+    tab_domain: str | None,
+    new_tab: bool,
+    port: int | None,
+    profile_dir: str,
+) -> tuple[Page, bool, str, bool]:
+    """Acquire a page through the TabManager when available; returns (page, created, tab_id, reused).
+
+    Admission is enforced *before* opening a new tab; a registry-proven IDLE reusable tab is
+    preferred. Unregistered pages are never reused or closed (no URL-only ownership proof).
+    """
+    mgr = _tab_manager(port, profile_dir)
+    purpose = "application" if tab_domain else "regular"
+    if mgr is not None and not new_tab and tab_domain:
+        try:
+            page, tid = mgr.claim_reuse(context=context, tab_domain=tab_domain)
+        except Exception:
+            page, tid = None, ""
+        if page is not None and tid:
+            try:
+                mgr.mark_active(tid, stage="in_use", platform=tab_domain or "")
+            except Exception:
+                pass
+            return page, False, tid, True
+    if mgr is not None:
+        try:
+            allowed, _reason = mgr.admit_new_tab(purpose)
+            if not allowed:
+                # Release completed/expired tabs, then retry admission once.
+                mgr.close_completed_tabs()
+                mgr.close_abandoned_tabs()
+                allowed, reason = mgr.admit_new_tab(purpose)
+                if not allowed:
+                    raise RuntimeError(f"tab limit reached ({reason}); refusing to open a new tab")
+        except RuntimeError:
+            raise
+        except Exception:
+            pass  # fail-open: registry trouble must never block an application
+    page, created = _pick_or_open_tab(
+        context,
+        tab_domain=None if mgr is not None else tab_domain,
+        new_tab=True if mgr is not None else new_tab,
+    )
+    tid = ""
+    if mgr is not None and created:
+        try:
+            tid = mgr.register_tab(page, kind=purpose, platform=tab_domain or "", reusable=True)
+        except Exception:
+            tid = ""
+    return page, created, tid, False
+
+
 @contextmanager
 def get_context(
     profile_dir: str = "./user_data",
@@ -201,6 +265,10 @@ def get_context(
     Headless mode is explicitly rejected because DataDome/Cloudflare block headless Chromium.
     When keep_open=True (default), Chrome stays open across all scripts so you never lose tabs or sessions.
     Passing tab_domain or new_tab=True isolates simultaneous platform runners onto separate Chrome tabs.
+
+    Tabs are managed through ``core.browser.tab_manager``: admission limits are enforced before a
+    tab is created, a registry-proven IDLE tab may be reused, and the tab is always released in
+    ``finally`` (created tabs are closed; reused tabs return to the idle pool for the watchdog).
     """
     if headless:
         raise ValueError(
@@ -215,19 +283,53 @@ def get_context(
         with sync_playwright() as playwright:
             browser = playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{resolved_port}")
             context = browser.contexts[0] if browser.contexts else browser.new_context()
-            page, _tab_created = _pick_or_open_tab(context, tab_domain=tab_domain, new_tab=new_tab)
+            page, _tab_created, _tab_id, _reused = _managed_pick_or_open(
+                context,
+                tab_domain=tab_domain,
+                new_tab=new_tab,
+                port=resolved_port,
+                profile_dir=profile_dir,
+            )
+            failing = False
             try:
                 yield context, page
+            except BaseException:
+                failing = True
+                raise
             finally:
-                # Close only a tab this context created; reuse tabs (domain tabs)
-                # stay for the next pass. Without this, every 180 s worker recycle
-                # plus every probe left a new renderer tab behind (hundreds of procs, ~10 GB).
-                if _tab_created:
-                    try:
-                        if not page.is_closed():
-                            page.close()
-                    except Exception:
-                        pass
+                try:
+                    mgr = _tab_manager(resolved_port, profile_dir) if _tab_id else None
+                    keep_warm = False
+                    if mgr is not None and _tab_id:
+                        try:
+                            mgr.mark_active(_tab_id, stage="session_end", url=page.url)
+                        except Exception:
+                            pass
+                        try:
+                            if _tab_created and not failing:
+                                # One warm idle reusable tab per candidate; further tabs close.
+                                keep_warm = bool(mgr.keep_warm(_tab_id))
+                        except Exception:
+                            keep_warm = False
+                    if mgr is not None and _tab_id and not keep_warm:
+                        try:
+                            mgr.release_tab(
+                                _tab_id,
+                                state="IDLE",
+                                close=bool(_tab_created),
+                                reason="context_exit" if _tab_created else "",
+                                page=page,
+                            )
+                        except Exception:
+                            pass
+                    if _tab_created and not keep_warm:
+                        try:
+                            if not page.is_closed():
+                                page.close()
+                        except Exception:
+                            pass
+                except Exception:
+                    pass
                 # Do NOT call browser.close() here. On a connect_over_cdp session
                 # Playwright's close() terminates the attached Chrome, which kills
                 # any other run sharing the window ("Target page... has been

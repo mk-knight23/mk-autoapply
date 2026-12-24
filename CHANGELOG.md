@@ -1,3 +1,16 @@
+## [1.0.42] — 2026-12-24
+
+Browser tab lifecycle management for V1: centralized cross-process TabManager with registry, leases, per-candidate/global limits, single warm idle reusable tab + marker-based reuse, watchdog classification/cleanup, `get_context` integration and `browser_manager.py` CLI. 32 new tests (680 total OK).
+
+### Browser tab management (V1)
+
+- `core/browser/tab_manager.py` (new): `TabManager`/`TabLimits`/`TabRecord`/`TabState`; cross-process registry `logs/browser/tabs.json` (file lock + atomic write), `window.name` identity markers + CDP target ids, ownership leases with heartbeat/expiry, admission limits (application 2, discovery 1, regular 3, popup 1, global 6/8; env `MK_TAB_*` or `logs/browser/limits.json` overrides), reuse pool (max 1 warm idle tab per candidate), watchdog classification (ACTIVE/COMPLETED/FAILED/IDLE/ABANDONED/BLANK/POPUP/MANUAL_REVIEW/SUBMISSION_PENDING/PROTECTED/CLOSED) and safe cleanup (Playwright page close or CDP `/json/close/<targetId>`), statistics, fail-open behaviour.
+- `core/common/browser.py`: `get_context` acquires tabs via the manager (reuse → admission → create → register → refresh redacted URL → `finally` keep-warm-or-close); exceptions close the tab and propagate; `tab_domain` tabs no longer persist forever.
+- `core/orchestration/supervisor.py`: `_tab_hygiene()` runs the watchdog sweep every `MK_TAB_MONITOR_INTERVAL_SEC` (15 s default).
+- `scripts/ops/browser_manager.py` (new): `status | tabs | inspect | cleanup --dry-run|--apply | close-idle | stats | doctor` with `--candidate`, `--root`, `--port`, `--profile`, `--all-managed`, `--json`; cleanup reports tabs/memory before→after, preserved and needs-review.
+- Tests: `tests/test_tab_manager.py` (25), `tests/test_browser_manager_cli.py` (6), `tests/test_tab_manager_chrome.py` (real temp-Chrome integration, opt-in `MK_BROWSER_TESTS=1`, passed). Full suite 680 OK (26 skipped) — was 648.
+- Docs: `docs/BROWSER-TAB-MANAGEMENT.md`.
+
 ## [1.0.41] — 2026-12-24
 
 Release roll-up for the headless-engine architecture pass (P1–P6): lightweight browser engines (Lightpanda/Obscura/Moli) installed and benchmarked behind capability-gated adapters and a `benchmark_required` qualification gate (Lightpanda promoted, discovery only); adaptive JS discovery fallback and governor-driven engine capacity; classification-assisted label filling (`MK_SEMANTIC_FILL=1`) and verification-ledger wiring (`MK_VERIFICATION_LEDGER=1`); engine lifecycle hygiene and supervisor startup recovery; Browser Intelligence dashboard tab; P6 final validation harness and completion report. All new runtime paths are default-off or discovery-only; live campaign stays STOPPED; nothing committed or deployed.

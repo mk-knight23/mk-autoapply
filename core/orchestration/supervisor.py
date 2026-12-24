@@ -281,6 +281,31 @@ class Supervisor:
         except Exception:  # noqa: BLE001 - hygiene is advisory; never block supervisor startup
             return
 
+    def _tab_hygiene(self) -> None:
+        """Run the TabManager watchdog sweep every MK_TAB_MONITOR_INTERVAL_SEC (fail-open)."""
+        try:
+            from core.browser.tab_manager import TabLimits, TabManager
+
+            interval = max(5, int(TabLimits.from_env().monitor_interval_seconds))
+            now = time.monotonic()
+            if now - getattr(self, "_last_tab_sweep", 0.0) < interval:
+                return
+            self._last_tab_sweep = now
+            port = None
+            try:
+                from core.common.browser import resolve_cdp_port
+
+                port = resolve_cdp_port()
+            except Exception:
+                port = None
+            mgr = TabManager(self.root, candidate=self.candidate, port=port)
+            rep = mgr.watchdog_sweep(apply=True)
+            closed = rep.get("closed") or []
+            if closed:
+                self.printer(f"[tabs] watchdog closed {len(closed)} tab(s): {rep.get('reasons')}")
+        except Exception:
+            return
+
     def request_stop(self) -> None:
         if self._stop_requested_at is None:
             self._stop_requested_at = time.monotonic()
@@ -328,6 +353,7 @@ class Supervisor:
         self._poll_resources()
         self._recycle_completed()
         self._ensure_browser()
+        self._tab_hygiene()
         if self._stop_requested_at is not None:
             elapsed = time.monotonic() - self._stop_requested_at
             if elapsed >= self.stop_grace_sec and self.handles_running():
