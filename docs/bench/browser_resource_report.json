@@ -1,0 +1,54 @@
+{
+  "caveats": [
+    "Numbers come from this 16 GB Apple Silicon host and vary with load.",
+    "Playwright-managed Firefox/WebKit/Chromium measure the browser child processes of the harness process.",
+    "crawl4ai/scrapling/httpx rows exist only in the discovery bench, not the browser bench."
+  ],
+  "chrome_baseline_idle_rss_mb": 813.45,
+  "generated_at": "2026-12-24T22:08:56+0530",
+  "governor_limits": {
+    "EXPERIMENTAL_LIGHTWEIGHT_WORKER_LIMIT": 8,
+    "FULL_BROWSER_LIMIT": 2,
+    "GLOBAL_RAM_HARD_ADMISSION_LIMIT_MB": 8192,
+    "GLOBAL_RAM_SOFT_LIMIT_MB": 6144,
+    "IDLE_BROWSER_TIMEOUT_SECONDS": 600,
+    "LIGHTWEIGHT_WORKER_LIMIT": 4,
+    "RESOURCE_POLL_SECONDS": 15,
+    "UNCLAIMED_TAB_TIMEOUT_SECONDS": 120
+  },
+  "lightweight_idle_rss_mb": {
+    "lightpanda": 30.2,
+    "moli": 41.66,
+    "obscura": 24.55
+  },
+  "measured_idle_rss_mb": {
+    "chrome_headless": 813.45,
+    "firefox": null,
+    "httpx": null,
+    "lightpanda": 30.2,
+    "moli": 41.66,
+    "obscura": 24.55,
+    "playwright_chromium": 270.72,
+    "webkit": 213.77
+  },
+  "measured_peak_rss_mb": {
+    "chrome_headless": 977.41,
+    "firefox": null,
+    "httpx": null,
+    "lightpanda": 44.0,
+    "moli": 84.47,
+    "obscura": 45.52,
+    "playwright_chromium": 432.52,
+    "webkit": 251.78
+  },
+  "workers_4_aggregate_rss_mb": {
+    "chrome_headless": null,
+    "firefox": null,
+    "httpx": null,
+    "lightpanda": 161.7,
+    "moli": 230.4,
+    "obscura": 134.5,
+    "playwright_chromium": 4696.0,
+    "webkit": 2843.4
+  }
+}

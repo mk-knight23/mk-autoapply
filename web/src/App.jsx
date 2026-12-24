@@ -153,7 +153,7 @@ export default function App() {
           <ArchitectureSection evolutionStages={data.evolutionStages} repoInventory={data.repoInventory} />
         )}
         {activeTab === 'browser-intel' && data.browserIntelligence && (
-          <BrowserIntelSection intel={data.browserIntelligence} />
+          <BrowserIntelSection intel={data.browserIntelligence} onRefresh={syncFromLiveServer} />
         )}
         {activeTab === 'ledger' && (
           <LedgerSection

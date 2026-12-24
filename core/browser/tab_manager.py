@@ -58,6 +58,7 @@ class TabState(str, Enum):
     MANUAL_REVIEW = "MANUAL_REVIEW"
     SUBMISSION_PENDING = "SUBMISSION_PENDING"
     PROTECTED = "PROTECTED"
+    RESERVED = "RESERVED"
     CLOSED = "CLOSED"
 
 
@@ -67,6 +68,12 @@ PROTECTED_STATES = {
     TabState.PROTECTED.value,
     TabState.MANUAL_REVIEW.value,
     TabState.SUBMISSION_PENDING.value,
+}
+# States whose tabs may never be closed automatically (watchdog/cleanup/release).
+UNCLOSABLE_STATES = {
+    TabState.PROTECTED.value,
+    TabState.SUBMISSION_PENDING.value,
+    TabState.MANUAL_REVIEW.value,
 }
 
 
@@ -172,6 +179,10 @@ class TabRecord:
     manual_review: bool = False
     close_reason: str = ""
     closed_at: float = 0.0
+    parent_tab_id: str = ""
+    reservation_token: str = ""
+    reservation_expires_at: float = 0.0
+    origin: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -188,6 +199,21 @@ LEASE_SECONDS = 90.0
 
 def _now() -> float:
     return time.time()
+
+
+def _pid_alive(pid: int) -> bool:
+    """Process-liveness check used to fence stale worker leases (PID reuse safe enough)."""
+    try:
+        if not pid or int(pid) <= 0:
+            return False
+        os.kill(int(pid), 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except Exception:  # noqa: BLE001
+        return True
 
 
 def _new_tab_id() -> str:
@@ -229,19 +255,114 @@ class TabManager:
                 "closed_total": 0,
                 "reused_total": 0,
             },
+            "recovery": {"needs_repair": False, "corrupt_backup": "", "corrupt_at": 0.0},
         }
 
-    def _load(self) -> dict[str, Any]:
+    def _quarantine_corrupt(self, raw: str, *, persist: bool = True) -> dict[str, Any]:
+        """Preserve a corrupted registry, mark it for repair and refuse unsafe admissions.
+
+        The original bytes are copied to ``tabs.json.corrupt-<ts>`` before anything else so
+        no evidence is lost; the live registry then starts empty with ``needs_repair=True``
+        (tab admission fails safe until ``repair_registry`` / ``browser_manager.py repair``).
+        """
+        now = self.clock()
+        backup = self.state_path.with_name(f"{self.state_path.name}.corrupt-{int(now)}")
+        backup_path = ""
+        try:
+            self.state_path.parent.mkdir(parents=True, exist_ok=True)
+            backup.write_text(raw, encoding="utf-8")
+            backup_path = str(backup)
+        except OSError:
+            backup_path = ""
+        state = self._empty_state()
+        state["recovery"] = {"needs_repair": True, "corrupt_backup": backup_path, "corrupt_at": now,
+                             "corrupt_reason": "unparseable_or_schema_mismatch"}
+        if persist:
+            from core.common.filelock import try_locked_path
+
+            try:
+                with try_locked_path(self.state_path) as acquired:
+                    if acquired:
+                        self._save(state)
+            except OSError:
+                pass
+        return state
+
+    def _load(self, *, locked: bool = False) -> dict[str, Any]:
         try:
             raw = self.state_path.read_text(encoding="utf-8")
-            data = json.loads(raw)
-            if not isinstance(data, dict) or data.get("schema") != STATE_SCHEMA:
-                return self._empty_state()
-            data.setdefault("tabs", {})
-            data.setdefault("counters", self._empty_state()["counters"])
-            return data
-        except Exception:
+        except FileNotFoundError:
             return self._empty_state()
+        except OSError:
+            # Unreadable registry: never assume unlimited capacity (admission fails safe).
+            state = self._empty_state()
+            state["recovery"] = {"needs_repair": True, "corrupt_backup": "", "corrupt_at": self.clock(),
+                                 "corrupt_reason": "unreadable"}
+            return state
+        try:
+            data = json.loads(raw)
+            if not isinstance(data, dict) or data.get("schema") != STATE_SCHEMA or not isinstance(data.get("tabs", {}), dict):
+                raise ValueError("schema_mismatch")
+        except Exception:
+            return self._quarantine_corrupt(raw, persist=not locked)
+        data.setdefault("tabs", {})
+        data.setdefault("counters", self._empty_state()["counters"])
+        data.setdefault("recovery", self._empty_state()["recovery"])
+        return data
+
+    def registry_recovery(self) -> dict[str, Any]:
+        """Current recovery state of the registry (never raises)."""
+        try:
+            return dict(self._load().get("recovery") or {})
+        except Exception:
+            return {"needs_repair": True, "corrupt_reason": "unavailable"}
+
+    def repair_registry(self, *, apply: bool = False, pages: list[Any] | None = None) -> dict[str, Any]:
+        """Reconstruct the registry from verification of live pages (``window.name`` marker).
+
+        Without ``apply`` this is a dry-run report. Reconstruction only creates records for
+        pages whose ``mk-tab:<id>`` marker proves this deployment created them; they are
+        registered as non-reusable IDLE tabs so the watchdog can close them after the
+        unclaimed timeout. Records without proof are never invented.
+        """
+        report: dict[str, Any] = {"applied": False, "verified_targets": [], "reconstructed": 0,
+                                  "recovery": self.registry_recovery()}
+        verified: list[tuple[str, str]] = []
+        for page in pages or []:
+            try:
+                if self._is_closed(page):
+                    continue
+                marker = str(page.evaluate("() => { try { return window.name || ''; } catch (e) { return ''; } }") or "")
+                url = redact_url(getattr(page, "url", "") or "")
+            except Exception:
+                continue
+            if marker.startswith("mk-tab:") and len(marker) > 7:
+                verified.append((marker[len("mk-tab:"):], url))
+        report["verified_targets"] = [{"tab_id": tid, "url": url} for tid, url in verified]
+        if not apply:
+            return report
+        now = self.clock()
+
+        def _rebuild(data: dict[str, Any]) -> None:
+            for tid, url in verified:
+                if tid in (data.get("tabs") or {}):
+                    continue
+                rec = TabRecord(
+                    tab_id=tid, candidate=self.candidate, port=self.port, context_key=str(self.port),
+                    url=url, purpose="regular", state=TabState.IDLE.value, stage="reconstructed",
+                    owner="", owner_pid=0, created_at=now, last_activity_at=now, heartbeat_at=now,
+                    reusable=False, origin="registry_repair",
+                )
+                data["tabs"][tid] = rec.to_dict()
+                report["reconstructed"] += 1
+            data["recovery"] = {"needs_repair": False, "corrupt_backup": (data.get("recovery") or {}).get("corrupt_backup", ""),
+                                "corrupt_at": (data.get("recovery") or {}).get("corrupt_at", 0.0),
+                                "repaired_at": now}
+
+        self._mutate(_rebuild)
+        report["applied"] = True
+        report["recovery"] = self.registry_recovery()
+        return report
 
     def _save(self, data: dict[str, Any]) -> None:
         data["updated_at"] = self.clock()
@@ -254,7 +375,7 @@ class TabManager:
         """Run fn(state) under the cross-process lock and persist the result."""
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
         with locked_path(self.state_path):
-            data = self._load()
+            data = self._load(locked=True)
             result = fn(data)
             self._save(data)
             return result
@@ -323,8 +444,16 @@ class TabManager:
         owner: str | None = None,
         url: str | None = None,
         target_id: str | None = None,
+        parent_tab_id: str = "",
+        origin: str = "",
+        reservation: str = "",
     ) -> str:
-        """Register a newly created tab; returns tab_id (or "" on failure — fail-open)."""
+        """Register a newly created tab; returns tab_id (or "" on failure — fail-open).
+
+        With ``reservation`` (token from :meth:`reserve_tab`) the reserved slot is converted
+        into the real tab record atomically, so concurrent processes can never exceed the
+        configured limits between admission and creation.
+        """
         try:
             now = self.clock()
             tab_id = _new_tab_id()
@@ -352,27 +481,39 @@ class TabManager:
                 last_activity_at=now,
                 heartbeat_at=now,
                 reusable=bool(reusable),
+                parent_tab_id=parent_tab_id,
+                origin=origin,
             )
 
-            def _op(data: dict[str, Any]) -> None:
-                data["tabs"][tab_id] = rec.to_dict()
+            def _op(data: dict[str, Any]) -> str:
+                tabs = data["tabs"]
+                reserved = tabs.get(reservation) if reservation else None
+                if isinstance(reserved, dict) and reserved.get("state") == TabState.RESERVED.value:
+                    rec.tab_id = reservation
+                    rec.created_at = float(reserved.get("created_at") or now)
+                    rec.purpose = str(reserved.get("purpose") or rec.purpose)
+                    rec.reservation_token = reservation
+                    tabs[reservation] = rec.to_dict()
+                    return reservation
+                tabs[tab_id] = rec.to_dict()
                 self._bump(data, "created_today")
+                return tab_id
 
-            self._mutate(_op)
+            final_id = str(self._mutate(_op) or tab_id)
             if page is not None:
-                self._pages[tab_id] = page
-                self._page_ids[id(page)] = tab_id
+                self._pages[final_id] = page
+                self._page_ids[id(page)] = final_id
                 try:
-                    setattr(page, "_mk_tab_id", tab_id)
+                    setattr(page, "_mk_tab_id", final_id)
                 except Exception:
                     pass
                 try:
                     # Identity marker survives navigations and is readable from any process
                     # attached to this tab (no URL-only ownership guessing).
-                    page.evaluate("(v) => { try { window.name = v; } catch (e) {} }", f"mk-tab:{tab_id}")
+                    page.evaluate("(v) => { try { window.name = v; } catch (e) {} }", f"mk-tab:{final_id}")
                 except Exception:
                     pass
-            return tab_id
+            return final_id
         except Exception:
             return ""
 
@@ -391,23 +532,82 @@ class TabManager:
         return out
 
     def admit_new_tab(self, purpose: str = "application") -> tuple[bool, str]:
-        """Check whether a new tab of this purpose may be created. Returns (allowed, reason)."""
+        """Check whether a new tab of this purpose may be created. Returns (allowed, reason).
+
+        TAB ADMISSION FAILS SAFE: when the registry cannot be read/locked or is awaiting
+        repair, a new tab is refused (limit treated as exhausted) instead of assuming
+        unlimited browser capacity.
+        """
         try:
             limits = self.limits
             allowed, reason = self._mutate(lambda d: self._admit(d, purpose, limits))
             return bool(allowed), str(reason)
+        except Exception as exc:  # noqa: BLE001 - registry trouble blocks admission by design
+            return False, f"admission_unavailable:{type(exc).__name__}"
+
+    def reserve_tab(self, purpose: str = "application", *, owner: str | None = None,
+                    ttl: float = 30.0) -> tuple[bool, str, str]:
+        """Atomically admit AND reserve a tab slot across processes.
+
+        Returns ``(ok, token, reason)``. While the reservation lives (``ttl`` seconds) the
+        slot counts toward the limits for every other process, closing the check-then-create
+        race. Pass ``token`` to :meth:`register_tab` to convert it into the real tab record,
+        or :meth:`release_reservation` when creation failed.
+        """
+        try:
+            token = f"rsv-{int(self.clock() * 1000):x}-{os.getpid() % 10000:04d}-{int(time.perf_counter() * 1e6) % 100000:05d}"
+            limits = self.limits
+            owner_token = owner or _default_owner()
+
+            def _reserve(data: dict[str, Any]) -> tuple[bool, str]:
+                allowed, reason = self._admit(data, purpose, limits)
+                if not allowed:
+                    return False, reason
+                now = self.clock()
+                rec = TabRecord(
+                    tab_id=token, candidate=self.candidate, port=self.port, context_key=str(self.port),
+                    worker_id=os.environ.get("MK_WORKER_ID", ""), url="", purpose=purpose or "regular",
+                    state=TabState.RESERVED.value, stage="reserving", owner=owner_token, owner_pid=os.getpid(),
+                    lease_expires_at=now + ttl, created_at=now, last_activity_at=now, heartbeat_at=now,
+                    reservation_token=token, reservation_expires_at=now + ttl, origin="reservation",
+                )
+                data["tabs"][token] = rec.to_dict()
+                return True, "reserved"
+
+            ok, reason = self._mutate(_reserve)
+            return (bool(ok), token if ok else "", str(reason))
+        except Exception as exc:  # noqa: BLE001 - cannot confirm capacity -> refuse
+            return False, "", f"reservation_unavailable:{type(exc).__name__}"
+
+    def release_reservation(self, token: str) -> bool:
+        """Drop an unused reservation (never touches a converted tab record)."""
+        try:
+            def _drop(data: dict[str, Any]) -> bool:
+                rec = (data.get("tabs") or {}).get(token)
+                if not rec or rec.get("state") != TabState.RESERVED.value:
+                    return False
+                data["tabs"].pop(token, None)
+                return True
+
+            return bool(self._mutate(_drop))
         except Exception:
-            return True, "fail_open"
+            return False
 
     def _admit(self, data: dict[str, Any], purpose: str, limits: TabLimits) -> tuple[bool, str]:
         now = self.clock()
+        recovery = data.get("recovery") or {}
+        if recovery.get("needs_repair"):
+            return False, "registry_corrupted:run_browser_manager_repair"
         tabs = data.get("tabs") or {}
         counts = {"application": 0, "discovery": 0, "regular": 0, "popup": 0}
         candidate_total = 0
         global_total = 0
         for rec in tabs.values():
-            if str(rec.get("state")) == TabState.CLOSED.value:
+            state = str(rec.get("state"))
+            if state == TabState.CLOSED.value:
                 continue
+            if state == TabState.RESERVED.value and float(rec.get("reservation_expires_at") or 0) < now:
+                continue  # expired reservation no longer consumes capacity
             global_total += 1
             if rec.get("candidate") == self.candidate:
                 candidate_total += 1
@@ -439,13 +639,14 @@ class TabManager:
 
             def _claim(data: dict[str, Any]) -> bool:
                 rec = (data.get("tabs") or {}).get(tab_id)
-                if not rec or rec.get("state") == TabState.CLOSED.value:
+                if not rec or rec.get("state") in {TabState.CLOSED.value, TabState.RESERVED.value}:
                     return False
                 cur_owner = str(rec.get("owner") or "")
                 now = self.clock()
-                if cur_owner and cur_owner != token and float(rec.get("lease_expires_at") or 0) > now:
+                lease_live = float(rec.get("lease_expires_at") or 0) > now and _pid_alive(int(rec.get("owner_pid") or 0))
+                if cur_owner and cur_owner != token and lease_live:
                     return False
-                if rec.get("state") in PROTECTED_STATES and cur_owner and cur_owner != token and float(rec.get("lease_expires_at") or 0) > now:
+                if rec.get("state") in PROTECTED_STATES and cur_owner and cur_owner != token and lease_live:
                     return False
                 rec["owner"] = token
                 rec["owner_pid"] = os.getpid()
@@ -474,6 +675,13 @@ class TabManager:
             page_obj = page if page is not None else self._pages.get(tab_id)
 
             if close:
+                rec = (self._load().get("tabs") or {}).get(tab_id) or {}
+                guarded = (
+                    rec.get("state") in UNCLOSABLE_STATES
+                    or rec.get("protected") or rec.get("submission_pending") or rec.get("manual_review")
+                )
+                if guarded:
+                    return  # never close a protected / submission-pending / review tab
                 self._close_page_object(page_obj)
                 self._mutate(lambda d: self._mark_closed(d, tab_id, reason or "released", now))
                 return
@@ -547,8 +755,115 @@ class TabManager:
     def mark_protected(self, tab_id: str, *, protected: bool = True) -> None:
         self._set_state(tab_id, TabState.PROTECTED.value if protected else TabState.ACTIVE.value, protected=bool(protected))
 
-    def mark_submission_pending(self, tab_id: str) -> None:
-        self._set_state(tab_id, TabState.SUBMISSION_PENDING.value, submission_pending=True, stage="submitting")
+    def mark_submission_pending(self, tab_id: str, *, protect_children: bool = True) -> None:
+        """Mark the tab as mid-submission and protect dependent popups/pages.
+
+        Used before a final Submit click (via ``core.common.lifecycle``). A tab in this state
+        is never closed by the watchdog, cleanup or worker shutdown, and any tab registered
+        with ``parent_tab_id == tab_id`` is protected as well.
+        """
+        now = self.clock()
+
+        def _upd(data: dict[str, Any]) -> None:
+            tabs = data.get("tabs") or {}
+            rec = tabs.get(tab_id)
+            if not rec or rec.get("state") == TabState.CLOSED.value:
+                return
+            rec["state"] = TabState.SUBMISSION_PENDING.value
+            rec["submission_pending"] = True
+            rec["last_activity_at"] = now
+            rec["heartbeat_at"] = now
+            if str(rec.get("owner") or ""):
+                rec["lease_expires_at"] = now + LEASE_SECONDS
+            if protect_children:
+                for other_id, other in tabs.items():
+                    if other_id == tab_id or other.get("state") == TabState.CLOSED.value:
+                        continue
+                    if str(other.get("parent_tab_id") or "") == tab_id:
+                        other["protected"] = True
+                        other["state"] = TabState.PROTECTED.value
+                        other["last_activity_at"] = now
+                        other["stage"] = "submission_dependency"
+
+        try:
+            self._mutate(_upd)
+        except Exception:
+            pass
+
+    def resolve_submission(self, tab_id: str, *, status: str, reason: str = "") -> None:
+        """Release or keep submission protection based on the verified post-submit outcome.
+
+        * ``submitted`` → tab is COMPLETED (closable), children unprotected;
+        * ambiguous (``submission_unknown``, ``blocked``/captcha, needs review) → tab and its
+          children stay PROTECTED forever until a human reconciles (never auto-retried/closed);
+        * ``failed`` / ``dry_run`` / ``ready`` → protection released, tab FAILED/ACTIVE.
+        """
+        st = str(status or "").strip().lower()
+        now = self.clock()
+        ambiguous = st in {"submission_unknown", "needs_review", "blocked"} or any(
+            m in str(reason or "").lower() for m in
+            ("captcha_after_submit", "no_confirmation", "unknown_result", "modal_incomplete",
+             "timeout_after_submit", "email_verification_required")
+        )
+
+        def _upd(data: dict[str, Any]) -> None:
+            tabs = data.get("tabs") or {}
+            rec = tabs.get(tab_id)
+            if not rec or rec.get("state") == TabState.CLOSED.value:
+                return
+            children = [t for t, r in tabs.items() if str(r.get("parent_tab_id") or "") == tab_id]
+            if ambiguous:
+                rec["submission_pending"] = False
+                rec["protected"] = True
+                rec["manual_review"] = True
+                rec["state"] = TabState.PROTECTED.value
+                rec["stage"] = "needs_reconciliation"
+                rec["close_reason"] = str(reason or "")[:200]
+                for cid in children:
+                    tabs[cid]["protected"] = True
+                    tabs[cid]["state"] = TabState.PROTECTED.value
+            elif st == "submitted":
+                rec["state"] = TabState.COMPLETED.value
+                rec["stage"] = "submitted"
+                rec["submission_pending"] = False
+                rec["protected"] = False
+                rec["reusable"] = False
+                rec["close_reason"] = str(reason or "submitted")[:200]
+                rec["owner"] = ""
+                rec["lease_expires_at"] = 0.0
+                for cid in children:
+                    tabs[cid]["protected"] = False
+                    tabs[cid]["state"] = TabState.COMPLETED.value
+                    tabs[cid]["reusable"] = False
+            else:
+                rec["submission_pending"] = False
+                rec["protected"] = False
+                rec["state"] = TabState.FAILED.value
+                rec["stage"] = "failed"
+                rec["close_reason"] = str(reason or "")[:200]
+                rec["reusable"] = False
+                rec["owner"] = ""
+                rec["lease_expires_at"] = 0.0
+                for cid in children:
+                    tabs[cid]["protected"] = False
+                    tabs[cid]["state"] = TabState.FAILED.value
+                    tabs[cid]["reusable"] = False
+            rec["last_activity_at"] = now
+            rec["heartbeat_at"] = now
+
+        try:
+            self._mutate(_upd)
+        except Exception:
+            pass
+
+    def children_of(self, tab_id: str) -> list[str]:
+        """Registered child tabs (popups / dependent pages) of ``tab_id``."""
+        try:
+            tabs = self._load().get("tabs") or {}
+            return [t for t, r in tabs.items()
+                    if str(r.get("parent_tab_id") or "") == tab_id and r.get("state") != TabState.CLOSED.value]
+        except Exception:
+            return []
 
     def mark_manual_review(self, tab_id: str, *, reason: str = "") -> None:
         self._set_state(tab_id, TabState.MANUAL_REVIEW.value, manual_review=True, stage="manual_review", close_reason=reason)
@@ -595,11 +910,22 @@ class TabManager:
         self._bump(data, "closed_total")
         return True
 
-    def close_tab(self, tab_id: str, *, reason: str = "closed", page: Any = None, target_id: str = "", port: int | None = None) -> bool:
-        """Close a managed tab (Playwright page if available/attached, else CDP HTTP close)."""
+    def close_tab(self, tab_id: str, *, reason: str = "closed", page: Any = None, target_id: str = "",
+                  port: int | None = None, force: bool = False) -> bool:
+        """Close a managed tab (Playwright page if available/attached, else CDP HTTP close).
+
+        TAB CLEANUP POLICY: a PROTECTED / SUBMISSION_PENDING / MANUAL_REVIEW tab (or one
+        flagged protected/submission_pending/manual_review) is never closed unless
+        ``force=True`` — uncertain resources are preserved, not deleted.
+        """
         try:
             now = self.clock()
             rec = (self._load().get("tabs") or {}).get(tab_id) or {}
+            if not force and (
+                rec.get("state") in UNCLOSABLE_STATES
+                or rec.get("protected") or rec.get("submission_pending") or rec.get("manual_review")
+            ):
+                return False
             tid = target_id or str(rec.get("target_id") or "")
             port = int(port or rec.get("port") or self.port or 0)
             if page is not None:
@@ -799,13 +1125,19 @@ class TabManager:
             return TabState.SUBMISSION_PENDING.value
         if rec.get("manual_review"):
             return TabState.MANUAL_REVIEW.value
+        if state == TabState.RESERVED.value:
+            if float(rec.get("reservation_expires_at") or 0) > now:
+                return TabState.RESERVED.value
+            return TabState.ABANDONED.value
         u = (url if url is not None else str(rec.get("url") or "")) or ""
         blank_like = u in ("", "about:blank", "chrome://newtab/", "chrome://newtab") or u.startswith("chrome://newtab")
         last = float(rec.get("last_activity_at") or rec.get("created_at") or 0)
         age = now - last
         lease_exp = float(rec.get("lease_expires_at") or 0)
         owner = str(rec.get("owner") or "")
-        leased = bool(owner and lease_exp > now)
+        # Fencing: a lease held by a dead worker process is stale even before it expires.
+        owner_alive = _pid_alive(int(rec.get("owner_pid") or 0)) if owner else False
+        leased = bool(owner and lease_exp > now and owner_alive)
         if state == TabState.IDLE.value:
             return TabState.ACTIVE.value if leased else TabState.IDLE.value
         if leased:

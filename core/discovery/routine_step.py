@@ -16,6 +16,7 @@ Wires the discovery stack into the routine:
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -117,10 +118,24 @@ def run_browserless_discovery(
     governor: Any = None,
     manager: Any = None,
     registry: Any = None,
+    browser_fallback: bool = True,
+    max_fallback_boards: int = 8,
+    allow_local: bool = False,
+    browser_config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Run one browserless ATS-board discovery pass (dry-run unless ``apply``)."""
+    """Run one browserless ATS-board discovery pass (dry-run unless ``apply``).
+
+    After the official-API pass, boards that produced zero jobs (and any configured public
+    JS ``ats_boards.career_pages``) are retried through ``DiscoveryManager`` with an
+    ``html_listing`` request: static extraction first, then the qualified lightweight
+    browser (Lightpanda). This is the production path that gives lightweight engines real
+    campaign discovery work. Disable with ``browser_fallback=False`` or
+    ``MK_DISCOVERY_BROWSER_FALLBACK=0``.
+    """
     started = time.time()
     root_path = Path(root) if root else ROOT_DIR
+    if os.environ.get("MK_DISCOVERY_BROWSER_FALLBACK", "").strip().lower() in {"0", "false", "no", "off"}:
+        browser_fallback = False
     report: dict[str, Any] = {
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "dry_run": not bool(apply),
@@ -184,6 +199,39 @@ def run_browserless_discovery(
         **_summarize_jobs(jobs),
     })
 
+    # ---- browser-backed fallback: JS-rendered boards / public career pages -----------------
+    if browser_fallback:
+        try:
+            from core.discovery import browser_fallback as bfb
+
+            boards_empty = bfb.empty_boards(result)
+            career_pages = bfb.career_pages_from_config(cfg_path)
+            if boards_empty or career_pages:
+                fb = bfb.run_browser_fallback(
+                    manager,
+                    boards=boards_empty,
+                    career_pages=career_pages,
+                    max_boards=max_fallback_boards,
+                    allow_local=allow_local,
+                    all_titles=str(titles).lower() == "all",
+                    root=root_path,
+                    config=browser_config,
+                )
+                fb_jobs = list(fb.pop("jobs", []) or [])
+                if fb_jobs:
+                    known = {j.job_key for j in jobs}
+                    added = [j for j in fb_jobs if j.job_key not in known]
+                    jobs.extend(added)
+                    fb["jobs_added"] = len(added)
+                else:
+                    fb["jobs_added"] = 0
+                report["browser_fallback"] = fb
+                report["jobs"] = len(jobs)
+                report["by_ats"] = _summarize_jobs(jobs)["by_ats"]
+                report["remote"] = _summarize_jobs(jobs)["remote"]
+        except Exception as exc:  # noqa: BLE001 - fallback is additive; never break the routine
+            report["browser_fallback"] = {"enabled": True, "error": f"{type(exc).__name__}: {exc}"[:200]}
+
     if apply and jobs:
         try:
             from core.candidates.storage import CandidateRegistry
@@ -227,6 +275,9 @@ def summary_line(report: dict[str, Any]) -> str:
     line = (f"{mode} boards={report.get('boards', 0)} jobs={report.get('jobs', 0)} "
             f"provider={report.get('provider', '?')} errors={report.get('error_count', 0)} "
             f"governor={report.get('governor', '?')} elapsed={report.get('elapsed_sec', 0)}s")
+    fb = report.get("browser_fallback") or {}
+    if fb:
+        line += f" js_fallback={fb.get('jobs_added', 0)}/{fb.get('requests_attempted', 0)}"
     cat = report.get("catalog") or {}
     if cat:
         line += f" new={cat.get('new', 0)} dupes={cat.get('duplicates_removed', 0)}"

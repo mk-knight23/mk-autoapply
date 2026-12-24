@@ -21,6 +21,68 @@ from core.automation.capabilities import ENGINE_CATALOG
 
 ProbeResult = tuple[bool, str]
 
+# Qualification states (core/automation/engines + docs/ENGINE-QUALIFICATION.md).
+QUAL_NOT_INSTALLED = "NOT_INSTALLED"
+QUAL_INSTALLED = "INSTALLED"
+QUAL_BENCHMARK_REQUIRED = "BENCHMARK_REQUIRED"
+QUAL_FIXTURE_QUALIFIED = "FIXTURE_QUALIFIED"
+QUAL_DISCOVERY_ONLY = "DISCOVERY_ONLY"
+QUAL_INSPECTION_ONLY = "INSPECTION_ONLY"
+QUAL_FORM_PREPARATION = "FORM_PREPARATION"
+QUAL_APPLICATION_QUALIFIED = "APPLICATION_QUALIFIED"
+QUAL_DISABLED = "DISABLED"
+QUAL_DEGRADED = "DEGRADED"
+QUAL_QUARANTINED = "QUARANTINED"
+
+QUALIFICATION_STATES: tuple[str, ...] = (
+    QUAL_NOT_INSTALLED, QUAL_INSTALLED, QUAL_BENCHMARK_REQUIRED, QUAL_FIXTURE_QUALIFIED,
+    QUAL_DISCOVERY_ONLY, QUAL_INSPECTION_ONLY, QUAL_FORM_PREPARATION, QUAL_APPLICATION_QUALIFIED,
+    QUAL_DISABLED, QUAL_DEGRADED, QUAL_QUARANTINED,
+)
+
+_SCOPE_TO_STATE = {
+    "discovery_only": QUAL_DISCOVERY_ONLY,
+    "inspection_only": QUAL_INSPECTION_ONLY,
+    "form_preparation": QUAL_FORM_PREPARATION,
+    "application_qualified": QUAL_APPLICATION_QUALIFIED,
+    "discovery_and_application": QUAL_APPLICATION_QUALIFIED,
+    "fixture_qualified": QUAL_FIXTURE_QUALIFIED,
+    "all": QUAL_APPLICATION_QUALIFIED,
+}
+
+
+def _qualification_entry(name: str) -> dict[str, Any]:
+    """Read one engine's entry from the qualification file (empty dict when absent)."""
+    qual_path = os.environ.get("MK_ENGINE_QUALIFICATION") or str(
+        Path.home() / ".mk-autoapply-eval" / "state" / "qualification.json"
+    )
+    try:
+        data = json.loads(Path(qual_path).read_text(encoding="utf-8"))
+        entry = data.get(name) or {}
+        return entry if isinstance(entry, dict) else {}
+    except Exception:
+        return {}
+
+
+def qualification_state(name: str, *, installed: bool, enabled: bool = True) -> str:
+    """Derive the qualification state for one engine from install + config + qualification file."""
+    if not installed:
+        return QUAL_NOT_INSTALLED
+    if not enabled:
+        return QUAL_DISABLED
+    entry = _qualification_entry(name)
+    status = str(entry.get("status") or "").strip().lower()
+    if status in {"quarantined"}:
+        return QUAL_QUARANTINED
+    if status in {"degraded"}:
+        return QUAL_DEGRADED
+    if status == "promoted" or (entry.get("scope") and status in {"qualified", "verified"}):
+        scope = str(entry.get("scope") or "discovery_only").strip()
+        return _SCOPE_TO_STATE.get(scope, QUAL_DISCOVERY_ONLY)
+    if name in BENCHMARK_REQUIRED_ENGINES:
+        return QUAL_BENCHMARK_REQUIRED
+    return QUAL_INSTALLED
+
 
 def _pkg_installed(module: str) -> bool:
     try:
@@ -76,7 +138,7 @@ def probe_browser_skill() -> ProbeResult:
     return True, exe
 
 
-BENCHMARK_REQUIRED_ENGINES: frozenset[str] = frozenset({"lightpanda", "obscura", "moli"})
+BENCHMARK_REQUIRED_ENGINES: frozenset[str] = frozenset({"lightpanda", "obscura", "moli", "firefox", "webkit", "playwright_chromium"})
 
 
 def _probe_engine_binary(name: str) -> ProbeResult:
@@ -101,6 +163,30 @@ def probe_obscura() -> ProbeResult:
 
 def probe_moli() -> ProbeResult:
     return _probe_engine_binary("moli")
+
+
+def _probe_playwright_browser(name: str) -> ProbeResult:
+    try:
+        from core.automation.engines.playwright_browsers import browser_executable_missing_reason
+
+        reason = browser_executable_missing_reason(name)
+    except Exception as exc:  # noqa: BLE001
+        return False, f"probe_error:{type(exc).__name__}"
+    if reason:
+        return False, reason
+    return True, f"playwright {name}"
+
+
+def probe_firefox() -> ProbeResult:
+    return _probe_playwright_browser("firefox")
+
+
+def probe_webkit() -> ProbeResult:
+    return _probe_playwright_browser("webkit")
+
+
+def probe_playwright_chromium() -> ProbeResult:
+    return _probe_playwright_browser("playwright_chromium")
 
 
 def engine_qualification(name: str) -> ProbeResult:
@@ -137,6 +223,9 @@ DEFAULT_PROBES: dict[str, Callable[[], ProbeResult]] = {
     "lightpanda": probe_lightpanda,
     "obscura": probe_obscura,
     "moli": probe_moli,
+    "firefox": probe_firefox,
+    "webkit": probe_webkit,
+    "playwright_chromium": probe_playwright_chromium,
 }
 
 
@@ -147,6 +236,10 @@ class EngineStatus:
     available: bool
     reason: str = ""
     capabilities: dict[str, Any] = field(default_factory=dict)
+    qualification: str = ""
+    family: str = ""
+    enabled: bool = True
+    scope: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -155,6 +248,10 @@ class EngineStatus:
             "available": self.available,
             "reason": self.reason,
             "capabilities": self.capabilities,
+            "qualification": self.qualification,
+            "family": self.family,
+            "enabled": self.enabled,
+            "scope": self.scope,
         }
 
 
@@ -163,11 +260,50 @@ class EngineRegistry:
 
     def __init__(self, probes: dict[str, Callable[[], ProbeResult]] | None = None,
                  provider_registry: Any | None = None,
-                 enabled_fn: Callable[[str], ProbeResult] | None = None):
+                 enabled_fn: Callable[[str], ProbeResult] | None = None,
+                 browser_config: dict[str, Any] | None = None,
+                 config_root: str | Path | None = None):
         self._probes = dict(DEFAULT_PROBES if probes is None else probes)
         self._provider_registry = provider_registry
         self._enabled_fn = enabled_fn or engine_qualification
+        self._browser_config = browser_config
+        self._config_root = config_root
         self._cache: dict[str, EngineStatus] = {}
+
+    def browser_config(self) -> dict[str, Any]:
+        if self._browser_config is not None:
+            return self._browser_config
+        try:
+            from core.automation.browser_config import load_browser_config
+
+            return load_browser_config(self._config_root)
+        except Exception:  # noqa: BLE001 - config trouble must not break probing
+            return {"mode": "auto", "allow_google_chrome": True, "allow_chromium_family": True, "engines": {}}
+
+    def _engine_enabled(self, name: str) -> bool:
+        cfg = self.browser_config()
+        entry = (cfg.get("engines") or {}).get(name)
+        if isinstance(entry, dict):
+            return bool(entry.get("enabled", True))
+        return True
+
+    def _decorate(self, name: str, status: EngineStatus) -> EngineStatus:
+        try:
+            from core.automation.browser_config import ENGINE_META, engine_family
+
+            meta = ENGINE_META.get(name)
+            status.family = engine_family(name)
+            status.enabled = self._engine_enabled(name)
+            if meta is not None:
+                entry = (self.browser_config().get("engines") or {}).get(name)
+                status.scope = str((entry or {}).get("scope") or meta.scope or "")
+                if status.installed and not status.enabled:
+                    status.available = False
+                    status.reason = "disabled_by_config"
+            status.qualification = qualification_state(name, installed=status.installed, enabled=status.enabled)
+        except Exception:  # noqa: BLE001 - metadata is additive
+            pass
+        return status
 
     def status(self, name: str) -> EngineStatus:
         caps = ENGINE_CATALOG.get(name)
@@ -180,7 +316,8 @@ class EngineRegistry:
                 ok, reason = self._provider_registry.is_available(name)
             except Exception:
                 ok, reason = False, "provider_error"
-            status = EngineStatus(name=name, installed=True, available=ok, reason=reason, capabilities=caps.to_dict())
+            status = self._decorate(name, EngineStatus(name=name, installed=True, available=ok, reason=reason,
+                                                       capabilities=caps.to_dict()))
             self._cache[name] = status
             return status
         probe = self._probes.get(name)
@@ -191,6 +328,7 @@ class EngineRegistry:
                 status = EngineStatus(name=name, installed=True, available=True, reason="platform_specific", capabilities=caps.to_dict())
             else:
                 status = EngineStatus(name=name, installed=False, available=False, reason="no_probe", capabilities=caps.to_dict())
+            status = self._decorate(name, status)
             self._cache[name] = status
             return status
         try:
@@ -203,11 +341,13 @@ class EngineRegistry:
             except Exception as exc:  # noqa: BLE001
                 allowed, why = False, f"enabled_check_error: {exc}"
             if not allowed:
-                status = EngineStatus(name=name, installed=True, available=False, reason=why, capabilities=caps.to_dict())
+                status = self._decorate(name, EngineStatus(name=name, installed=True, available=False, reason=why,
+                                                          capabilities=caps.to_dict()))
                 self._cache[name] = status
                 return status
             reason = f"{reason} ({why})"
-        status = EngineStatus(name=name, installed=bool(ok), available=bool(ok), reason=reason, capabilities=caps.to_dict())
+        status = self._decorate(name, EngineStatus(name=name, installed=bool(ok), available=bool(ok), reason=reason,
+                                                   capabilities=caps.to_dict()))
         self._cache[name] = status
         return status
 

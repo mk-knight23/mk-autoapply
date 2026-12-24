@@ -169,18 +169,31 @@ class OfficialAtsProvider(DiscoveryProvider):
         )
         outcomes, dstats = dispatcher.run(boards, worker)
         seen: set[str] = set()
+        board_counts: dict[str, int] = {}
+        empty_boards: list[dict[str, Any]] = []
         for outcome in outcomes:
+            board = outcome.item if isinstance(outcome.item, dict) else {}
+            board_key = f"{board.get('ats')}:{board.get('slug')}"
             if not outcome.ok:
                 stats["errors"] += 1
                 result.errors.append(f"{outcome.item}: {outcome.error}")
+                board_counts[board_key] = 0
+                empty_boards.append({**board, "_api_error": True})
                 continue
             stats["fetched"] += 1
+            n_jobs = 0
             for job in outcome.result or []:
                 if job.job_key in seen:
                     continue
                 seen.add(job.job_key)
                 result.jobs.append(job)
+                n_jobs += 1
+            board_counts[board_key] = n_jobs
+            if n_jobs == 0:
+                empty_boards.append(board)
         stats["jobs"] = len(result.jobs)
+        stats["board_counts"] = board_counts
+        stats["empty_boards"] = empty_boards
         stats["dispatcher"] = dstats.to_dict()
         if stats["errors"] and not result.jobs:
             # every board failing is retryable (transient network / TLS)

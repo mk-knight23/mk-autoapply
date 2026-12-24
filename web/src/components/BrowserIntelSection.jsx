@@ -1,4 +1,5 @@
 import { Cpu, Activity, AlertTriangle, Gauge, Database } from 'lucide-react'
+import EngineManagementSection from './EngineManagementSection'
 
 const STATE_STYLES = {
   green: 'border-emerald-400/40 bg-emerald-400/10 text-emerald-200',
@@ -28,7 +29,7 @@ function Metric({ label, value, hint }) {
   )
 }
 
-export default function BrowserIntelSection({ intel }) {
+export default function BrowserIntelSection({ intel, onRefresh }) {
   if (!intel || intel.error) {
     return (
       <div className="rounded-2xl border border-slate-800 bg-[#0C1930]/80 p-6 text-sm text-slate-400">
@@ -60,6 +61,15 @@ export default function BrowserIntelSection({ intel }) {
           benchmark and the verification review queue. Generated {intel.generatedAt}.
         </p>
       </div>
+
+      {/* Engine management (operating mode, enable/disable, qualification, measured usage) */}
+      {intel.engineManagement && (
+        <EngineManagementSection
+          management={intel.engineManagement}
+          independence={intel.independence}
+          onRefresh={onRefresh}
+        />
+      )}
 
       {/* Resource governor */}
       <section className="rounded-2xl border border-slate-800/90 bg-[#0C1930]/80 p-5">

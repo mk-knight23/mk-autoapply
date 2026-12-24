@@ -95,6 +95,59 @@ class SubmissionBaseline:
     attempt_id: str = ""  # verification-ledger intent id when MK_VERIFICATION_LEDGER=1
 
 
+def _tab_manager_for_page(page: Any):
+    """Best-effort TabManager lookup for the page's working root (never raises)."""
+    try:
+        import os as _os
+        from core.browser.tab_manager import get_tab_manager
+
+        return get_tab_manager(_os.environ.get("MK_TAB_STATE_ROOT") or _os.getcwd())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _tab_id_for(page: Any) -> str:
+    """Registry tab id for a live page (window marker attribute or in-process map)."""
+    try:
+        tid = str(getattr(page, "_mk_tab_id", "") or "")
+        if tid:
+            return tid
+        mgr = _tab_manager_for_page(page)
+        if mgr is not None:
+            return str(mgr._page_ids.get(id(page), "") or "")
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
+def mark_submission_pending_for(page: Any) -> str:
+    """Protect the tab (and dependent popups) before a final Submit click.
+
+    Called from :func:`capture_submission_baseline`, which every submission path invokes
+    immediately before clicking Submit. Never raises; returns the protected tab id or "".
+    """
+    try:
+        tid = _tab_id_for(page)
+        mgr = _tab_manager_for_page(page)
+        if mgr is not None and tid:
+            mgr.mark_submission_pending(tid)
+            return tid
+    except Exception:  # noqa: BLE001 - protection bookkeeping must never break submission
+        pass
+    return ""
+
+
+def resolve_submission_tab(page: Any, *, status: str, reason: str = "") -> None:
+    """Release or keep submission protection after the outcome is verified (never raises)."""
+    try:
+        tid = _tab_id_for(page)
+        mgr = _tab_manager_for_page(page)
+        if mgr is not None and tid:
+            mgr.resolve_submission(tid, status=status, reason=reason)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _record_verification_intent(url: str) -> str:
     """Persist a pre-submit intent (flag-gated). Returns attempt_id or "" on any failure."""
     if not verification_ledger_enabled():
@@ -173,6 +226,9 @@ def capture_submission_baseline(
     previous = {m.casefold() for m in confirm_re.findall(body_text)} if body_text else set()
     baseline = SubmissionBaseline(old_path=old_path, previous_matches=previous, baseline_available=available)
     baseline.attempt_id = _record_verification_intent(str(getattr(page, "url", "") or ""))
+    # Submission protection: mark the tab (and its popups) submission-pending so no watchdog,
+    # cleanup or worker shutdown can close it while the Submit click is in flight.
+    mark_submission_pending_for(page)
     return baseline
 
 
@@ -222,6 +278,7 @@ def verify_post_submit_outcome(
         poll_interval_ms=poll_interval_ms,
     )
     _record_verification_outcome(baseline, page, platform, status, reason)
+    resolve_submission_tab(page, status=status, reason=reason)
     return status, reason
 
 

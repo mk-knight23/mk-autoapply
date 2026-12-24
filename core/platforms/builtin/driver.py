@@ -130,16 +130,23 @@ def apply_to_job(
         return {"status": "skipped", "reason": "no_apply_button", "url": job_url}
 
     ctx = page.context
-    pages_before = len(ctx.pages)
+    pages_before = list(ctx.pages)
     apply_btn.click()
     page.wait_for_timeout(1800)
 
     if "/auth/login" in (page.url or "").lower():
         return {"status": "blocked", "reason": "needs_login", "url": page.url}
 
-    if len(ctx.pages) > pages_before:
-        new_tab = ctx.pages[-1]
+    _new_pages = [p for p in ctx.pages if p not in pages_before]
+    if _new_pages:
+        new_tab = _new_pages[-1]
         new_url = new_tab.url or ""
+        try:
+            from core.common.tab_registration import adopt_page, tab_id_for_page
+
+            adopt_page(new_tab, kind="popup", platform="builtin", parent_tab_id=tab_id_for_page(page))
+        except Exception:
+            pass
         try:
             new_tab.close()
         except Exception:

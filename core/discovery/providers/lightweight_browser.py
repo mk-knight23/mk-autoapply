@@ -122,6 +122,28 @@ class LightweightBrowserProvider(DiscoveryProvider):
         return create_engine(self.engine_name, **kwargs)
 
     def discover(self, request: DiscoveryRequest) -> DiscoveryResult:
+        """Run one lightweight-engine discovery request and record real execution metrics."""
+        started = time.time()
+        result = self._discover_impl(request)
+        try:
+            from core.automation import engine_metrics
+
+            engine = str((result.stats or {}).get("engine") or self.engine_name)
+            ms = (time.time() - started) * 1000.0
+            engine_metrics.record_task(
+                engine,
+                "discovery",
+                ok=bool(result.jobs) and not result.errors,
+                ms=ms,
+                fallback=bool((request.extra or {}).get("js_fallback")),
+                error="; ".join(result.errors[:2]),
+                mode=str((request.extra or {}).get("mode") or ""),
+            )
+        except Exception:  # noqa: BLE001 - metrics are additive
+            pass
+        return result
+
+    def _discover_impl(self, request: DiscoveryRequest) -> DiscoveryResult:
         started = time.time()
         result = self._result(request, provider=self.capabilities.name, started=started)
         url = (request.url or "").strip()
@@ -156,7 +178,7 @@ class LightweightBrowserProvider(DiscoveryProvider):
             result.elapsed_sec = time.time() - started
             return result
 
-        from core.automation.engines.base import JOB_CARDS_JS
+        from core.automation.engines.base import GENERIC_LISTING_JS, JOB_CARDS_JS
 
         engine = None
         try:
@@ -169,15 +191,27 @@ class LightweightBrowserProvider(DiscoveryProvider):
             marker = str((request.extra or {}).get("marker") or "") or None
             engine.wait_for_ready(page, timeout=5.0, marker=marker)
             data = engine.evaluate_javascript(page, JOB_CARDS_JS) or {}
+            cards = data.get("cards") or []
+            extraction = "fixture_cards"
+            if not cards:
+                # Real career pages/boards do not use the fixture card classes: fall back to a
+                # generic anchor-based job-link extractor before reporting zero jobs.
+                generic = engine.evaluate_javascript(page, GENERIC_LISTING_JS) or {}
+                gcards = generic.get("cards") or []
+                if gcards:
+                    cards = gcards
+                    data["title"] = generic.get("title") or data.get("title")
+                    data["href"] = generic.get("href") or data.get("href")
+                    extraction = "generic_links"
             result.stats.update({
                 "engine": self.engine_name,
                 "navigate_sec": round(time.perf_counter() - t_nav, 3),
                 "page_title": str(data.get("title") or "")[:200],
+                "extraction": extraction,
             })
             closed = bool(data.get("closed")) or str(data.get("vacancy_status") or "") == "closed"
             if closed:
                 result.stats["vacancy_status"] = "closed"
-            cards = data.get("cards") or []
             from urllib.parse import urljoin
 
             for card in cards:
@@ -202,6 +236,7 @@ class LightweightBrowserProvider(DiscoveryProvider):
             result.stats["cards_found"] = len(cards)
             result.stats["closed"] = closed
             result.stats["rss_mb"] = engine.get_resource_usage().get("rss_mb", 0.0)
+            result.stats["launches"] = 1
         except Exception as exc:  # noqa: BLE001 - discovery must degrade cleanly
             result.errors.append(f"{type(exc).__name__}: {str(exc)[:200]}")
         finally:

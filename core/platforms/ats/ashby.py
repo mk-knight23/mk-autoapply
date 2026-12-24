@@ -113,6 +113,29 @@ def apply_to_job(
     job_title: str = "",
     company: str = "",
 ) -> dict[str, Any]:
+    """Public entry point: run the application and release tab submission protection."""
+    result = _apply_to_job_impl(page, job_url, answer_bank, profile, send=send,
+                                answers_path=answers_path, job_title=job_title, company=company)
+    try:
+        from core.common.lifecycle import resolve_submission_tab
+
+        resolve_submission_tab(page, status=str((result or {}).get("status") or ""),
+                               reason=str((result or {}).get("reason") or ""))
+    except Exception:  # noqa: BLE001
+        pass
+    return result
+
+
+def _apply_to_job_impl(
+    page: Page,
+    job_url: str,
+    answer_bank: dict[str, str],
+    profile: dict[str, Any],
+    send: bool = False,
+    answers_path: str = "logs/unknown_questions.json",
+    job_title: str = "",
+    company: str = "",
+) -> dict[str, Any]:
     """Navigate to an Ashby application page, fill fields, and submit if send=True."""
     target_url = job_url.strip()
     if "/application" not in target_url and not target_url.endswith("/"):

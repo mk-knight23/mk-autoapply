@@ -1,0 +1,218 @@
+{
+  "generated_at": "2026-12-24T22:06:39+0530",
+  "host": {
+    "platform": "darwin",
+    "python": "3.12.16",
+    "fixtures": 7
+  },
+  "base_url": "http://127.0.0.1:49826",
+  "repeats": 3,
+  "engines": {
+    "httpx": {
+      "engine": "httpx",
+      "status": "ok",
+      "workloads": {
+        "static_board": {
+          "passed": true,
+          "cards_found": 6,
+          "elapsed_sec": 0.035,
+          "bytes": 1244
+        },
+        "dynamic_hydrate": {
+          "passed": false,
+          "cards_found": 1,
+          "elapsed_sec": 0.006,
+          "bytes": 1064
+        },
+        "dynamic_fetch": {
+          "passed": false,
+          "cards_found": 1,
+          "elapsed_sec": 0.006,
+          "bytes": 955
+        },
+        "dynamic_paged_2": {
+          "passed": false,
+          "cards_found": 1,
+          "elapsed_sec": 0.005,
+          "bytes": 1257
+        },
+        "dynamic_closed": {
+          "passed": false,
+          "cards_found": 0,
+          "elapsed_sec": 0.006,
+          "bytes": 625
+        },
+        "js_redirect": {
+          "passed": false,
+          "cards_found": 0,
+          "elapsed_sec": 0.006,
+          "bytes": 352
+        },
+        "job_detail": {
+          "passed": true,
+          "cards_found": 0,
+          "elapsed_sec": 0.005,
+          "bytes": 1080
+        }
+      },
+      "workloads_passed": 2,
+      "workloads_total": 7,
+      "score_pct": 28.6,
+      "note": "browserless HTTP baseline: cannot execute JavaScript, so dynamic fixtures are expected to fail"
+    },
+    "playwright_chromium": {
+      "engine": "playwright_chromium",
+      "status": "ok",
+      "workloads": {
+        "static_board": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.224,
+          "p95_nav_sec": 0.253,
+          "p50_extract_sec": 0.003,
+          "cards_found": 6,
+          "title_found": "Careers \u2014 Static Fixture"
+        },
+        "dynamic_hydrate": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.267,
+          "p95_nav_sec": 0.27,
+          "p50_extract_sec": 0.003,
+          "cards_found": 4,
+          "title_found": "Careers \u2014 Hydrate Fixture"
+        },
+        "dynamic_fetch": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.016,
+          "p95_nav_sec": 0.107,
+          "p50_extract_sec": 0.001,
+          "cards_found": 5,
+          "title_found": "Careers \u2014 Fetch Fixture"
+        },
+        "dynamic_paged_2": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.191,
+          "p95_nav_sec": 0.251,
+          "p50_extract_sec": 0.002,
+          "cards_found": 2,
+          "title_found": "Careers \u2014 Paged Fixture"
+        },
+        "dynamic_closed": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.263,
+          "p95_nav_sec": 0.27,
+          "p50_extract_sec": 0.003,
+          "cards_found": 0,
+          "title_found": "Job \u2014 Closed Fixture"
+        },
+        "js_redirect": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.292,
+          "p95_nav_sec": 0.389,
+          "p50_extract_sec": 0.003,
+          "cards_found": 6,
+          "title_found": "Careers \u2014 Static Fixture"
+        },
+        "job_detail": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.185,
+          "p95_nav_sec": 0.266,
+          "p50_extract_sec": 0.003,
+          "cards_found": 0,
+          "title_found": "AI Engineer \u2014 Acme Careers"
+        }
+      },
+      "repeats": 3,
+      "launch_sec": 2.575,
+      "connect_sec": 0.0,
+      "startup_total_sec": 2.579,
+      "capability": {
+        "engine": "playwright_chromium",
+        "version": "playwright-chromium",
+        "supports_javascript": true,
+        "supports_cdp": false,
+        "supports_browser_contexts": true,
+        "supports_persistent_profiles": true,
+        "supports_cookies": true,
+        "supports_local_storage": true,
+        "supports_indexeddb": true,
+        "supports_iframes": true,
+        "supports_shadow_dom": true,
+        "supports_network_events": true,
+        "supports_parallel_pages": true,
+        "supports_markdown": false,
+        "supports_screenshots": true,
+        "supports_visual_layout": true,
+        "supports_file_upload": true,
+        "supports_dynamic_forms": true,
+        "supports_authenticated_sessions": false,
+        "supports_final_submission": false,
+        "supports_mcp": false,
+        "discovery_allowed": false,
+        "application_allowed": false,
+        "notes": "Playwright-managed full browser (isolated evaluation profile); qualification-gated",
+        "evidence": {}
+      },
+      "idle_rss_mb": 270.72,
+      "cpu_seconds_start": 0.556,
+      "multi_tab": {
+        "pages": 3,
+        "loads": 9,
+        "total_sec": 2.9,
+        "per_load_sec": 0.322
+      },
+      "peak_rss_mb": 432.52,
+      "cpu_seconds_end": 2.037,
+      "cpu_seconds_used": 1.481,
+      "shutdown": {
+        "engine": "playwright_chromium",
+        "launch_sec": 2.575,
+        "shutdown_sec": 0.032
+      },
+      "orphan_after_shutdown": false,
+      "workloads_passed": 7,
+      "workloads_total": 7,
+      "score_pct": 100.0,
+      "workers": {
+        "workers_1": {
+          "wall_sec": 1.68,
+          "loads_ok": 4,
+          "loads_expected": 4,
+          "aggregate_rss_mb": 400.3,
+          "avg_rss_per_worker_mb": 400.3,
+          "errors": []
+        },
+        "workers_2": {
+          "wall_sec": 1.63,
+          "loads_ok": 8,
+          "loads_expected": 8,
+          "aggregate_rss_mb": 1494.6,
+          "avg_rss_per_worker_mb": 747.3,
+          "errors": []
+        },
+        "workers_4": {
+          "wall_sec": 1.65,
+          "loads_ok": 16,
+          "loads_expected": 16,
+          "aggregate_rss_mb": 4696.0,
+          "avg_rss_per_worker_mb": 1174.0,
+          "errors": []
+        }
+      }
+    }
+  },
+  "orphans_after_run": []
+}

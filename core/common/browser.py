@@ -96,6 +96,17 @@ def verify_cdp_profile_ownership(port: int, expected_profile_dir: str | Path) ->
     return True, "ok"
 
 
+def _chrome_launch_allowed() -> tuple[bool, str]:
+    """Browser operating-mode gate: never launch Google Chrome when the mode forbids it."""
+    try:
+        from core.automation.browser_config import GOOGLE_CHROME, load_browser_config, mode_allows_family
+
+        cfg = load_browser_config()
+        return mode_allows_family(GOOGLE_CHROME, cfg)
+    except Exception:  # noqa: BLE001 - config trouble must not block legacy behaviour
+        return True, "allowed"
+
+
 def ensure_chrome_open(
     profile_dir: str = "./user_data",
     port: int | None = None,
@@ -103,6 +114,13 @@ def ensure_chrome_open(
 ) -> bool:
     """Launch ONE persistent headed Chrome window if not already running; return True if newly launched."""
     resolved_port = resolve_cdp_port() if port is None else int(port)
+    if not is_chrome_running(resolved_port):
+        allowed, why = _chrome_launch_allowed()
+        if not allowed:
+            raise RuntimeError(
+                f"Google Chrome launch refused: browser mode restriction {why!r} "
+                "(use scripts/ops/browser_modes.py to change the operating mode)"
+            )
     if is_chrome_running(resolved_port):
         ok, reason = verify_cdp_profile_ownership(resolved_port, profile_dir)
         if not ok:
@@ -227,16 +245,21 @@ def _managed_pick_or_open(
         try:
             allowed, _reason = mgr.admit_new_tab(purpose)
             if not allowed:
-                # Release completed/expired tabs, then retry admission once.
+                # Reclaim what the policy allows (terminal, expired, blank, unclaimed tabs), then
+                # retry admission once. Protected / submission-pending tabs are never reclaimed.
                 mgr.close_completed_tabs()
                 mgr.close_abandoned_tabs()
+                try:
+                    mgr.watchdog_sweep(apply=True)
+                except Exception:
+                    pass
                 allowed, reason = mgr.admit_new_tab(purpose)
                 if not allowed:
                     raise RuntimeError(f"tab limit reached ({reason}); refusing to open a new tab")
         except RuntimeError:
             raise
         except Exception:
-            pass  # fail-open: registry trouble must never block an application
+            pass  # registry non-capacity trouble must never block an application
     page, created = _pick_or_open_tab(
         context,
         tab_domain=None if mgr is not None else tab_domain,

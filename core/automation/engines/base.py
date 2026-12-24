@@ -224,3 +224,32 @@ JOB_CARDS_JS = """(() => {
     description: (document.querySelector('.description') || {}).textContent || undefined,
   };
 })()"""
+
+
+# Generic public-listing extractor: anchor-based job links (for real career pages/boards whose
+# DOM uses different class names than the fixture cards). Used only when JOB_CARDS_JS finds 0.
+GENERIC_LISTING_JS = """(() => {
+  const out = [];
+  const seen = new Set();
+  const anchors = Array.from(document.querySelectorAll('a[href]'));
+  for (const a of anchors) {
+    const href = a.href || '';
+    if (!href || seen.has(href)) continue;
+    if (!/(\\/jobs?\\/|\\/job\\/|\\/careers?\\/|\\/positions?\\/|\\/apply\\b|gh_jid=|jobId=|jobs\\/[a-z0-9-]+)/i.test(href)) continue;
+    const text = (a.innerText || a.textContent || '').replace(/\\s+/g, ' ').trim();
+    if (text.length < 6 || text.length > 140) continue;
+    if (/^(apply|apply now|learn more|view job|see job|read more)$/i.test(text)) continue;
+    seen.add(href);
+    out.push({ title: text, url: href, location: '', job_id: '' });
+    if (out.length >= 200) break;
+  }
+  return {
+    title: document.title,
+    hydrated: window.__HYDRATED__ === true || undefined,
+    href: window.location.href,
+    cards: out,
+    vacancy_status: (document.querySelector('.vacancy') || {}).getAttribute
+      ? document.querySelector('.vacancy').getAttribute('data-status') : undefined,
+    closed_notice: (document.querySelector('.closed-notice') || {}).textContent || undefined,
+  };
+})()"""

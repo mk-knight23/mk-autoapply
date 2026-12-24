@@ -185,6 +185,14 @@ def apply_via_portal(
 
     # The handoff can be a new tab or an in-place navigation.
     target = _await_apply_tab(page, timeout_s=15, preexisting_pages=preexisting_pages)
+    if target is not None and target is not page:
+        try:
+            from core.common.tab_registration import adopt_page, tab_id_for_page
+
+            adopt_page(target, kind="popup", platform=portal, parent_tab_id=tab_id_for_page(page),
+                       origin="portal_handoff_popup")
+        except Exception:
+            pass
     target_url = (target.url or "").lower()
     if not _is_indeed_url(target_url):
         # Still on the portal: the application continues on the employer's own site.

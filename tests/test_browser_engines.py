@@ -97,7 +97,8 @@ class CapabilityPolicyTests(unittest.TestCase):
 
 class RegistryGateTests(unittest.TestCase):
     def _reg(self, enabled: bool):
-        probes = {name: (lambda: (True, "/fake/bin")) for name in ("lightpanda", "obscura", "moli")}
+        names = tuple(BENCHMARK_REQUIRED_ENGINES)
+        probes = {name: (lambda: (True, "/fake/bin")) for name in names}
         enabled_fn = lambda name: (enabled, "enabled_by_env" if enabled else "benchmark_required")  # noqa: E731
         return EngineRegistry(probes=probes, enabled_fn=enabled_fn)
 

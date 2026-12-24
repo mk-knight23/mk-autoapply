@@ -8,6 +8,14 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from core.automation.browser_config import (
+    WORKFLOW_APPLICATION_PREP,
+    WORKFLOW_AUTHENTICATED,
+    WORKFLOW_DISCOVERY,
+    WORKFLOW_SUBMISSION,
+    engine_permitted,
+    load_browser_config,
+)
 from core.automation.capabilities import (
     ENGINE_CATALOG,
     TASK_DISCOVER,
@@ -25,6 +33,8 @@ DISCOVERY_PRIORITY: tuple[str, ...] = (
     "lightpanda",
     "obscura",
     "moli",
+    "firefox",
+    "webkit",
     "playwright_native",
     "playwright_cdp",
     "firecrawl",
@@ -35,7 +45,11 @@ APPLICATION_PRIORITY: tuple[str, ...] = (
     "official_api",
     "verified_driver",
     "playwright_native",
+    "playwright_chromium",
     "playwright_cdp",
+    "chrome_cdp",
+    "firefox",
+    "webkit",
     "selenium",
     "agent_browser",
     "browser_skill",
@@ -53,9 +67,33 @@ class RouteDecision:
     context: dict[str, Any] = field(default_factory=dict)
     at: str = field(default_factory=lambda: time.strftime("%Y-%m-%dT%H:%M:%S%z"))
     irreversible: bool = False
+    mode: str = ""
+    workflow: str = ""
+    missing_capability: str = ""
+    recommended_action: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+_DEFAULT_CAPABILITY = {
+    TASK_DISCOVER: "public_discovery",
+    TASK_PREPARE: "application_preparation",
+    TASK_SUBMIT: "final_submission",
+}
+
+
+def _workflow_for(task_kind: str, context: dict[str, Any]) -> str:
+    explicit = str(context.get("workflow") or "").strip()
+    if explicit:
+        return explicit
+    if task_kind == TASK_DISCOVER:
+        return WORKFLOW_DISCOVERY
+    if task_kind in (TASK_PREPARE, "apply"):
+        return WORKFLOW_AUTHENTICATED if context.get("requires_auth") else WORKFLOW_APPLICATION_PREP
+    if task_kind == TASK_SUBMIT:
+        return WORKFLOW_SUBMISSION
+    return WORKFLOW_DISCOVERY
 
 
 class AutomationRouter:
@@ -68,18 +106,39 @@ class AutomationRouter:
         decision_log: str | Path | None = None,
         discovery_priority: tuple[str, ...] = DISCOVERY_PRIORITY,
         application_priority: tuple[str, ...] = APPLICATION_PRIORITY,
+        browser_config: dict[str, Any] | None = None,
+        config_root: str | Path | None = None,
     ):
         self.engines = engines or EngineRegistry()
         self.decision_log = Path(decision_log) if decision_log else None
         self.discovery_priority = tuple(discovery_priority)
         self.application_priority = tuple(application_priority)
+        self._browser_config = browser_config
+        self._config_root = config_root
 
-    def _priority(self, task_kind: str) -> tuple[str, ...]:
+    def browser_config(self, context: dict[str, Any] | None = None) -> dict[str, Any]:
+        cfg = self._browser_config if self._browser_config is not None else load_browser_config(self._config_root)
+        override = str((context or {}).get("mode") or "").strip().lower()
+        if override:
+            cfg = dict(cfg)
+            cfg["mode"] = override
+        return cfg
+
+    def _priority(self, task_kind: str, context: dict[str, Any] | None = None) -> tuple[str, ...]:
+        ctx = context or {}
         if task_kind == TASK_DISCOVER:
-            return self.discovery_priority
-        if task_kind in (TASK_PREPARE, TASK_SUBMIT, "apply"):
-            return self.application_priority
-        return self.discovery_priority
+            base = list(self.discovery_priority)
+        elif task_kind in (TASK_PREPARE, TASK_SUBMIT, "apply"):
+            base = list(self.application_priority)
+        else:
+            base = list(self.discovery_priority)
+        cfg = self.browser_config(ctx)
+        # Manual mode / explicit preferences: operator-selected engines first, remainder in default order.
+        prefs = (cfg.get("preferences") or {}).get(_workflow_for(task_kind, ctx)) or []
+        if prefs:
+            preferred = [e for e in prefs if e in base]
+            base = preferred + [e for e in base if e not in preferred]
+        return tuple(base)
 
     def _allowed(self, engine: str, task_kind: str, context: dict[str, Any]) -> tuple[bool, str]:
         caps = ENGINE_CATALOG.get(engine)
@@ -103,43 +162,75 @@ class AutomationRouter:
             return False, "candidate_ownership_required"
         if engine == "firecrawl" and not context.get("external_allowed", False):
             return False, "external_provider_not_allowed"
-        ok, reason = self.engines.status(engine).available, self.engines.status(engine).reason
-        if not ok:
-            return False, reason
+        # Candidate permission (precedence 2): a candidate may forbid browser engines entirely.
+        if caps.requires_browser and context.get("candidate_browser_allowed") is False:
+            return False, "candidate_browser_not_allowed"
+        # Operating mode / family restriction / scope (precedence 1, 3, 5, 6, 7).
+        cfg = self.browser_config(context)
+        workflow = _workflow_for(task_kind, context)
+        permitted, why = engine_permitted(engine, cfg, workflow=workflow)
+        if not permitted:
+            return False, why
+        status = self.engines.status(engine)
+        if not status.available:
+            return False, status.reason
         return True, "available"
 
     def route(self, task_kind: str, context: dict[str, Any] | None = None) -> RouteDecision:
         ctx = dict(context or {})
         irreversible = bool(ctx.get("irreversible") or ctx.get("after_submit_intent"))
+        cfg = self.browser_config(ctx)
+        priority = self._priority(task_kind, ctx)
+        workflow = _workflow_for(task_kind, ctx)
         if task_kind == TASK_SUBMIT and not ctx.get("live_submission_allowed", False):
             decision = RouteDecision(
                 task_kind=task_kind,
                 engine="human_review",
                 reason="live_submission_not_authorized",
-                priority_index=self._priority(task_kind).index("human_review") if "human_review" in self._priority(task_kind) else 0,
+                priority_index=priority.index("human_review") if "human_review" in priority else 0,
                 context=ctx,
                 irreversible=True,
+                mode=str(cfg.get("mode") or ""),
+                workflow=workflow,
             )
             self._log(decision)
             return decision
         tried: list[str] = []
-        for idx, engine in enumerate(self._priority(task_kind)):
+        for idx, engine in enumerate(priority):
             ok, reason = self._allowed(engine, task_kind, ctx)
             tried.append(f"{engine}:{'ok' if ok else reason}")
             if ok:
+                capability = str(ctx.get("required_capability") or _DEFAULT_CAPABILITY.get(task_kind, task_kind))
+                no_engine = engine == "human_review"
                 decision = RouteDecision(
                     task_kind=task_kind,
                     engine=engine,
-                    reason="; ".join(tried),
+                    reason=("NO_COMPATIBLE_ENGINE: missing_capability=" + capability + "; " if no_engine else "")
+                    + "; ".join(tried),
                     priority_index=idx,
                     fallbacks_tried=tried[:-1],
                     context=ctx,
                     irreversible=irreversible,
+                    mode=str(cfg.get("mode") or ""),
+                    workflow=workflow,
+                    missing_capability=capability if no_engine else "",
+                    recommended_action=recommend_action(capability, cfg) if no_engine else "",
                 )
                 self._log(decision)
                 return decision
-        decision = RouteDecision(task_kind=task_kind, engine="human_review", reason="no_available_engine: " + "; ".join(tried),
-                                 fallbacks_tried=tried, context=ctx, irreversible=irreversible)
+        capability = str(ctx.get("required_capability") or _DEFAULT_CAPABILITY.get(task_kind, task_kind))
+        decision = RouteDecision(
+            task_kind=task_kind,
+            engine="human_review",
+            reason="NO_COMPATIBLE_ENGINE: missing_capability=" + capability + "; no_available_engine: " + "; ".join(tried),
+            fallbacks_tried=tried,
+            context=ctx,
+            irreversible=irreversible,
+            mode=str(cfg.get("mode") or ""),
+            workflow=workflow,
+            missing_capability=capability,
+            recommended_action=recommend_action(capability, cfg),
+        )
         self._log(decision)
         return decision
 
@@ -148,7 +239,7 @@ class AutomationRouter:
         allowed, why = may_fallback(error_category, irreversible=decision.irreversible)
         if not allowed:
             return None, why
-        priority = self._priority(decision.task_kind)
+        priority = self._priority(decision.task_kind, decision.context)
         try:
             start = priority.index(decision.engine) + 1
         except ValueError:
@@ -166,6 +257,8 @@ class AutomationRouter:
                     fallbacks_tried=tried[:-1],
                     context=decision.context,
                     irreversible=decision.irreversible,
+                    mode=decision.mode,
+                    workflow=decision.workflow,
                 )
                 self._log(new)
                 return new, "fell_back"
@@ -181,9 +274,23 @@ class AutomationRouter:
             safe["context"] = {k: v for k, v in decision.context.items() if k in {
                 "candidate_id", "platform", "task", "memory_pressure", "browser_allowed",
                 "external_allowed", "platform_driver_available", "platform_api_available",
-                "live_submission_allowed", "irreversible",
+                "live_submission_allowed", "irreversible", "mode", "workflow",
+                "candidate_browser_allowed",
             }}
             with self.decision_log.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(safe, ensure_ascii=False, sort_keys=True) + "\n")
         except OSError:
             pass
+
+
+def recommend_action(capability: str, cfg: dict[str, Any]) -> str:
+    """Operator action for NO_COMPATIBLE_ENGINE (never silent, never fabricated)."""
+    mode = str(cfg.get("mode") or "auto")
+    if mode in {"chromium_free", "no_google_chrome", "chrome_only"}:
+        return (f"switch browser mode from {mode!r} to one that permits a qualified engine for "
+                f"{capability}: scripts/ops/browser_modes.py mode auto")
+    if not cfg.get("allow_google_chrome", True) or not cfg.get("allow_chromium_family", True):
+        return ("a browser family is disabled: scripts/ops/browser_modes.py allow-chrome on / "
+                "allow-chromium on, or install a qualified lightweight engine")
+    return (f"no qualified engine for {capability}: run scripts/ops/engine_admin.py list and "
+            "install/qualify an engine (or switch mode with scripts/ops/browser_modes.py)")

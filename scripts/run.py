@@ -31,6 +31,7 @@ from core.common.retry_policy import build_ats_exclusion_set
 from core.platforms.wellfound.external_client import WellfoundExternalClient
 from core.common.logger import get_logger, get_submitted_job_ids, log_application, log_event, log_health, new_run_id
 from core.common.queue_state import QueueState
+from core.common.tab_registration import driver_tab
 from core.common.throttle import Throttle
 from core.runner.workers import (
     _matches_title_keywords as _matches_title_keywords,
@@ -328,7 +329,7 @@ def run_wellfound(
                                 print(f"[WF direct skip] {title} @ {company} ({_gate2})", flush=True)
                                 continue
                             _tab = page.context.new_page()
-                            try:
+                            with driver_tab(_tab, platform="wellfound", origin="wellfound_direct"):
                                 dres = apply_direct_job(
                                     page=_tab,
                                     job={
@@ -339,11 +340,6 @@ def run_wellfound(
                                     answer_bank=answers, profile=profile if profile is not None else load_json("profile.json"), send=send,
                                     answers_path=answers_path, config=_dcfg,
                                 )
-                            finally:
-                                try:
-                                    _tab.close()
-                                except Exception:
-                                    pass
                             if not (
                                 str(dres.get("status") or "") == "skipped"
                                 and str(dres.get("reason") or "").startswith(("unsupported_ats_", "career_target_"))

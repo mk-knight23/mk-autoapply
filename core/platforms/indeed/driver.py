@@ -16,10 +16,22 @@ from core.common.answers import record_unknown
 from core.common.company_guard import claim_for_application as company_claim, guard_reason as company_guard_reason
 from core.common.cover_letters import generate as generate_cover_letter
 from core.common.form_filler import _option_matches, resolve_field_answer
-from core.common.lifecycle import SubmissionBaseline, capture_submission_baseline, extract_visible_validation_error
+from core.common.lifecycle import (
+    SubmissionBaseline,
+    capture_submission_baseline,
+    extract_visible_validation_error,
+    resolve_submission_tab,
+)
 from core.common.logger import get_logger
 from core.common.overlays import dismiss_cookie_consent
 from core.common.resumes import select_resume_for_job
+from core.common.tab_registration import (
+    adopt_new_pages,
+    new_driver_tab,
+    release_driver_page,
+    tab_id_for_page,
+    tab_is_protected,
+)
 
 logger = get_logger(__name__)
 
@@ -1184,6 +1196,38 @@ def apply_to_job(
     pre_submit_check: Callable[[], bool] | None = None,
     **_kwargs: Any,
 ) -> dict[str, Any]:
+    """Public entry point: run the application and release tab submission protection."""
+    result = _apply_to_job_impl(
+        page, target, answer_bank, profile=profile, send=send, answers_path=answers_path,
+        max_steps=max_steps, job_title=job_title, company=company, assisted=assisted,
+        never_skip=never_skip, csv_path=csv_path, listing_url=listing_url,
+        pre_submit_check=pre_submit_check, **_kwargs,
+    )
+    try:
+        resolve_submission_tab(page, status=str((result or {}).get("status") or ""),
+                               reason=str((result or {}).get("reason") or ""))
+    except Exception:  # noqa: BLE001
+        pass
+    return result
+
+
+def _apply_to_job_impl(
+    page: Page,
+    target: str,
+    answer_bank: dict[str, str],
+    profile: dict[str, Any] | None = None,
+    send: bool = False,
+    answers_path: str | None = "answers.json",
+    max_steps: int = 15,
+    job_title: str = "",
+    company: str = "",
+    assisted: bool = False,
+    never_skip: bool = False,
+    csv_path: str | Path = "applications.csv",
+    listing_url: str = "",
+    pre_submit_check: Callable[[], bool] | None = None,
+    **_kwargs: Any,
+) -> dict[str, Any]:
     """Open an Indeed job or SmartApply URL and run dry-run or live multi-step submission."""
     prof = profile or {}
     job_id = extract_job_id_from_url(target) or extract_job_id_from_url(listing_url) or ""
@@ -1718,6 +1762,9 @@ def apply_from_search_pages(
                                     if wait_fn:
                                         wait_fn()
                                     _off_tab = page.context.new_page()
+                                    from core.common.tab_registration import adopt_page as _adopt_tab
+                                    _adopt_tab(_off_tab, kind="application", platform="indeed",
+                                               origin="indeed_offsite_tab", parent_tab_id=tab_id_for_page(page))
                                     try:
                                         target_ext_url = offsite_url
                                         rate_limited_offsite = False
@@ -1844,7 +1891,21 @@ def apply_from_search_pages(
                     if wait_fn:
                         wait_fn()
 
-                    apply_tab = page.context.new_page()
+                    apply_tab = new_driver_tab(page.context, platform="indeed", origin="indeed_apply_tab")
+                    if apply_tab is None:
+                        res = {
+                            "job_id": jk,
+                            "title": title,
+                            "company": company,
+                            "url": view_url,
+                            "status": "failed",
+                            "reason": "tab_admission_refused",
+                        }
+                        counts["failed"] = counts.get("failed", 0) + 1
+                        processed += 1
+                        if on_result:
+                            on_result(res)
+                        continue
                     _pre_apply_pages = set(page.context.pages)
                     keep_tab = False
                     try:
@@ -1865,14 +1926,37 @@ def apply_from_search_pages(
                         # throw the completed application away.
                         keep_tab = assisted and apply_res.get("status") == "awaiting_submit"
                     finally:
-                        if not keep_tab:
+                        # Register any popup apply tab opened while submitting this job before closing it.
+                        adopt_new_pages(_pre_apply_pages, page.context, kind="popup", platform="indeed",
+                                        parent_tab_id=tab_id_for_page(page), origin="indeed_apply_popup")
+                        if keep_tab:
                             try:
-                                apply_tab.close()
+                                from core.browser.tab_manager import get_tab_manager
+                                import os as _os
+                                _tid = tab_id_for_page(apply_tab)
+                                if _tid:
+                                    get_tab_manager(_os.environ.get("MK_TAB_STATE_ROOT") or _os.getcwd()).mark_manual_review(
+                                        _tid, reason="assisted_handoff")
                             except Exception:
                                 pass
-                            # Close any popup apply tab opened while submitting this job.
+                        else:
+                            try:
+                                release_driver_page(apply_tab, reason="apply_tab_done")
+                            except Exception:
+                                pass
+                            try:
+                                if not apply_tab.is_closed() and not tab_is_protected(apply_tab):
+                                    apply_tab.close()
+                            except Exception:
+                                pass
                             for _stray in list(page.context.pages):
                                 if _stray not in _pre_apply_pages and _stray is not page:
+                                    try:
+                                        if tab_is_protected(_stray):
+                                            continue
+                                        release_driver_page(_stray, reason="stray_popup")
+                                    except Exception:
+                                        pass
                                     try:
                                         _stray.close()
                                     except Exception:

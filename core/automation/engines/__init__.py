@@ -51,6 +51,14 @@ def available_engines() -> dict[str, str | None]:
         out["chrome_headless"] = str(chrome) if chrome else None
     except Exception:
         out["chrome_headless"] = None
+    try:
+        from core.automation.engines.playwright_browsers import browser_executable_missing_reason
+
+        for name in ("firefox", "webkit", "playwright_chromium"):
+            out[name] = None if browser_executable_missing_reason(name) else "playwright"
+    except Exception:
+        for name in ("firefox", "webkit", "playwright_chromium"):
+            out[name] = None
     return out
 
 
@@ -72,4 +80,8 @@ def create_engine(name: str, **kwargs: Any) -> BrowserEngine:
         from core.automation.engines.chrome import ChromeHeadlessEngine
 
         return ChromeHeadlessEngine(**kwargs)
+    if name in {"firefox", "webkit", "playwright_chromium"}:
+        from core.automation.engines.playwright_browsers import PlaywrightBrowserEngine
+
+        return PlaywrightBrowserEngine(name, **kwargs)
     raise ValueError(f"unknown engine: {name}")

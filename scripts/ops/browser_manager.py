@@ -287,9 +287,36 @@ def cmd_doctor(args) -> int:
     return 0 if all(c["ok"] for c in out) else 1
 
 
+def cmd_repair(args) -> int:
+    """Repair a corrupted tab registry (backup preserved; verifies live ``mk-tab:`` markers)."""
+    mgr = _manager(args)
+    recovery = mgr.registry_recovery()
+    pages = []
+    if args.apply:
+        try:
+            from playwright.sync_api import sync_playwright
+
+            with sync_playwright() as pw:
+                browser = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{args.port}")
+                if browser.contexts:
+                    pages = list(browser.contexts[0].pages)
+        except Exception as exc:  # noqa: BLE001 - repair without live verification is still valid
+            recovery["cdp_error"] = f"{type(exc).__name__}"
+    report = mgr.repair_registry(apply=bool(args.apply), pages=pages)
+    report["recovery_before"] = recovery
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        print(f"registry needs_repair={recovery.get('needs_repair')} backup={recovery.get('corrupt_backup') or '-'}")
+        print(f"verified_targets={len(report.get('verified_targets') or [])} reconstructed={report.get('reconstructed')}")
+        if not args.apply:
+            print("dry-run: pass --apply to rewrite the registry from verified targets")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="MK AutoApply V1 browser & tab manager")
-    ap.add_argument("command", choices=["status", "tabs", "inspect", "cleanup", "close-idle", "stats", "doctor"])
+    ap.add_argument("command", choices=["status", "tabs", "inspect", "cleanup", "close-idle", "stats", "doctor", "repair"])
     ap.add_argument("--root", default=os.environ.get("MK_TAB_STATE_ROOT") or ".")
     ap.add_argument("--candidate", default=os.environ.get("MK_CANDIDATE", "MK-0001"))
     ap.add_argument("--port", type=int, default=int(os.environ.get("MK_CDP_PORT", "9222") or 9222))
@@ -308,6 +335,7 @@ def main(argv: list[str] | None = None) -> int:
         "close-idle": cmd_close_idle,
         "stats": cmd_stats,
         "doctor": cmd_doctor,
+        "repair": cmd_repair,
     }
     return handlers[args.command](args)
 

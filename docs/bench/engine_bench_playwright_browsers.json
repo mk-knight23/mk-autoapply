@@ -1,0 +1,225 @@
+{
+  "generated_at": "2026-12-24T22:04:56+0530",
+  "host": {
+    "platform": "darwin",
+    "python": "3.12.16",
+    "fixtures": 7
+  },
+  "base_url": "http://127.0.0.1:49638",
+  "repeats": 3,
+  "engines": {
+    "httpx": {
+      "engine": "httpx",
+      "status": "ok",
+      "workloads": {
+        "static_board": {
+          "passed": true,
+          "cards_found": 6,
+          "elapsed_sec": 0.038,
+          "bytes": 1244
+        },
+        "dynamic_hydrate": {
+          "passed": false,
+          "cards_found": 1,
+          "elapsed_sec": 0.007,
+          "bytes": 1064
+        },
+        "dynamic_fetch": {
+          "passed": false,
+          "cards_found": 1,
+          "elapsed_sec": 0.007,
+          "bytes": 955
+        },
+        "dynamic_paged_2": {
+          "passed": false,
+          "cards_found": 1,
+          "elapsed_sec": 0.007,
+          "bytes": 1257
+        },
+        "dynamic_closed": {
+          "passed": false,
+          "cards_found": 0,
+          "elapsed_sec": 0.007,
+          "bytes": 625
+        },
+        "js_redirect": {
+          "passed": false,
+          "cards_found": 0,
+          "elapsed_sec": 0.007,
+          "bytes": 352
+        },
+        "job_detail": {
+          "passed": true,
+          "cards_found": 0,
+          "elapsed_sec": 0.007,
+          "bytes": 1080
+        }
+      },
+      "workloads_passed": 2,
+      "workloads_total": 7,
+      "score_pct": 28.6,
+      "note": "browserless HTTP baseline: cannot execute JavaScript, so dynamic fixtures are expected to fail"
+    },
+    "firefox": {
+      "engine": "firefox",
+      "status": "error",
+      "workloads": {},
+      "repeats": 3,
+      "error": "Error: BrowserType.launch: Failed to launch the browser process.\nBrowser logs:\n\n<launching> ~/.mk-autoapply-eval/browsers/firefox-1572/firefox/Nightly.app/Contents/MacOS/firefox -no-remote -headless -profile /var/folders/pf/phf3zl0n7gnbw8mfx7nr3vg80000gn/T/playwright_firefoxdev_profile-ju04p4 -juggler-pipe -silent\n<launched> pid=55294\n[pid=55294][err] *** You are running in headless mode.\n[pid"
+    },
+    "webkit": {
+      "engine": "webkit",
+      "status": "ok",
+      "workloads": {
+        "static_board": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.24,
+          "p95_nav_sec": 0.252,
+          "p50_extract_sec": 0.004,
+          "cards_found": 6,
+          "title_found": "Careers \u2014 Static Fixture"
+        },
+        "dynamic_hydrate": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.215,
+          "p95_nav_sec": 0.264,
+          "p50_extract_sec": 0.004,
+          "cards_found": 4,
+          "title_found": "Careers \u2014 Hydrate Fixture"
+        },
+        "dynamic_fetch": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.02,
+          "p95_nav_sec": 0.139,
+          "p50_extract_sec": 0.005,
+          "cards_found": 5,
+          "title_found": "Careers \u2014 Fetch Fixture"
+        },
+        "dynamic_paged_2": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.226,
+          "p95_nav_sec": 0.268,
+          "p50_extract_sec": 0.002,
+          "cards_found": 2,
+          "title_found": "Careers \u2014 Paged Fixture"
+        },
+        "dynamic_closed": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.138,
+          "p95_nav_sec": 0.219,
+          "p50_extract_sec": 0.003,
+          "cards_found": 0,
+          "title_found": "Job \u2014 Closed Fixture"
+        },
+        "js_redirect": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.37,
+          "p95_nav_sec": 0.41,
+          "p50_extract_sec": 0.005,
+          "cards_found": 6,
+          "title_found": "Careers \u2014 Static Fixture"
+        },
+        "job_detail": {
+          "passed": true,
+          "problems": [],
+          "errors": [],
+          "p50_nav_sec": 0.199,
+          "p95_nav_sec": 0.201,
+          "p50_extract_sec": 0.003,
+          "cards_found": 0,
+          "title_found": "AI Engineer \u2014 Acme Careers"
+        }
+      },
+      "repeats": 3,
+      "launch_sec": 6.974,
+      "connect_sec": 0.0,
+      "startup_total_sec": 7.027,
+      "capability": {
+        "engine": "webkit",
+        "version": "playwright-webkit",
+        "supports_javascript": true,
+        "supports_cdp": false,
+        "supports_browser_contexts": true,
+        "supports_persistent_profiles": true,
+        "supports_cookies": true,
+        "supports_local_storage": true,
+        "supports_indexeddb": true,
+        "supports_iframes": true,
+        "supports_shadow_dom": true,
+        "supports_network_events": true,
+        "supports_parallel_pages": true,
+        "supports_markdown": false,
+        "supports_screenshots": true,
+        "supports_visual_layout": true,
+        "supports_file_upload": true,
+        "supports_dynamic_forms": true,
+        "supports_authenticated_sessions": false,
+        "supports_final_submission": false,
+        "supports_mcp": false,
+        "discovery_allowed": false,
+        "application_allowed": false,
+        "notes": "Playwright-managed full browser (isolated evaluation profile); qualification-gated",
+        "evidence": {}
+      },
+      "idle_rss_mb": 213.77,
+      "cpu_seconds_start": 1.16,
+      "multi_tab": {
+        "pages": 3,
+        "loads": 9,
+        "total_sec": 2.688,
+        "per_load_sec": 0.299
+      },
+      "peak_rss_mb": 251.78,
+      "cpu_seconds_end": 2.099,
+      "cpu_seconds_used": 0.939,
+      "shutdown": {
+        "engine": "webkit",
+        "launch_sec": 6.974,
+        "shutdown_sec": 0.026
+      },
+      "orphan_after_shutdown": false,
+      "workloads_passed": 7,
+      "workloads_total": 7,
+      "score_pct": 100.0,
+      "workers": {
+        "workers_1": {
+          "wall_sec": 1.84,
+          "loads_ok": 4,
+          "loads_expected": 4,
+          "aggregate_rss_mb": 247.0,
+          "avg_rss_per_worker_mb": 247.0,
+          "errors": []
+        },
+        "workers_2": {
+          "wall_sec": 2.02,
+          "loads_ok": 8,
+          "loads_expected": 8,
+          "aggregate_rss_mb": 871.3,
+          "avg_rss_per_worker_mb": 435.6,
+          "errors": []
+        },
+        "workers_4": {
+          "wall_sec": 3.46,
+          "loads_ok": 16,
+          "loads_expected": 16,
+          "aggregate_rss_mb": 2843.4,
+          "avg_rss_per_worker_mb": 710.9,
+          "errors": []
+        }
+      }
+    }
+  },
+  "orphans_after_run": []
+}

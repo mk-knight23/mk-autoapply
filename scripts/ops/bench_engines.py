@@ -40,7 +40,7 @@ from core.automation.engines.process_manager import BrowserProcessManager  # noq
 
 FIXTURES = ROOT_DIR / "tests" / "fixtures" / "engines"
 CARD_RE = re.compile(r'class="job-card"')
-ENGINE_NAMES = ("chrome_headless", "lightpanda", "obscura", "moli")
+ENGINE_NAMES = ("chrome_headless", "lightpanda", "obscura", "moli", "firefox", "webkit", "playwright_chromium")
 
 
 # --------------------------------------------------------------------------- fixture server

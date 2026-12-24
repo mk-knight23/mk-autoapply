@@ -53,6 +53,29 @@ def apply_generic_form(
     company: str = "",
     title: str = "",
 ) -> dict[str, Any]:
+    """Public entry point: run the generic form and release tab submission protection."""
+    result = _apply_generic_form_impl(page, job_url, answer_bank, profile, send=send,
+                                      answers_path=answers_path, company=company, title=title)
+    try:
+        from core.common.lifecycle import resolve_submission_tab
+
+        resolve_submission_tab(page, status=str((result or {}).get("status") or ""),
+                               reason=str((result or {}).get("reason") or ""))
+    except Exception:  # noqa: BLE001
+        pass
+    return result
+
+
+def _apply_generic_form_impl(
+    page: Any,
+    job_url: str,
+    answer_bank: dict[str, str],
+    profile: dict[str, Any],
+    send: bool = False,
+    answers_path: str | None = "logs/unknown_questions.json",
+    company: str = "",
+    title: str = "",
+) -> dict[str, Any]:
     """Open a career-page form, fill it with shared rules, and optionally submit."""
     try:
         page.goto(job_url, wait_until="domcontentloaded", timeout=30000)

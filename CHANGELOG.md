@@ -1,3 +1,47 @@
+## [1.0.43] — 2026-12-24
+
+Multi-engine browser architecture: operating modes + engine enable/disable with rollback, operation-scoped engine qualification, lightweight discovery actually wired into the production discovery routine, driver tab registration + submission protection + fail-safe tab admission, Playwright Firefox/WebKit/Chromium engines, Chrome-independence reporting and dashboard engine management.
+
+### Operating modes, qualification and routing
+
+- `core/automation/browser_config.py` (new): 8 operating modes (auto, chrome_only, lightweight_first, no_google_chrome, chromium_free, eco, experimental, manual), family restrictions (Google Chrome, Chromium, lightweight, Firefox, WebKit, browserless, external, human), per-engine `enabled` + `scope`, manual `preferences[workflow]`, validated config with rollback snapshots (`logs/browser/engine_config.json`, env overrides `MK_BROWSER_MODE`/`MK_ALLOW_GOOGLE_CHROME`/`MK_ALLOW_CHROMIUM_FAMILY`), `engine_permitted()` precedence (safety > candidate > family > capability > mode > preference > qualification > resources > history).
+- `core/automation/registry.py`: qualification states (`NOT_INSTALLED … APPLICATION_QUALIFIED`, `DISABLED`, `DEGRADED`, `QUARANTINED`), `qualification_state()`, config `disabled_by_config` gate, firefox/webkit/playwright_chromium probes; benchmark-required set extended.
+- `core/automation/router.py`: mode/family/scope-aware `_allowed`, manual preference ordering, `NO_COMPATIBLE_ENGINE` reason + `missing_capability`/`recommended_action` on decisions, firefox/webkit in priorities.
+- `core/automation/{engine_inventory,engine_metrics}.py` (new): composed engine rows + measured append-only execution metrics (tasks/success/failure/fallbacks/p50/p95).
+- `core/automation/engines/playwright_browsers.py` (new): Playwright-managed Firefox, WebKit and bundled Chromium engines (isolated profiles under `~/.mk-autoapply-eval`, never Chrome cookies), factory + probes.
+- `core/diagnostics/chrome_independence.py` (new): per-operation Chrome/Chromium independence report + measured workload percentages → `docs/CHROME-INDEPENDENCE.md`, `docs/bench/chrome_independence.json`.
+- `scripts/ops/browser_modes.py` (new): show/mode/enable/disable/allow-chrome/allow-chromium/prefer/restore/validate/engines/independence/routes. `engine_admin.py` list now reports qualification states; `promote --scope`.
+
+### Lightweight discovery activation (P0)
+
+- `core/discovery/browser_fallback.py` (new): public board/career-page fallback — static fetch → Scrapling → qualified lightweight browser; mode-gated; bounded; jobs merged.
+- `core/discovery/routine_step.py`: `run_browserless_discovery` runs the fallback after the ATS-API pass (empty boards + `ats_boards.career_pages`), merges jobs, reports `browser_fallback`; `MK_DISCOVERY_BROWSER_FALLBACK=0` disables.
+- `core/discovery/providers/official_ats.py`: per-board job counts + `empty_boards`.
+- `core/discovery/providers/lightweight_browser.py`: generic anchor extraction when fixture cards are absent, metrics recording.
+- Verified read-only on real public data: 2 Greenhouse boards → 925 jobs via official API; `boards.greenhouse.io/anthropic` static miss → Lightpanda → 49 job links (~2.0 s) (`docs/bench/discovery_routing.json`).
+
+### Tab lifecycle hardening (P0)
+
+- `core/common/tab_registration.py` (new): `managed_new_page`, `new_driver_tab`, `adopt_page`/`adopt_new_pages`, `driver_tab`, `tab_is_protected`, `tab_id_for_page`; wired into ZipRecruiter replacement tabs, Indeed apply/offsite tabs + popups, NaukriGulf pass tabs, Wellfound direct tabs, builtin/portal-handoff popups.
+- `core/common/lifecycle.py`: submission protection — `capture_submission_baseline` marks the tab `SUBMISSION_PENDING` (+ protects child popups); `verify_post_submit_outcome` resolves to COMPLETED/PROTECTED/FAILED. Driver wrappers (`mygreenhouse`, `ashby`, `indeed`, `direct.generic`) resolve protection on their own confirmation paths.
+- `core/browser/tab_manager.py`: fail-safe admission (no more `fail_open`), corrupt-registry preservation + `repair` (verified `mk-tab:` markers only), atomic cross-process `reserve_tab`/`release_reservation`, parent-child popups, dead-owner lease fencing, protected tabs can never be closed by watchdog/cleanup/release (`force=True` required), `resolve_submission`.
+- `scripts/ops/browser_manager.py repair`.
+
+### Chrome optionality and dashboard
+
+- `core/common/browser.py`: refuses to launch Google Chrome when the operating mode forbids it (blocking mode families: `no_google_chrome`, `chromium_free`, family toggles).
+- `scripts/web/browser_intel_data.py`: `engineManagement` (mode, per-engine controls, operations, tasks/latency, alerts), `independence`, `resourceHistory`; reason paths sanitized.
+- `scripts/web/web_server.py`: private `POST /api/browser/{mode,engine,family,prefer,restore,cleanup}` + `GET /api/browser/routes`.
+- `web/src/components/EngineManagementSection.jsx` (new) mounted in Browser Intel; `App` passes refresh.
+
+### Benchmarks, tests, docs
+
+- Artifacts: `docs/bench/{engine_comparison,chrome_independence,browser_resource_report,discovery_routing,engine_verification}.json` plus per-engine bench files; `scripts/ops/bench_compare.py`, `bench_discovery_routing.py`, `sync_plan.py`.
+- Qualification: obscura/moli/webkit/playwright_chromium promoted discovery-only with evidence; firefox blocked (headless launch failure on this host).
+- Tests: `test_browser_operating_modes` (21), `test_tab_lifecycle_p0` (18), `test_lightweight_discovery_activation` (9), `test_chrome_disabled_acceptance` (10).
+- Docs: `BROWSER-ENGINE-ARCHITECTURE`, `BROWSER-OPERATING-MODES`, `ENGINE-COMPATIBILITY-MATRIX`, `ENGINE-QUALIFICATION`, `LIGHTWEIGHT-DISCOVERY`, `TAB-LIFECYCLE`, `BROWSER-ROLLBACK`, `CHROME-INDEPENDENCE`, `SYNC-PLAN`.
+- No campaign resumed, no cron resumed, no live submission, no commit/tag/push.
+
 ## [1.0.42] — 2026-12-24
 
 Browser tab lifecycle management for V1: centralized cross-process TabManager with registry, leases, per-candidate/global limits, single warm idle reusable tab + marker-based reuse, watchdog classification/cleanup, `get_context` integration and `browser_manager.py` CLI. 32 new tests (680 total OK).

@@ -1,0 +1,187 @@
+{
+  "engines": {
+    "chrome_headless": {
+      "cpu_seconds_used": 2.289,
+      "family": "google_chrome",
+      "idle_rss_mb": 813.45,
+      "launch_sec": 0.438,
+      "multi_tab": {
+        "loads": 9,
+        "pages": 3,
+        "per_load_sec": 0.323,
+        "total_sec": 2.903
+      },
+      "orphan_after_shutdown": false,
+      "peak_rss_mb": 977.41,
+      "score_pct": 100.0,
+      "source": "engine_bench.json",
+      "status": "ok",
+      "workers_4": null,
+      "workloads_passed": 7,
+      "workloads_total": 7
+    },
+    "firefox": {
+      "cpu_seconds_used": null,
+      "family": "firefox",
+      "idle_rss_mb": null,
+      "launch_sec": null,
+      "multi_tab": null,
+      "orphan_after_shutdown": null,
+      "peak_rss_mb": null,
+      "score_pct": null,
+      "source": "engine_bench_playwright_browsers.json",
+      "status": "error",
+      "workers_4": null,
+      "workloads_passed": null,
+      "workloads_total": null
+    },
+    "httpx": {
+      "cpu_seconds_used": null,
+      "family": "browserless",
+      "idle_rss_mb": null,
+      "launch_sec": null,
+      "multi_tab": null,
+      "orphan_after_shutdown": null,
+      "peak_rss_mb": null,
+      "score_pct": 28.6,
+      "source": "engine_bench_chromium.json",
+      "status": "ok",
+      "workers_4": null,
+      "workloads_passed": 2,
+      "workloads_total": 7
+    },
+    "lightpanda": {
+      "cpu_seconds_used": 0.468,
+      "family": "lightweight",
+      "idle_rss_mb": 30.2,
+      "launch_sec": 0.184,
+      "multi_tab": {
+        "loads": 9,
+        "pages": 3,
+        "per_load_sec": 0.266,
+        "total_sec": 2.39
+      },
+      "orphan_after_shutdown": false,
+      "peak_rss_mb": 44.0,
+      "score_pct": 100.0,
+      "source": "engine_bench.json",
+      "status": "ok",
+      "workers_4": {
+        "aggregate_rss_mb": 161.7,
+        "loads_expected": 16,
+        "loads_ok": 16
+      },
+      "workloads_passed": 7,
+      "workloads_total": 7
+    },
+    "moli": {
+      "cpu_seconds_used": 0.566,
+      "family": "lightweight",
+      "idle_rss_mb": 41.66,
+      "launch_sec": 0.138,
+      "multi_tab": {
+        "loads": 9,
+        "pages": 3,
+        "per_load_sec": 0.219,
+        "total_sec": 1.968
+      },
+      "orphan_after_shutdown": false,
+      "peak_rss_mb": 84.47,
+      "score_pct": 100.0,
+      "source": "engine_bench_obscura_moli.json",
+      "status": "ok",
+      "workers_4": {
+        "aggregate_rss_mb": 230.4,
+        "loads_expected": 16,
+        "loads_ok": 16
+      },
+      "workloads_passed": 7,
+      "workloads_total": 7
+    },
+    "obscura": {
+      "cpu_seconds_used": 0.496,
+      "family": "lightweight",
+      "idle_rss_mb": 24.55,
+      "launch_sec": 0.026,
+      "multi_tab": {
+        "loads": 9,
+        "pages": 3,
+        "per_load_sec": 0.276,
+        "total_sec": 2.486
+      },
+      "orphan_after_shutdown": false,
+      "peak_rss_mb": 45.52,
+      "score_pct": 100.0,
+      "source": "engine_bench_obscura_moli.json",
+      "status": "ok",
+      "workers_4": {
+        "aggregate_rss_mb": 134.5,
+        "loads_expected": 16,
+        "loads_ok": 16
+      },
+      "workloads_passed": 7,
+      "workloads_total": 7
+    },
+    "playwright_chromium": {
+      "cpu_seconds_used": 1.481,
+      "family": "chromium",
+      "idle_rss_mb": 270.72,
+      "launch_sec": 2.575,
+      "multi_tab": {
+        "loads": 9,
+        "pages": 3,
+        "per_load_sec": 0.322,
+        "total_sec": 2.9
+      },
+      "orphan_after_shutdown": false,
+      "peak_rss_mb": 432.52,
+      "score_pct": 100.0,
+      "source": "engine_bench_chromium.json",
+      "status": "ok",
+      "workers_4": {
+        "aggregate_rss_mb": 4696.0,
+        "loads_expected": 16,
+        "loads_ok": 16
+      },
+      "workloads_passed": 7,
+      "workloads_total": 7
+    },
+    "webkit": {
+      "cpu_seconds_used": 0.939,
+      "family": "webkit",
+      "idle_rss_mb": 213.77,
+      "launch_sec": 6.974,
+      "multi_tab": {
+        "loads": 9,
+        "pages": 3,
+        "per_load_sec": 0.299,
+        "total_sec": 2.688
+      },
+      "orphan_after_shutdown": false,
+      "peak_rss_mb": 251.78,
+      "score_pct": 100.0,
+      "source": "engine_bench_playwright_browsers.json",
+      "status": "ok",
+      "workers_4": {
+        "aggregate_rss_mb": 2843.4,
+        "loads_expected": 16,
+        "loads_ok": 16
+      },
+      "workloads_passed": 7,
+      "workloads_total": 7
+    }
+  },
+  "fixtures": "tests/fixtures/engines (7 workloads: static board, hydrate, fetch, paged, closed, redirect, detail)",
+  "generated_at": "2026-12-24T22:08:56+0530",
+  "notes": [
+    "All browser engines were measured with the same harness and fixtures; correctness is judged by extraction assertions, not speed alone.",
+    "chrome_headless numbers are the isolated-profile Google Chrome baseline from engine_bench.json.",
+    "firefox: installed (Playwright Firefox 159.0) but headless launch fails on this host ('Could not find profile folder') -> not qualified."
+  ],
+  "sources": [
+    "engine_bench.json",
+    "engine_bench_obscura_moli.json",
+    "engine_bench_playwright_browsers.json",
+    "engine_bench_chromium.json"
+  ]
+}

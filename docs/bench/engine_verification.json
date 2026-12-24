@@ -1,0 +1,97 @@
+{
+  "schema": "engine_verification.v1",
+  "generated_at": "2026-12-24T22:10:00+0530",
+  "host": "macOS 27.3.1 arm64, 16 GB, Python 3.12.16, Playwright 1.65.3",
+  "notes": "Operation-level verification records. Only operations with a real fixture benchmark and/or read-only public probe executed in this pass are marked verified; application/form/submission workflows are NOT verified for any non-Chrome engine.",
+  "public_job_discovery": {
+    "verified": true,
+    "engine": "lightpanda",
+    "verified_at": "2026-12-24",
+    "result": "Read-only public Greenhouse board (boards.greenhouse.io/anthropic) rendered through the production discovery routine (static Scrapling miss -> Lightpanda generic extraction: 49 job links, 2.0s); plus obscura/moli/webkit/playwright_chromium read-only public probes (boards.greenhouse.io/anthropic title + 4.4-4.6k text).",
+    "blocker": ""
+  },
+  "ats_board_discovery": {
+    "verified": true,
+    "engine": "official_ats",
+    "verified_at": "2026-12-24",
+    "result": "Public Greenhouse/Lever/Ashby board JSON via official_ats: 2 boards -> 925 jobs, 0 errors (docs/bench/discovery_routing.json). Browserless; no Chrome involved.",
+    "blocker": ""
+  },
+  "job_description_extraction": {
+    "verified": true,
+    "engine": "httpx",
+    "verified_at": "2026-12-24",
+    "result": "Static JSON/HTML job detail fetch used by the browserless provider chain (existing tests + fixture benchmark: httpx 2/7 JS-heavy workloads, by design).",
+    "blocker": ""
+  },
+  "career_page_resolution": {
+    "verified": false,
+    "engine": "scrapling",
+    "verified_at": "",
+    "result": "Static selector extraction misses JS-rendered board pages (observed: RetryableError listing extraction failed) — falls back to lightweight browser.",
+    "blocker": "needs a verified non-Chrome static resolver; currently static miss falls back to Lightpanda"
+  },
+  "javascript_rendering": {
+    "verified": true,
+    "engine": "lightpanda",
+    "verified_at": "2026-12-24",
+    "result": "7/7 fixture workloads incl. dynamic_hydrate, dynamic_fetch, dynamic_paged, dynamic_closed (docs/bench/engine_bench*.json); obscura/moli/webkit/playwright_chromium also 7/7.",
+    "blocker": ""
+  },
+  "screenshot_generation": {
+    "verified": false,
+    "engine": "",
+    "verified_at": "",
+    "result": "Capability declared for obscura/moli/webkit/playwright_chromium; no screenshot assertion in this pass.",
+    "blocker": "not exercised in this pass"
+  },
+  "application_form_inspection": {
+    "verified": false,
+    "engine": "",
+    "verified_at": "",
+    "result": "",
+    "blocker": "no non-Chrome engine qualified for form inspection (policy: application capabilities stay False)"
+  },
+  "document_upload": {
+    "verified": false,
+    "engine": "",
+    "verified_at": "",
+    "result": "",
+    "blocker": "no non-Chrome engine qualified for uploads"
+  },
+  "dynamic_question_completion": {
+    "verified": false,
+    "engine": "",
+    "verified_at": "",
+    "result": "",
+    "blocker": "no non-Chrome engine qualified"
+  },
+  "authenticated_workflow": {
+    "verified": false,
+    "engine": "",
+    "verified_at": "",
+    "result": "",
+    "blocker": "candidate sessions live in Google Chrome over CDP 9222; no session import to other engines by policy"
+  },
+  "application_preparation": {
+    "verified": false,
+    "engine": "",
+    "verified_at": "",
+    "result": "",
+    "blocker": "no non-Chrome engine qualified"
+  },
+  "final_submission": {
+    "verified": false,
+    "engine": "",
+    "verified_at": "",
+    "result": "",
+    "blocker": "no non-Chrome engine qualified; submission stays on Chrome over CDP"
+  },
+  "confirmation_verification": {
+    "verified": false,
+    "engine": "",
+    "verified_at": "",
+    "result": "",
+    "blocker": "depends on final_submission"
+  }
+}

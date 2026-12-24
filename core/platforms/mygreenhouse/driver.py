@@ -574,6 +574,32 @@ def apply_to_job(
     answers_path: str = "logs/unknown_questions.json",
     csv_path: str | Path = "applications.csv",
 ) -> dict[str, Any]:
+    """Public entry point: run the application and release tab submission protection."""
+    result = _apply_to_job_impl(page, job, answer_bank, profile, send=send,
+                                 answers_path=answers_path, csv_path=csv_path)
+    _resolve_tab_after_submission(page, result)
+    return result
+
+
+def _resolve_tab_after_submission(page: Page, result: dict[str, Any]) -> None:
+    try:
+        from core.common.lifecycle import resolve_submission_tab
+
+        resolve_submission_tab(page, status=str((result or {}).get("status") or ""),
+                               reason=str((result or {}).get("reason") or ""))
+    except Exception:  # noqa: BLE001 - protection bookkeeping must never break a driver
+        pass
+
+
+def _apply_to_job_impl(
+    page: Page,
+    job: dict[str, Any] | str,
+    answer_bank: dict[str, str],
+    profile: dict[str, Any],
+    send: bool = False,
+    answers_path: str = "logs/unknown_questions.json",
+    csv_path: str | Path = "applications.csv",
+) -> dict[str, Any]:
     """Open a MyGreenhouse role, activate #application-form, fill all fields, and optionally submit."""
     if isinstance(job, str):
         job_url = job

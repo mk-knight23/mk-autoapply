@@ -22,6 +22,7 @@ from core.common.form_filler import _option_matches, essay_fallback, never_skip_
 from core.common.lifecycle import extract_visible_validation_error
 from core.common.logger import get_logger
 from core.common.resumes import select_resume_for_job
+from core.common.tab_registration import new_driver_tab
 
 logger = get_logger(__name__)
 
@@ -1322,7 +1323,12 @@ def apply_from_search_pages(
             )
             logger.info("ZipRecruiter split-pane search [%s p.%d]: %s", kw, page_num, search_url)
             if page.is_closed():
-                page = page.context.new_page()
+                _replacement = new_driver_tab(page.context, old_page=page, platform="ziprecruiter",
+                                              origin="ziprecruiter_replacement")
+                if _replacement is None:
+                    logger.warning("ZipRecruiter replacement tab refused by tab manager — stopping this pass.")
+                    return {**counts, "blocked": "tab_admission_refused"}
+                page = _replacement
             page_load_failed = False
             for _attempt in range(2):
                 try:
@@ -1331,7 +1337,12 @@ def apply_from_search_pages(
                 except Exception as exc:
                     msg = str(exc).lower()
                     if "closed" in msg:
-                        page = page.context.new_page()
+                        _replacement = new_driver_tab(page.context, old_page=page, platform="ziprecruiter",
+                                                      origin="ziprecruiter_replacement")
+                        if _replacement is None:
+                            page_load_failed = True
+                            break
+                        page = _replacement
                         continue
                     if "timeout" in msg and _attempt == 0:
                         page.wait_for_timeout(1500)
@@ -1360,7 +1371,10 @@ def apply_from_search_pages(
                     raise
                 logger.warning("ZipRecruiter tab closed mid-search — reopening and continuing.")
                 try:
-                    page = _ctx.new_page()
+                    page = new_driver_tab(_ctx, old_page=page, platform="ziprecruiter",
+                                          origin="ziprecruiter_replacement")
+                    if page is None:
+                        return {**counts, "blocked": "tab_admission_refused"}
                 except Exception:
                     return {**counts, "blocked": "browser_context_closed"}
                 continue
@@ -1390,7 +1404,10 @@ def apply_from_search_pages(
                     raise
                 logger.warning("ZipRecruiter tab closed while reading cards — reopening.")
                 try:
-                    page = _ctx.new_page()
+                    page = new_driver_tab(_ctx, old_page=page, platform="ziprecruiter",
+                                          origin="ziprecruiter_replacement")
+                    if page is None:
+                        return {**counts, "blocked": "tab_admission_refused"}
                 except Exception:
                     return {**counts, "blocked": "browser_context_closed"}
                 continue

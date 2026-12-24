@@ -664,6 +664,7 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
         _is_private_api = (
             parsed.path.startswith("/api/candidates")
             or parsed.path.startswith("/api/shared-jobs")
+            or parsed.path == "/api/browser/routes"
             or parsed.path in {"/api/control", "/api/milestone", "/api/overview", "/api/applications"}
             or bool(cand_param)
         )
@@ -755,6 +756,31 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
             )
             self._send_json(res)
             return
+        if parsed.path == "/api/browser/routes":
+            try:
+                from core.automation import browser_config as bc
+                from core.automation.capabilities import TASK_DISCOVER, TASK_PREPARE, TASK_SUBMIT
+                from core.automation.router import AutomationRouter
+
+                cfg = bc.load_browser_config(ROOT_DIR)
+                router = AutomationRouter(config_root=ROOT_DIR)
+                rows = []
+                for workflow, task_kind in (
+                    (bc.WORKFLOW_DISCOVERY, TASK_DISCOVER),
+                    (bc.WORKFLOW_FORM_INSPECTION, TASK_PREPARE),
+                    (bc.WORKFLOW_APPLICATION_PREP, TASK_PREPARE),
+                    (bc.WORKFLOW_SUBMISSION, TASK_SUBMIT),
+                ):
+                    d = router.route(task_kind, {"workflow": workflow, "candidate_id": cand_param or "MK-0001",
+                                                 "live_submission_allowed": False})
+                    rows.append({"workflow": workflow, "engine": d.engine, "mode": d.mode,
+                                 "missingCapability": d.missing_capability,
+                                 "recommendedAction": d.recommended_action, "reason": d.reason[:300]})
+                self._send_json({"ok": True, "mode": cfg.get("mode"), "routes": rows})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"ok": False, "message": f"{type(exc).__name__}: {exc}"[:200]}, status=500)
+            return
+
         if parsed.path == "/api/milestone":
             try:
                 self._send_json(_milestone_report(cand_param or None, data_dir=self.data_dir))
@@ -822,6 +848,58 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
             reg = _registry(self.data_dir)
             cids = body.get("candidate_ids") if isinstance(body, dict) and isinstance(body.get("candidate_ids"), list) else None
             self._send_json({"ok": True, "distribution": distribute_shared_jobs(reg, candidate_ids=cids)})
+            return
+
+        # ---- browser operating mode / engine management controls (private, auth + CSRF) ----
+        if parsed.path.startswith("/api/browser/"):
+            from core.automation import browser_config as bc
+
+            action = parsed.path[len("/api/browser/"):]
+            try:
+                if action == "mode":
+                    cfg = bc.set_mode(str((body or {}).get("mode") or ""), ROOT_DIR)
+                    self._send_json({"ok": True, "mode": cfg["mode"]})
+                    return
+                if action == "engine":
+                    engine = str((body or {}).get("engine") or "").strip().lower()
+                    cfg = bc.set_engine_enabled(engine, bool((body or {}).get("enabled")), ROOT_DIR)
+                    self._send_json({"ok": True, "engine": engine,
+                                     "enabled": cfg["engines"][engine]["enabled"]})
+                    return
+                if action == "family":
+                    cfg = bc.set_family_restriction(
+                        allow_google_chrome=(body or {}).get("allow_google_chrome"),
+                        allow_chromium_family=(body or {}).get("allow_chromium_family"),
+                        root=ROOT_DIR,
+                    )
+                    self._send_json({"ok": True, "allowGoogleChrome": cfg["allow_google_chrome"],
+                                     "allowChromiumFamily": cfg["allow_chromium_family"]})
+                    return
+                if action == "prefer":
+                    engines = (body or {}).get("engines") or []
+                    if isinstance(engines, str):
+                        engines = [e.strip() for e in engines.split(",") if e.strip()]
+                    cfg = bc.set_preference(str((body or {}).get("workflow") or ""), list(engines), ROOT_DIR)
+                    self._send_json({"ok": True, "preferences": cfg.get("preferences") or {}})
+                    return
+                if action == "restore":
+                    cfg = bc.restore_previous(ROOT_DIR)
+                    self._send_json({"ok": True, "mode": cfg["mode"],
+                                     "remainingSnapshots": len(cfg.get("previous") or [])})
+                    return
+                if action == "cleanup":
+                    from core.orchestration.engine_hygiene import cleanup_engines
+
+                    apply = bool((body or {}).get("apply"))
+                    self._send_json({"ok": True, "apply": apply, **cleanup_engines(apply=apply)})
+                    return
+            except ValueError as exc:
+                self._send_json({"ok": False, "message": str(exc)}, status=400)
+                return
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"ok": False, "message": f"{type(exc).__name__}: {exc}"[:200]}, status=500)
+                return
+            self._send_json({"ok": False, "message": "unknown browser action"}, status=404)
             return
 
         if parsed.path == "/api/candidates":

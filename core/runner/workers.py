@@ -649,7 +649,12 @@ def run_naukrigulf(
             if Path("STOP").exists() or Path("PAUSE").exists() or (_stop and _stop.exists()):
                 break
             try:
-                tab = ctx.new_page()
+                from core.common.tab_registration import new_driver_tab, release_driver_page
+
+                tab = new_driver_tab(ctx, kind="application", platform="naukrigulf", origin="naukrigulf_pass")
+                if tab is None:
+                    print("[naukrigulf] tab admission refused — stopping pass.", flush=True)
+                    break
             except Exception as exc:
                 print(f"[naukrigulf] could not open a tab: {str(exc)[:80]}", flush=True)
                 break
@@ -667,7 +672,12 @@ def run_naukrigulf(
                 )
             finally:
                 try:
-                    tab.close()
+                    from core.common.tab_registration import release_driver_page, tab_is_protected
+
+                    if not tab_is_protected(tab):
+                        release_driver_page(tab, reason="naukrigulf_pass_done")
+                        if not tab.is_closed():
+                            tab.close()
                 except Exception:
                     pass
             for k in counts:

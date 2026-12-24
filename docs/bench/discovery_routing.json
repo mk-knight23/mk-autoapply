@@ -1,0 +1,86 @@
+{
+  "boards": {
+    "ashby": [],
+    "greenhouse": [
+      "stripe",
+      "figma"
+    ],
+    "lever": []
+  },
+  "browser_fallback": {
+    "engines_used": [
+      "lightweight_browser"
+    ],
+    "jobs_added": 49,
+    "requests": [
+      {
+        "elapsed_sec": 2.086,
+        "engine": "lightpanda",
+        "errors": [],
+        "fallback_from": "scrapling",
+        "fallback_reason": "browserless_errors:RetryableError: listing extraction failed (selector + adaptive)",
+        "jobs": 49,
+        "provider": "lightweight_browser",
+        "selection": "scrapling:ok",
+        "source": "configured_career_page",
+        "url": "https://boards.greenhouse.io/anthropic"
+      }
+    ],
+    "requests_attempted": 1
+  },
+  "career_pages": [
+    {
+      "company": "Anthropic",
+      "url": "https://boards.greenhouse.io/anthropic"
+    }
+  ],
+  "dry_run": true,
+  "elapsed_sec": 9.167,
+  "engine_metrics": {
+    "engines": {
+      "lightpanda": {
+        "engine": "lightpanda",
+        "failed": 0,
+        "fallbacks": 1,
+        "last_error": "",
+        "last_failure": "",
+        "last_success": "2026-12-24T22:08:38+0530",
+        "median_latency_ms": 2030.5,
+        "operations": {
+          "discovery": 1
+        },
+        "p95_latency_ms": 2030.5,
+        "successful": 1,
+        "tasks": 1
+      }
+    },
+    "total_records": 1
+  },
+  "engine_preference": "lightpanda",
+  "engine_requests": 1,
+  "generated_at": "2026-12-24T22:08:38+0530",
+  "official_api": {
+    "by_ats": {
+      "greenhouse": 925
+    },
+    "errors": 0,
+    "jobs": 925,
+    "provider": "official_ats"
+  },
+  "routing_table": [
+    {
+      "engine": "official_ats",
+      "failed": 0,
+      "fallbacks": 0,
+      "requests": 2,
+      "successful": 1
+    },
+    {
+      "engine": "lightweight_browser",
+      "failed": 0,
+      "fallbacks": 1,
+      "requests": 1,
+      "successful": 1
+    }
+  ]
+}

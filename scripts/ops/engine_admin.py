@@ -36,7 +36,8 @@ from core.automation.engines.process_manager import (  # noqa: E402
 )
 from core.automation.registry import EngineRegistry, engine_qualification  # noqa: E402
 
-PINNED = {"lightpanda": "1.0.10", "obscura": "0.2.9", "moli": "1.1.35"}
+PINNED = {"lightpanda": "1.0.10", "obscura": "0.2.9", "moli": "1.1.35", "firefox": "playwright", "webkit": "playwright",
+          "playwright_chromium": "playwright-chromium"}
 
 
 def qualification_path() -> Path:
@@ -47,30 +48,32 @@ def qualification_path() -> Path:
 
 
 def cmd_list(_: argparse.Namespace) -> int:
-    reg = EngineRegistry()
-    rows = []
-    for name in ("lightpanda", "obscura", "moli"):
-        binary = resolve_engine_binary(name)
-        ok, why = engine_qualification(name)
-        rows.append(
-            {
-                "engine": name,
-                "pinned_version": PINNED[name],
-                "installed": bool(binary),
-                "binary": str(binary) if binary else "",
-                "qualified": ok,
-                "qualification": why,
-                "discovery_allowed": ok,
-                "application_allowed": False,
-            }
-        )
-    st = reg.statuses()
+    from core.automation.engine_inventory import engine_rows
+
+    rows = engine_rows()
+    engines = []
+    for row in rows:
+        if row["name"] not in PINNED and row["name"] not in {"playwright_native", "playwright_cdp", "playwright_chromium"}:
+            continue
+        engines.append({
+            "engine": row["name"],
+            "family": row["family"],
+            "pinned_version": PINNED.get(row["name"], ""),
+            "installed": row["installed"],
+            "enabled": row["enabled"],
+            "available": row["available"],
+            "qualification": row["qualification"],
+            "scope": row["scope"],
+            "reason": row["reason"],
+            "discovery_allowed": bool(row["available"]) and row["qualification"] in {
+                "DISCOVERY_ONLY", "INSPECTION_ONLY", "FORM_PREPARATION", "APPLICATION_QUALIFIED", "FIXTURE_QUALIFIED"},
+            "application_allowed": row["qualification"] in {"APPLICATION_QUALIFIED", "FORM_PREPARATION"},
+            "tasks_processed": row["tasksProcessed"],
+        })
     out = {
         "engine_dir": str(engine_dir()),
         "qualification_file": str(qualification_path()),
-        "engines": rows,
-        "registry": {k: {"available": v.available, "installed": v.installed, "reason": v.reason}
-                     for k, v in st.items() if k in ("lightpanda", "obscura", "moli", "playwright_native", "playwright_cdp")},
+        "engines": engines,
     }
     print(json.dumps(out, indent=2))
     return 0
@@ -140,18 +143,20 @@ def cmd_promote(args: argparse.Namespace) -> int:
         print("unknown engine", args.engine, file=sys.stderr)
         return 2
     version = args.version or PINNED[args.engine]
+    scope = getattr(args, "scope", "") or "discovery_only"
     _write_qualification(
         {
             args.engine: {
                 "status": "promoted",
                 "version": version,
-                "scope": "discovery_only",
+                "scope": scope,
                 "promoted_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                 "evidence": args.evidence or "",
             }
         }
     )
-    print(json.dumps({"promoted": args.engine, "version": version, "file": str(qualification_path())}, indent=2))
+    print(json.dumps({"promoted": args.engine, "version": version, "scope": scope,
+                      "file": str(qualification_path())}, indent=2))
     return 0
 
 
@@ -194,6 +199,9 @@ def main() -> int:
     p = sub.add_parser("promote")
     p.add_argument("engine", choices=sorted(PINNED))
     p.add_argument("--version", default="")
+    p.add_argument("--scope", default="discovery_only",
+                   choices=["discovery_only", "inspection_only", "form_preparation",
+                            "application_qualified", "fixture_qualified"])
     p.add_argument("--evidence", default="")
     p.set_defaults(fn=cmd_promote)
     p = sub.add_parser("demote")

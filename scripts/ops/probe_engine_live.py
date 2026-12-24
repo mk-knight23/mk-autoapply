@@ -37,7 +37,7 @@ EXTRACT_JS = """(() => ({
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("engine", choices=["lightpanda", "obscura", "moli", "chrome_headless"])
+    ap.add_argument("engine", choices=["lightpanda", "obscura", "moli", "chrome_headless", "firefox", "webkit", "playwright_chromium"])
     ap.add_argument("url")
     ap.add_argument("--run-root", default="")
     args = ap.parse_args()
