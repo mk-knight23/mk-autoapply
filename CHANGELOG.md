@@ -1,3 +1,17 @@
+## [1.0.44] — 2026-12-24
+
+Browser follow-ups on top of v1.0.43: real governor resource history + dashboard sparkline, per-domain
+engine preferences and measured performance-history ordering, screenshot capability verification
+(moli capability flags corrected), offline Stagehand policy validation, semantic-forms Phase A/B
+observation run, synthetic form-preparation qualification (webkit + playwright_chromium promoted to
+`form_preparation`), and a browser-retirement roadmap.
+
+Form-preparation qualification: `scripts/ops/bench_form_preparation.py` on the synthetic
+`apply_form.html` fixture — webkit and playwright_chromium pass 10/10 (inspect_form, validate
+before/after, fill_field, select_option, upload_file, screenshot, no-submission guard, clean
+teardown) → promoted to `form_preparation` scope (no authenticated/submission authority);
+Chrome-required operations drop from 7 to 3 (authenticated, submission, confirmation).
+
 ## [1.0.43] — 2026-12-24
 
 Multi-engine browser architecture: operating modes + engine enable/disable with rollback, operation-scoped engine qualification, lightweight discovery actually wired into the production discovery routine, driver tab registration + submission protection + fail-safe tab admission, Playwright Firefox/WebKit/Chromium engines, Chrome-independence reporting and dashboard engine management.

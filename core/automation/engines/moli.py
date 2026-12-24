@@ -30,8 +30,8 @@ MOLI_CAPABILITY = EngineCapability(
     supports_network_events=False,
     supports_parallel_pages=True,
     supports_markdown=False,
-    supports_screenshots=True,
-    supports_visual_layout=True,
+    supports_screenshots=False,
+    supports_visual_layout=False,
     supports_file_upload=False,
     supports_dynamic_forms=False,
     supports_authenticated_sessions=False,
@@ -39,7 +39,7 @@ MOLI_CAPABILITY = EngineCapability(
     supports_mcp=False,
     discovery_allowed=True,
     application_allowed=False,
-    notes="Broad web-compatibility candidate (CDP/BiDi); layout enabled on demand via --layout",
+    notes="Broad web-compatibility candidate (CDP/BiDi); layout/screenshots need MoliEngine(layout=True) (higher cost, unverified) — default launch has no renderer layout",
 )
 
 

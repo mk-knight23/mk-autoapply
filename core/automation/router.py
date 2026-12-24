@@ -83,6 +83,20 @@ _DEFAULT_CAPABILITY = {
 }
 
 
+def _host_for(url: str) -> str:
+    """Hostname from a URL/domain string without importing urllib at module import cost."""
+    text = str(url or "").strip().lower()
+    if not text:
+        return ""
+    if "://" in text:
+        text = text.split("://", 1)[1]
+    host = text.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+    if "@" in host:
+        host = host.rsplit("@", 1)[1]
+    host = host.split(":", 1)[0]
+    return host if "." in host else ""
+
+
 def _workflow_for(task_kind: str, context: dict[str, Any]) -> str:
     explicit = str(context.get("workflow") or "").strip()
     if explicit:
@@ -138,7 +152,50 @@ class AutomationRouter:
         if prefs:
             preferred = [e for e in prefs if e in base]
             base = preferred + [e for e in base if e not in preferred]
+        # Per-domain preference (P2): hostname (or URL host) specific ordering.
+        domain = str(ctx.get("domain") or _host_for(ctx.get("url") or "") or "")
+        if domain:
+            from core.automation.browser_config import domain_preference_for
+
+            dprefs = domain_preference_for(domain, cfg)
+            if dprefs:
+                ordered = [e for e in dprefs if e in base]
+                if ordered:
+                    base = ordered + [e for e in base if e not in ordered]
+        # Performance history (P2): reorder only *within* the lightweight tier by measured
+        # success rate then median latency. Never crosses cost tiers, never overrides gates.
+        if cfg.get("use_performance_history", True):
+            base = self._history_order(base)
         return tuple(base)
+
+    def _history_order(self, base: list[str]) -> list[str]:
+        try:
+            from core.automation import engine_metrics
+            from core.automation.browser_config import LIGHTWEIGHT, engine_family
+
+            slots = [i for i, e in enumerate(base) if engine_family(e) == LIGHTWEIGHT]
+            if len(slots) < 2:
+                return base
+            stats = engine_metrics.summarize(self._config_root).get("engines", {})
+            if not any(int((stats.get(base[i]) or {}).get("tasks") or 0) > 0 for i in slots):
+                return base
+
+            def sort_key(position: int) -> tuple[float, float, int]:
+                m = stats.get(base[position]) or {}
+                tasks = int(m.get("tasks") or 0)
+                if tasks <= 0:
+                    return (1, float("inf"), position)
+                success_rate = float(m.get("successful") or 0) / tasks
+                median = float(m.get("median_latency_ms") or 0.0)
+                return (-success_rate, median, position)
+
+            ordered_slots = sorted(slots, key=sort_key)
+            out = list(base)
+            for slot, source in zip(slots, ordered_slots):
+                out[slot] = base[source]
+            return out
+        except Exception:  # noqa: BLE001 - history is advisory only
+            return base
 
     def _allowed(self, engine: str, task_kind: str, context: dict[str, Any]) -> tuple[bool, str]:
         caps = ENGINE_CATALOG.get(engine)
@@ -275,7 +332,7 @@ class AutomationRouter:
                 "candidate_id", "platform", "task", "memory_pressure", "browser_allowed",
                 "external_allowed", "platform_driver_available", "platform_api_available",
                 "live_submission_allowed", "irreversible", "mode", "workflow",
-                "candidate_browser_allowed",
+                "candidate_browser_allowed", "domain",
             }}
             with self.decision_log.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(safe, ensure_ascii=False, sort_keys=True) + "\n")

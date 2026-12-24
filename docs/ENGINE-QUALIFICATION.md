@@ -62,8 +62,8 @@ non-Chrome engine today).
 | lightpanda | DISCOVERY_ONLY | discovery_only | 7/7 fixtures; idle 30.2 MB; live read-only public board probe; production routine run (49 job links, 2.0 s) |
 | obscura | DISCOVERY_ONLY | discovery_only | 7/7 fixtures; idle 24.6 MB; live read-only Greenhouse posting probe (16.2k chars) |
 | moli | DISCOVERY_ONLY | discovery_only | 7/7 fixtures; idle 41.7 MB; live read-only board probe (2.8 s); heavy job-detail page timed out at 25 s |
-| webkit | DISCOVERY_ONLY | discovery_only | 7/7 fixtures; idle 213.8 MB; live read-only board probe (2.6 s) |
-| playwright_chromium | DISCOVERY_ONLY | discovery_only | 7/7 fixtures; idle 270.7 MB |
+| webkit | FORM_PREPARATION | form_preparation (synthetic form fixture 10/10; discovery + rendering) | live read-only board probe (2.6 s); `docs/bench/form_preparation_qualification.json` |
+| playwright_chromium | FORM_PREPARATION | form_preparation (synthetic form fixture 10/10; discovery + rendering) | 7/7 fixtures; `docs/bench/form_preparation_qualification.json` |
 | firefox | BENCHMARK_REQUIRED | — | installed (Firefox 159.0) but headless launch fails on this host ("Could not find profile folder") — blocked, not promoted |
 | chrome_headless | INSTALLED (benchmark baseline) | benchmark_only | 7/7 fixtures; idle 813 MB |
 | chrome_cdp / playwright_cdp | INSTALLED | discovery_and_application | unchanged legacy Chrome path; the only qualified application engine |

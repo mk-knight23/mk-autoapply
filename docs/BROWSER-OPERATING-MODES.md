@@ -40,6 +40,28 @@ Chrome never uninstalls Chrome; it only blocks launch/attach:
 
 `MK_BROWSER_MODE=<mode>`, `MK_ALLOW_GOOGLE_CHROME=0|1`, `MK_ALLOW_CHROMIUM_FAMILY=0|1`.
 
+
+## Per-domain preferences and performance history (P2)
+
+`domain_preferences` maps a hostname (exact or suffix match, longest match wins) to an engine
+order, applied after the safety/mode gates and before the default priority:
+
+```bash
+.venv/bin/python scripts/ops/browser_modes.py domain-pref boards.greenhouse.io lightpanda,moli
+```
+
+`use_performance_history` (default `true`) reorders **only within the lightweight tier** by
+measured success rate then median latency from `logs/browser/engine_metrics.jsonl` (engines with
+no measurements keep their default order). It never moves an engine across cost tiers and never
+overrides qualification or mode gates.
+
+## Resource history
+
+The resource governor appends every measured sample to `logs/browser/resource_history.jsonl`
+(rotated to the newest 1500 rows; `MK_RESOURCE_HISTORY=0` disables). The dashboard Engine
+Management panel renders the measured automation-RSS sparkline from it; when the file is absent
+the panel says so instead of drawing simulated data.
+
 ## Commands
 
 ```bash

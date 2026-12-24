@@ -190,6 +190,9 @@ def default_config() -> dict[str, Any]:
         },
         # manual preferences: workflow -> ordered engine ids
         "preferences": {},
+        # per-domain preferences: hostname -> ordered engine ids (exact or suffix match)
+        "domain_preferences": {},
+        "use_performance_history": True,
         "previous": [],
         "updated_at": 0.0,
     }
@@ -259,6 +262,19 @@ def validate_config(raw: Any) -> tuple[dict[str, Any], list[str]]:
             if isinstance(engines, list):
                 clean[workflow] = [str(e) for e in engines if str(e) in ENGINE_META]
         cfg["preferences"] = clean
+    dom = raw.get("domain_preferences")
+    if isinstance(dom, dict):
+        clean_dom: dict[str, list[str]] = {}
+        for host, engines in dom.items():
+            host_key = str(host or "").strip().lower().lstrip(".")
+            if not host_key or "/" in host_key:
+                errors.append(f"invalid_domain:{host}")
+                continue
+            if isinstance(engines, list):
+                clean_dom[host_key] = [str(e) for e in engines if str(e) in ENGINE_META]
+        cfg["domain_preferences"] = clean_dom
+    if "use_performance_history" in raw:
+        cfg["use_performance_history"] = _truthy(raw["use_performance_history"])
     cfg["previous"] = list(raw.get("previous") or [])[-10:] if isinstance(raw.get("previous"), list) else []
     cfg["updated_at"] = float(raw.get("updated_at") or 0.0)
     return cfg, errors
@@ -379,6 +395,33 @@ def set_preference(workflow: str, engines: list[str], root: str | Path | None = 
     prefs[workflow] = [e for e in engines if e in ENGINE_META]
     cfg["preferences"] = prefs
     return save_browser_config(cfg, root)
+
+
+def set_domain_preference(domain: str, engines: list[str], root: str | Path | None = None) -> dict[str, Any]:
+    """Per-domain engine ordering, e.g. ``boards.greenhouse.io -> ['lightpanda']``."""
+    host = str(domain or "").strip().lower().lstrip(".")
+    if not host or "/" in host:
+        raise ValueError(f"invalid domain: {domain!r}")
+    cfg = load_browser_config(root, apply_env=False)
+    dom = dict(cfg.get("domain_preferences") or {})
+    dom[host] = [e for e in engines if e in ENGINE_META]
+    cfg["domain_preferences"] = dom
+    return save_browser_config(cfg, root)
+
+
+def domain_preference_for(domain: str, cfg: dict[str, Any]) -> list[str]:
+    """Longest suffix match of ``domain`` in ``domain_preferences`` ('' -> [])."""
+    host = str(domain or "").strip().lower()
+    if not host:
+        return []
+    dom = cfg.get("domain_preferences") or {}
+    best: list[str] = []
+    best_len = -1
+    for key, engines in dom.items():
+        if host == key or host.endswith("." + key):
+            if len(key) > best_len:
+                best, best_len = list(engines or []), len(key)
+    return best
 
 
 def restore_previous(root: str | Path | None = None) -> dict[str, Any]:

@@ -40,6 +40,7 @@ def main() -> int:
     ap.add_argument("engine", choices=["lightpanda", "obscura", "moli", "chrome_headless", "firefox", "webkit", "playwright_chromium"])
     ap.add_argument("url")
     ap.add_argument("--run-root", default="")
+    ap.add_argument("--screenshot", action="store_true", help="capture a PNG screenshot (capability check)")
     args = ap.parse_args()
 
     run_root = Path(args.run_root) if args.run_root else Path.home() / ".mk-autoapply-eval" / "run" / f"live-probe-{time.strftime('%Y%m%d-%H%M%S')}"
@@ -59,6 +60,20 @@ def main() -> int:
         engine.wait_for_ready(page, timeout=6.0)
         out["load_sec"] = round(time.perf_counter() - t0, 3)
         out["extract"] = engine.evaluate_javascript(page, EXTRACT_JS)
+        if args.screenshot:
+            import struct
+
+            shot = run_root / "shots" / f"{args.engine}.png"
+            try:
+                engine.capture_screenshot(page, str(shot))
+                raw = shot.read_bytes()
+                width = height = 0
+                if len(raw) > 24 and raw[:8] == b"\x89PNG\r\n\x1a\n":
+                    width, height = struct.unpack(">II", raw[16:24])
+                out["screenshot"] = {"bytes": len(raw), "width": width, "height": height,
+                                     "path_rel": f"shots/{args.engine}.png"}
+            except Exception as exc:  # noqa: BLE001 - capability check reports the error
+                out["screenshot"] = {"error": f"{type(exc).__name__}: {str(exc)[:160]}"}
         out["usage"] = engine.get_resource_usage()
         out["ok"] = bool((out["extract"] or {}).get("title"))
     except Exception as exc:  # noqa: BLE001

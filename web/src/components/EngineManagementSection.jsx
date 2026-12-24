@@ -31,7 +31,7 @@ function fmt(value, suffix = '') {
   return `${value}${suffix}`
 }
 
-export default function EngineManagementSection({ management, independence, onRefresh }) {
+export default function EngineManagementSection({ management, independence, resourceHistory, onRefresh }) {
   const [busy, setBusy] = useState('')
   const [note, setNote] = useState('')
   const mgmt = management || {}
@@ -40,6 +40,7 @@ export default function EngineManagementSection({ management, independence, onRe
   const alerts = mgmt.alerts || []
   const indep = independence || {}
   const pct = indep.percentages || {}
+  const history = (resourceHistory && resourceHistory.available ? resourceHistory.rows : []).slice(-120)
 
   const run = async (label, action, payload) => {
     setBusy(label)
@@ -215,6 +216,42 @@ export default function EngineManagementSection({ management, independence, onRe
         Percentages are computed from measured execution rows (logs/browser/engine_metrics.jsonl) and the
         application ledger — never simulated. Engine enable/disable never authorizes unsupported operations.
       </p>
+
+      <div className="mt-4">
+        <div className="font-mono text-[10px] uppercase tracking-wider text-slate-500">
+          Resource history (measured governor samples)
+        </div>
+        {history.length < 2 ? (
+          <p className="mt-1 font-mono text-[11px] text-slate-500">
+            No history yet — samples are written by the resource governor to logs/browser/resource_history.jsonl.
+          </p>
+        ) : (
+          <div className="mt-2">
+            <svg viewBox="0 0 300 60" className="h-16 w-full" preserveAspectRatio="none" role="img"
+                 aria-label="automation RSS over recent governor samples">
+              {(() => {
+                const rss = history.map((r) => Number(r.automation_rss_mb) || 0)
+                const max = Math.max(1, ...rss)
+                const pts = rss
+                  .map((v, i) => `${(i / (rss.length - 1)) * 300},${60 - (v / max) * 56}`)
+                  .join(' ')
+                return (
+                  <>
+                    <polyline points={pts} fill="none" stroke="#38bdf8" strokeWidth="1.2" />
+                    <line x1="0" y1="60" x2="300" y2="60" stroke="#1e293b" strokeWidth="0.8" />
+                  </>
+                )
+              })()}
+            </svg>
+            <div className="mt-1 flex flex-wrap gap-x-4 font-mono text-[10px] text-slate-500">
+              <span>samples {history.length}</span>
+              <span>peak RSS {fmt(Math.max(...history.map((r) => Number(r.automation_rss_mb) || 0)), ' MB')}</span>
+              <span>latest state {history[history.length - 1].state || '—'}</span>
+              <span>latest avail {fmt(history[history.length - 1].avail_pct, '%')}</span>
+            </div>
+          </div>
+        )}
+      </div>
     </section>
   )
 }

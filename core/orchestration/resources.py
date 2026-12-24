@@ -297,6 +297,7 @@ class ResourceGovernor:
         self._last_poll = now
         self.snapshot = (collector or collect_snapshot)()
         self.state = self.effective_mode(self.snapshot)
+        append_resource_history(self.snapshot, self.state)
         return self.state
 
     # -------------------------------------------------------------- admission
@@ -362,6 +363,52 @@ class ResourceGovernor:
             },
             "snapshot": self.snapshot.to_dict(),
         }
+
+
+def resource_history_path(root: str | os.PathLike[str] | None = None) -> Path:
+    base = Path(root) if root else Path(os.environ.get("MK_TAB_STATE_ROOT") or os.getcwd())
+    return base / "logs" / "browser" / "resource_history.jsonl"
+
+
+def append_resource_history(snapshot: ResourceSnapshot, state: str, *,
+                            root: str | os.PathLike[str] | None = None,
+                            max_lines: int = 1500) -> None:
+    """Append one measured governor sample to ``logs/browser/resource_history.jsonl``.
+
+    Real measurements only (never simulated); bounded to ``max_lines`` (oldest dropped).
+    Best-effort: a history write failure must never affect admission decisions.
+    Disable with ``MK_RESOURCE_HISTORY=0``.
+    """
+    if os.environ.get("MK_RESOURCE_HISTORY", "1").strip().lower() in {"0", "false", "no", "off"}:
+        return
+    try:
+        path = resource_history_path(root)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        row = {
+            "ts": round(float(snapshot.timestamp or time.time()), 1),
+            "at": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(snapshot.timestamp or time.time())),
+            "state": str(state or ""),
+            "avail_pct": round(float(snapshot.available_memory_pct), 1),
+            "avail_mb": round(float(snapshot.available_memory_mb), 1),
+            "total_mb": round(float(snapshot.total_memory_mb), 1),
+            "automation_rss_mb": round(float(snapshot.automation_rss_mb), 1),
+            "automation_processes": int(snapshot.automation_processes),
+            "load_per_core": round(float(snapshot.load_per_core), 2),
+        }
+        lines: list[str] = []
+        if path.is_file():
+            try:
+                lines = path.read_text(encoding="utf-8").splitlines()
+            except OSError:
+                lines = []
+        lines.append(json.dumps(row, sort_keys=True))
+        if len(lines) > max_lines:
+            lines = lines[-max_lines:]
+        tmp = path.with_name(path.name + f".tmp.{os.getpid()}")
+        tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
+    except Exception:  # noqa: BLE001 - history is additive
+        pass
 
 
 def main(argv: list[str] | None = None) -> int:

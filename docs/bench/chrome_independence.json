@@ -2,21 +2,17 @@
   "allow_chromium_family": true,
   "allow_google_chrome": true,
   "counts": {
-    "chrome_required_operations": 7,
-    "chromium_required_operations": 7,
+    "chrome_required_operations": 3,
+    "chromium_required_operations": 3,
     "operations": 13,
     "unsupported_operations": [
-      "application_form_inspection",
-      "document_upload",
-      "dynamic_question_completion",
       "authenticated_workflow",
-      "application_preparation",
       "final_submission",
       "confirmation_verification"
     ],
-    "verified_operations": 4
+    "verified_operations": 8
   },
-  "generated_at": "2026-12-24T23:07:52+0530",
+  "generated_at": "2026-12-25T01:37:14+0530",
   "mode": "auto",
   "operations": [
     {
@@ -267,7 +263,6 @@
         "webkit"
       ],
       "chrome_free_alternatives": [
-        "moli",
         "obscura",
         "webkit"
       ],
@@ -276,19 +271,18 @@
       "current_engine": "playwright_cdp",
       "current_family": "google_chrome",
       "current_scope_covers": true,
-      "last_verified": "",
+      "last_verified": "2026-12-24",
       "operation": "screenshot_generation",
       "qualified_alternatives": [
-        "moli",
         "obscura",
         "playwright_chromium",
         "webkit"
       ],
-      "reason": "current engine playwright_cdp is google_chrome; alternatives qualified: moli, obscura, webkit",
-      "remaining_blocker": "not exercised in this pass",
-      "verified": false,
-      "verified_engine": "",
-      "verified_result": "Capability declared for obscura/moli/webkit/playwright_chromium; no screenshot assertion in this pass.",
+      "reason": "current engine playwright_cdp is google_chrome; alternatives qualified: obscura, webkit",
+      "remaining_blocker": "",
+      "verified": true,
+      "verified_engine": "obscura",
+      "verified_result": "Read-only public board screenshot (probe_engine_live.py --screenshot): obscura PNG 1280x720 (14 KB), webkit 1280x720 (92 KB), playwright_chromium 1280x720 (75 KB). lightpanda declares no screenshot capability (CapabilityError). moli default launch has renderer layout disabled (Page.captureScreenshot unsupported unless layout=True) -> not qualified for screenshots.",
       "workflow": "rendering"
     },
     {
@@ -303,20 +297,25 @@
         "verified_driver",
         "webkit"
       ],
-      "chrome_free_alternatives": [],
-      "chrome_required": true,
-      "chromium_required": true,
+      "chrome_free_alternatives": [
+        "webkit"
+      ],
+      "chrome_required": false,
+      "chromium_required": false,
       "current_engine": "playwright_cdp",
       "current_family": "google_chrome",
       "current_scope_covers": true,
-      "last_verified": "",
+      "last_verified": "2026-12-24",
       "operation": "application_form_inspection",
-      "qualified_alternatives": [],
-      "reason": "only qualified engine for this workflow is Google Chrome",
-      "remaining_blocker": "no non-Chrome engine qualified for form inspection (policy: application capabilities stay False)",
-      "verified": false,
-      "verified_engine": "",
-      "verified_result": "",
+      "qualified_alternatives": [
+        "playwright_chromium",
+        "webkit"
+      ],
+      "reason": "current engine playwright_cdp is google_chrome; alternatives qualified: webkit",
+      "remaining_blocker": "no live-portal form inspection yet; scope limited to form_preparation",
+      "verified": true,
+      "verified_engine": "webkit, playwright_chromium",
+      "verified_result": "Synthetic fixture tests/fixtures/forms/apply_form.html (isolated Playwright profiles): inspect_form returns 15 fields incl. select options, textarea, file input, checkboxes; validate_form reports required controls before fill and passes after synthetic fill; select/upload/fill verified. Fixture-only evidence \u2014 no live portal form inspected by a non-Chrome engine.",
       "workflow": "form_inspection"
     },
     {
@@ -331,20 +330,25 @@
         "verified_driver",
         "webkit"
       ],
-      "chrome_free_alternatives": [],
-      "chrome_required": true,
-      "chromium_required": true,
+      "chrome_free_alternatives": [
+        "webkit"
+      ],
+      "chrome_required": false,
+      "chromium_required": false,
       "current_engine": "playwright_cdp",
       "current_family": "google_chrome",
       "current_scope_covers": true,
-      "last_verified": "",
+      "last_verified": "2026-12-24",
       "operation": "document_upload",
-      "qualified_alternatives": [],
-      "reason": "only qualified engine for this workflow is Google Chrome",
-      "remaining_blocker": "no non-Chrome engine qualified for uploads",
-      "verified": false,
-      "verified_engine": "",
-      "verified_result": "",
+      "qualified_alternatives": [
+        "playwright_chromium",
+        "webkit"
+      ],
+      "reason": "current engine playwright_cdp is google_chrome; alternatives qualified: webkit",
+      "remaining_blocker": "synthetic file only",
+      "verified": true,
+      "verified_engine": "webkit, playwright_chromium",
+      "verified_result": "Synthetic r\u00e9sum\u00e9 PDF attached to the fixture file input; page reports files.length == 1 (both engines). No real candidate document used.",
       "workflow": "application_preparation"
     },
     {
@@ -359,20 +363,25 @@
         "verified_driver",
         "webkit"
       ],
-      "chrome_free_alternatives": [],
-      "chrome_required": true,
-      "chromium_required": true,
+      "chrome_free_alternatives": [
+        "webkit"
+      ],
+      "chrome_required": false,
+      "chromium_required": false,
       "current_engine": "playwright_cdp",
       "current_family": "google_chrome",
       "current_scope_covers": true,
       "last_verified": "",
       "operation": "dynamic_question_completion",
-      "qualified_alternatives": [],
-      "reason": "only qualified engine for this workflow is Google Chrome",
-      "remaining_blocker": "no non-Chrome engine qualified",
+      "qualified_alternatives": [
+        "playwright_chromium",
+        "webkit"
+      ],
+      "reason": "current engine playwright_cdp is google_chrome; alternatives qualified: webkit",
+      "remaining_blocker": "needs a dynamic-question fixture + answer-mapping verification",
       "verified": false,
       "verified_engine": "",
-      "verified_result": "",
+      "verified_result": "Not exercised \u2014 the qualification fixture uses fixed labelled controls, not dynamic conditional questions.",
       "workflow": "application_preparation"
     },
     {
@@ -397,7 +406,7 @@
       "operation": "authenticated_workflow",
       "qualified_alternatives": [],
       "reason": "only qualified engine for this workflow is Google Chrome",
-      "remaining_blocker": "candidate sessions live in Google Chrome over CDP 9222; no session import to other engines by policy",
+      "remaining_blocker": "candidate sessions live in Google Chrome over CDP 9222; no session import to other engines by policy (webkit/playwright_chromium are form_preparation scope only)",
       "verified": false,
       "verified_engine": "",
       "verified_result": "",
@@ -415,20 +424,25 @@
         "verified_driver",
         "webkit"
       ],
-      "chrome_free_alternatives": [],
-      "chrome_required": true,
-      "chromium_required": true,
+      "chrome_free_alternatives": [
+        "webkit"
+      ],
+      "chrome_required": false,
+      "chromium_required": false,
       "current_engine": "playwright_cdp",
       "current_family": "google_chrome",
       "current_scope_covers": true,
-      "last_verified": "",
+      "last_verified": "2026-12-24",
       "operation": "application_preparation",
-      "qualified_alternatives": [],
-      "reason": "only qualified engine for this workflow is Google Chrome",
-      "remaining_blocker": "no non-Chrome engine qualified",
-      "verified": false,
-      "verified_engine": "",
-      "verified_result": "",
+      "qualified_alternatives": [
+        "playwright_chromium",
+        "webkit"
+      ],
+      "reason": "current engine playwright_cdp is google_chrome; alternatives qualified: webkit",
+      "remaining_blocker": "synthetic fixture only; no live portal and no submission authority",
+      "verified": true,
+      "verified_engine": "webkit, playwright_chromium",
+      "verified_result": "10/10 checks on the synthetic fixture (inspect, validate before/after, fill, values landed, select_option, upload_file, screenshot, no-submission guard, clean shutdown) \u2014 docs/bench/form_preparation_qualification.json.",
       "workflow": "application_preparation"
     },
     {
@@ -497,15 +511,15 @@
   "workloads": {
     "application_tasks": 0,
     "application_without_google_chrome": 0,
-    "chrome_free_tasks": 41,
-    "chromium_free_tasks": 41,
-    "discovery_tasks": 41,
-    "discovery_without_chromium": 41,
-    "discovery_without_google_chrome": 41,
+    "chrome_free_tasks": 61,
+    "chromium_free_tasks": 61,
+    "discovery_tasks": 61,
+    "discovery_without_chromium": 61,
+    "discovery_without_google_chrome": 61,
     "source": {
       "applications": "",
       "discovery": "logs/browser/engine_metrics.jsonl"
     },
-    "total_eligible_tasks": 41
+    "total_eligible_tasks": 61
   }
 }

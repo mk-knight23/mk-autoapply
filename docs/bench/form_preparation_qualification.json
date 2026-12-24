@@ -1,0 +1,135 @@
+{
+  "artifacts_dir": "temporary (isolated evaluation profile)",
+  "engines": {
+    "playwright_chromium": {
+      "all_ok": true,
+      "checks": {
+        "fill_fields": {
+          "filled": 6,
+          "ok": true
+        },
+        "inspect_form": {
+          "fields": 14,
+          "ok": true,
+          "required": 9
+        },
+        "no_submission": {
+          "flag": "",
+          "ok": true
+        },
+        "screenshot": {
+          "bytes": 54788,
+          "ok": true
+        },
+        "select_discovered_options": {
+          "ok": true,
+          "selects": [
+            "country"
+          ]
+        },
+        "select_option": {
+          "ok": true,
+          "value": "in"
+        },
+        "upload_file": {
+          "files": 1,
+          "ok": true
+        },
+        "validate_after_fill": {
+          "invalid_remaining": [],
+          "ok": true
+        },
+        "validate_before_fill": {
+          "invalid": 8,
+          "ok": true
+        },
+        "values_landed": {
+          "ok": true,
+          "values_echo": [
+            "<match>",
+            "<match>",
+            "<match>"
+          ]
+        }
+      },
+      "elapsed_sec": 0.17,
+      "engine": "playwright_chromium",
+      "errors": [],
+      "orphan_after_shutdown": false,
+      "passed": 10,
+      "shutdown": {
+        "engine": "playwright_chromium",
+        "launch_sec": 0.529,
+        "shutdown_sec": 0.039
+      },
+      "total": 10
+    },
+    "webkit": {
+      "all_ok": true,
+      "checks": {
+        "fill_fields": {
+          "filled": 6,
+          "ok": true
+        },
+        "inspect_form": {
+          "fields": 14,
+          "ok": true,
+          "required": 9
+        },
+        "no_submission": {
+          "flag": "",
+          "ok": true
+        },
+        "screenshot": {
+          "bytes": 72486,
+          "ok": true
+        },
+        "select_discovered_options": {
+          "ok": true,
+          "selects": [
+            "country"
+          ]
+        },
+        "select_option": {
+          "ok": true,
+          "value": "in"
+        },
+        "upload_file": {
+          "files": 1,
+          "ok": true
+        },
+        "validate_after_fill": {
+          "invalid_remaining": [],
+          "ok": true
+        },
+        "validate_before_fill": {
+          "invalid": 8,
+          "ok": true
+        },
+        "values_landed": {
+          "ok": true,
+          "values_echo": [
+            "<match>",
+            "<match>",
+            "<match>"
+          ]
+        }
+      },
+      "elapsed_sec": 0.29,
+      "engine": "webkit",
+      "errors": [],
+      "orphan_after_shutdown": false,
+      "passed": 10,
+      "shutdown": {
+        "engine": "webkit",
+        "launch_sec": 1.842,
+        "shutdown_sec": 0.032
+      },
+      "total": 10
+    }
+  },
+  "fixture": "tests/fixtures/forms/apply_form.html",
+  "generated_at": "2026-12-25T01:36:47+0530",
+  "submission_attempted": false,
+  "synthetic_candidate_data": true
+}

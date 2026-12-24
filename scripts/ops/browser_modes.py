@@ -111,6 +111,13 @@ def cmd_prefer(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_domain_pref(args: argparse.Namespace) -> int:
+    engines = [e.strip() for e in args.engines.split(",") if e.strip()]
+    cfg = bc.set_domain_preference(args.domain, engines, _root(args))
+    print(json.dumps({"domain_preferences": cfg.get("domain_preferences") or {}}, indent=2))
+    return 0
+
+
 def cmd_restore(args: argparse.Namespace) -> int:
     cfg = bc.restore_previous(_root(args))
     print(json.dumps({"restored": True, "mode": cfg["mode"],
@@ -191,6 +198,10 @@ def main() -> int:
     p.add_argument("workflow", choices=list(bc.WORKFLOWS))
     p.add_argument("engines", help="comma separated engine ids in preference order")
     p.set_defaults(fn=cmd_prefer)
+    p = sub.add_parser("domain-pref")
+    p.add_argument("domain", help="hostname (suffix match), e.g. boards.greenhouse.io")
+    p.add_argument("engines", help="comma separated engine ids in preference order")
+    p.set_defaults(fn=cmd_domain_pref)
     sub.add_parser("restore").set_defaults(fn=cmd_restore)
     sub.add_parser("validate").set_defaults(fn=cmd_validate)
     sub.add_parser("engines").set_defaults(fn=cmd_engines)

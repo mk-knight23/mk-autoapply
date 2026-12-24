@@ -39,46 +39,46 @@
     "blocker": ""
   },
   "screenshot_generation": {
-    "verified": false,
-    "engine": "",
-    "verified_at": "",
-    "result": "Capability declared for obscura/moli/webkit/playwright_chromium; no screenshot assertion in this pass.",
-    "blocker": "not exercised in this pass"
+    "verified": true,
+    "engine": "obscura",
+    "verified_at": "2026-12-24",
+    "result": "Read-only public board screenshot (probe_engine_live.py --screenshot): obscura PNG 1280x720 (14 KB), webkit 1280x720 (92 KB), playwright_chromium 1280x720 (75 KB). lightpanda declares no screenshot capability (CapabilityError). moli default launch has renderer layout disabled (Page.captureScreenshot unsupported unless layout=True) -> not qualified for screenshots.",
+    "blocker": ""
   },
   "application_form_inspection": {
-    "verified": false,
-    "engine": "",
-    "verified_at": "",
-    "result": "",
-    "blocker": "no non-Chrome engine qualified for form inspection (policy: application capabilities stay False)"
+    "verified": true,
+    "engine": "webkit, playwright_chromium",
+    "verified_at": "2026-12-24",
+    "result": "Synthetic fixture tests/fixtures/forms/apply_form.html (isolated Playwright profiles): inspect_form returns 15 fields incl. select options, textarea, file input, checkboxes; validate_form reports required controls before fill and passes after synthetic fill; select/upload/fill verified. Fixture-only evidence — no live portal form inspected by a non-Chrome engine.",
+    "blocker": "no live-portal form inspection yet; scope limited to form_preparation"
   },
   "document_upload": {
-    "verified": false,
-    "engine": "",
-    "verified_at": "",
-    "result": "",
-    "blocker": "no non-Chrome engine qualified for uploads"
+    "verified": true,
+    "engine": "webkit, playwright_chromium",
+    "verified_at": "2026-12-24",
+    "result": "Synthetic résumé PDF attached to the fixture file input; page reports files.length == 1 (both engines). No real candidate document used.",
+    "blocker": "synthetic file only"
   },
   "dynamic_question_completion": {
     "verified": false,
     "engine": "",
     "verified_at": "",
-    "result": "",
-    "blocker": "no non-Chrome engine qualified"
+    "result": "Not exercised — the qualification fixture uses fixed labelled controls, not dynamic conditional questions.",
+    "blocker": "needs a dynamic-question fixture + answer-mapping verification"
   },
   "authenticated_workflow": {
     "verified": false,
     "engine": "",
     "verified_at": "",
     "result": "",
-    "blocker": "candidate sessions live in Google Chrome over CDP 9222; no session import to other engines by policy"
+    "blocker": "candidate sessions live in Google Chrome over CDP 9222; no session import to other engines by policy (webkit/playwright_chromium are form_preparation scope only)"
   },
   "application_preparation": {
-    "verified": false,
-    "engine": "",
-    "verified_at": "",
-    "result": "",
-    "blocker": "no non-Chrome engine qualified"
+    "verified": true,
+    "engine": "webkit, playwright_chromium",
+    "verified_at": "2026-12-24",
+    "result": "10/10 checks on the synthetic fixture (inspect, validate before/after, fill, values landed, select_option, upload_file, screenshot, no-submission guard, clean shutdown) — docs/bench/form_preparation_qualification.json.",
+    "blocker": "synthetic fixture only; no live portal and no submission authority"
   },
   "final_submission": {
     "verified": false,

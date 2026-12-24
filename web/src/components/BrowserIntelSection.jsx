@@ -67,6 +67,7 @@ export default function BrowserIntelSection({ intel, onRefresh }) {
         <EngineManagementSection
           management={intel.engineManagement}
           independence={intel.independence}
+          resourceHistory={intel.resourceHistory}
           onRefresh={onRefresh}
         />
       )}

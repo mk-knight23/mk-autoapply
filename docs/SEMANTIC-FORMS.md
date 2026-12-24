@@ -98,3 +98,29 @@ policy/guards). The module never produces an answer value.
   policy wrapper, `core/automation/stagehand_assistant.py`), no caching of question mappings.
   Snapshots still store no personal values; caching of verified question mappings remains
   separate from personal answers (not implemented in this pass).
+
+## Phase A/B observation run — v1.0.43 follow-up (2026-12-24)
+
+`scripts/ops/bench_semantic_forms.py` → `docs/bench/semantic_forms_phase_ab.json` (isolated
+Playwright Chromium profile, local synthetic 16-control ATS form, no candidate data, no model calls).
+
+- **Phase A (flags OFF — runtime default):** snapshot 65 ms, deterministic classification 16/16
+  correct (100 %), 0 wrong. The three open-ended controls (`How did you hear about us?`,
+  `Cover letter`, `Preferred pronouns`) resolve to `custom_question` with `needs_review=true`
+  (not guessed). Sensitive keys (`work_authorization`, `sponsorship`, `salary`, `notice_period`,
+  `consent`) are flagged `sensitive=true`.
+- **Phase B (`MK_SEMANTIC_FORMS=1` observation capture):** `core.forms.integration.capture` +
+  `audit_snapshot` capture in 7.7 ms warm; classifications identical to Phase A; audit record
+  contains counts only, no personal values. No fill/submit performed.
+- **Promotion recommendation (unchanged):** keep `MK_SEMANTIC_FORMS`, `MK_SEMANTIC_FILL` and
+  `MK_VERIFICATION_LEDGER` default-OFF in production. Phase B shows the snapshot/audit layer is
+  classification-neutral (identical output, single-digit ms); enabling fill assistance still
+  requires an approval run on a live synthetic submission with evidence comparison, because the
+  risk lives in *acting* on classifications, not in computing them.
+- **Stagehand (optional semantic assist):** offline validation in
+  `docs/bench/stagehand_validation.json` (`scripts/ops/validate_stagehand.py`): SDK 4.5.0 only in
+  `~/.mk-autoapply-eval/venvs/stagehand`; runtime gate reports `disabled_by_default` /
+  `stagehand_not_installed_in_runtime`; the prompt contains only label/tag/type/required/options
+  (canary value stripped); mock model output is filtered (low confidence, unknown ref and
+  shell-like key rejected; restricted `allowed_keys` win); classifier exceptions return `{}`.
+  Zero model spend; any real model call requires explicit enablement plus a paid provider key.

@@ -31,16 +31,19 @@ with temp and persistent profiles). Recorded as BLOCKED, not promoted.
 | public job discovery | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ (blocked) | ✓ |
 | ATS board discovery (API/HTTPX) | n/a (browserless) | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ |
 | JavaScript rendering | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ |
-| screenshot generation | ✓ | ✗ (no capability) | q | q | q | ✗ | q |
-| form inspection | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| file upload | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| dynamic question completion | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| screenshot generation | ✓ | ✗ (no capability) | ✓ (PNG 1280×720) | ✗ (layout off by default) | ✓ (PNG 1280×720) | ✗ | ✓ (PNG 1280×720) |
+| form inspection | ✓ | ✗ | ✗ | ✗ | ✓ (synthetic) | ✗ | ✓ (synthetic) |
+| file upload | ✓ | ✗ | ✗ | ✗ | ✓ (synthetic PDF) | ✗ | ✓ (synthetic PDF) |
+| dynamic question completion | ✓ | ✗ | ✗ | ✗ | ✗ (not exercised) | ✗ | ✗ (not exercised) |
 | authenticated workflows | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| application preparation / submission | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| application preparation | ✓ | ✗ | ✗ | ✗ | ✓ (synthetic, no submit) | ✗ | ✓ (synthetic, no submit) |
+| application preparation / submission | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ (submission) |
 | confirmation verification | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 
-`screenshot_generation` for obscura/moli/webkit/playwright_chromium: capability declared in the
-adapter, not asserted by the fixture benchmark in this pass.
+`screenshot_generation` is verified on a read-only public board (`probe_engine_live.py --screenshot`):
+obscura 1280×720 (14 KB), webkit 1280×720 (92 KB), playwright_chromium 1280×720 (75 KB). lightpanda
+raises `CapabilityError` (no screenshot support). moli's default launch disables renderer layout, so
+`Page.captureScreenshot` is unsupported unless `MoliEngine(layout=True)` is used (higher cost, unverified).
 
 ## Read-only public probes (no login, single public page)
 

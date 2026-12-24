@@ -1,0 +1,53 @@
+{
+  "checks": {
+    "accepted_count": 5,
+    "accepted_with_full_allowed_keys": {
+      "@f0": "full_name",
+      "@f1": "website",
+      "@f2": "referral_source",
+      "@f3": "work_authorization",
+      "@f4": "notice_period"
+    },
+    "classifier_error_recorded": "classifier_error: RuntimeError",
+    "classifier_exception_returns_empty": true,
+    "disabled_reason": "disabled_by_default",
+    "disabled_returns_empty": true,
+    "gate_when_flag_set_without_package": {
+      "available": false,
+      "reason": "stagehand_not_installed_in_runtime"
+    },
+    "prompt_fields": 6,
+    "prompt_has_no_values": true,
+    "prompt_only_safe_attrs": true,
+    "rejections": {
+      "low_confidence_@f5": true,
+      "shell_key_@f1_override": true,
+      "unknown_ref_@f99": true
+    },
+    "restricted_allowed_keys": {
+      "@f1": "website"
+    }
+  },
+  "generated_at": "2026-12-25T00:38:07+0530",
+  "isolated_sdk": {
+    "installed": true,
+    "venv": "~/.mk-autoapply-eval/venvs/stagehand",
+    "version": "4.5.0"
+  },
+  "model_spend": {
+    "api_keys_used": false,
+    "mode": "mock_classifier_offline",
+    "usd": 0.0
+  },
+  "policy": [
+    "Deterministic driver \u2192 Playwright locators \u2192 answer mapping \u2192 classifier \u2192 Stagehand \u2192 manual review.",
+    "Only label/tag/type/required/options/frame_ref/visible are ever sent; no values or candidate facts.",
+    "Model output is a canonical key only, validated against live refs, allowed_keys and confidence.",
+    "Stagehand never has submission authority and cannot invent personal information.",
+    "Runtime default is disabled; every real model call requires explicit enablement plus a provider key (paid)."
+  ],
+  "runtime_available_default": {
+    "available": false,
+    "reason": "disabled_by_default"
+  }
+}
