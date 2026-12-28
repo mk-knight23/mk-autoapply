@@ -1,6 +1,6 @@
 # Production Synchronization Plan (dev → live runtime)
 
-Generated: 2026-12-28T15:57:00+0530  
+Generated: 2026-12-28T16:12:19+0530  
 Dev: `~/Documents/ChatGPT/MK-AUTOApply/mk-autoapply-core`  
 Live: `~/.mk-autoapply-live`
 
