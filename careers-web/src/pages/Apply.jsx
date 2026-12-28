@@ -96,6 +96,7 @@ export default function Apply() {
   const [progress, setProgress] = useState(0)
   const [submitError, setSubmitError] = useState('')
   const [done, setDone] = useState(null)
+  const [apiAvailable, setApiAvailable] = useState(null)
   const summaryRef = useRef(null)
   const firstFieldRef = useRef(null)
 
@@ -169,6 +170,18 @@ export default function Apply() {
     setStep(target)
     window.scrollTo({ top: 0 })
   }
+
+  useEffect(() => {
+    let cancelled = false
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), 4000)
+    fetch('/api/intake/health', { signal: ctrl.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!cancelled) setApiAvailable(Boolean(d && d.ok)) })
+      .catch(() => { if (!cancelled) setApiAvailable(false) })
+      .finally(() => clearTimeout(timer))
+    return () => { cancelled = true; clearTimeout(timer); ctrl.abort() }
+  }, [])
 
   const submissionId = useMemo(() => {
     const KEY = 'mk-careers-submission-id'
@@ -252,6 +265,11 @@ export default function Apply() {
         return
       }
       if (!res.ok || !body?.ok) {
+        if ([404, 405, 501, 502, 503].includes(res.status)) {
+          throw new Error(
+            'Registration is not connected on this deployment yet. Please email hello@careers.mkazi.live and we will register you by hand.',
+          )
+        }
         throw new Error(body?.error || `The server could not accept the registration (HTTP ${res.status}).`)
       }
       setProgress(100)
@@ -339,6 +357,13 @@ export default function Apply() {
                     {FIELD_LABELS[k] || k}: {errors[k]}
                   </a>
                 ))}
+              </div>
+            )}
+
+            {apiAvailable === false && (
+              <div className="alert alert--info" role="status" style={{ marginBottom: 16 }}>
+                This is a preview deployment: online registration is not connected yet. Email{' '}
+                <a href="mailto:hello@careers.mkazi.live">hello@careers.mkazi.live</a> and we will add you to the waiting list by hand.
               </div>
             )}
 
