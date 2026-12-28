@@ -1174,11 +1174,14 @@ async function load(){
         <div class="row">${c.stopped ? badge('STOP file present', 'b-err') : ''}${badge('auth: ' + authStatus, authTone(authStatus))}${c.authorization && c.authorization.live_apply_allowed ? badge('live allowed', 'b-ok') : badge('dry-run only', 'b-mute')}</div>
       </div>
       <div class="note">${esc(c.role_family || '')} · workspace <span class="sym">${esc(c.workspace)}</span> · CDP ${esc(c.cdp_port)}</div>
+      <div class="note" style="margin-top:6px"><b>Next:</b> ${esc(c.next_action || '—')}</div>
       <dl class="meta">
         <div><dt>Email route</dt><dd>${routeTxt} ${route.address ? badge(route.ownership || 'unverified', route.active ? 'b-ok' : 'b-info') : ''}${proposed}</dd></div>
         <div><dt>Profile completeness</dt><dd><b>${esc(comp.percent ?? '—')}%</b> (${esc(comp.passed ?? '—')}/${esc(comp.total ?? '—')})<div class="bar"><i style="width:${Math.max(0, Math.min(100, comp.percent||0))}%"></i></div></dd></div>
         <div><dt>Resume</dt><dd>${c.resume && c.resume.status === 'present' ? badge(c.resume.count + ' file(s)', 'b-ok') : badge('missing', 'b-err')}</dd></div>
         <div><dt>Applications</dt><dd>${esc(((c.applications||{}).submitted) ?? 0)} submitted · ${esc(((c.applications||{}).events) ?? 0)} events</dd></div>
+        <div><dt>Today / inbox</dt><dd>${esc(c.applications_today ?? 0)} submitted today · pending answers ${esc(c.pending_answers ?? 0)}</dd></div>
+        <div><dt>Gmail / browser</dt><dd>${c.browser && c.browser.gmail ? badge('gmail: ' + (c.browser.gmail.status||'unknown'), c.browser.gmail.status==='signed_in'?'b-ok':'b-warn') : badge('not checked','b-mute')}${c.browser && c.browser.port ? ' <span class="sym">CDP '+esc(c.browser.port)+'</span>' : ''}${c.browser && c.browser.linkedin ? ' ' + badge('linkedin: ' + (c.browser.linkedin.status||'?'), c.browser.linkedin.status==='signed_in'?'b-ok':'b-mute') : ''}${c.browser && c.browser.indeed ? ' ' + badge('indeed: ' + (c.browser.indeed.status||'?'), c.browser.indeed.status==='signed_in'?'b-ok':'b-mute') : ''}</dd></div>
         <div><dt>Schedule</dt><dd>${esc(sched)}</dd></div>
         <div><dt>Outcomes</dt><dd class="note">responses ${esc(num(outcomes.recruiter_responses))} · interviews ${esc(num(outcomes.interviews_scheduled))} · offers ${esc(num(outcomes.offers_received))} · joining ${esc(num(outcomes.joining_completed))}</dd></div>
       </dl>

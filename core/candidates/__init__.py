@@ -38,3 +38,4 @@ __all__ = [
     "safe_resolve_under",
     "validate_candidate_id",
 ]
+from core.candidates.allowlist import is_candidate_allowed, load_allowlist  # noqa: F401

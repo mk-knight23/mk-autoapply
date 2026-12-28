@@ -78,14 +78,24 @@ def _load_json(path: Path, default: Any = None) -> Any:
 
 def _ledger_stats(csv_path: Path) -> dict[str, Any]:
     """Stream a workspace applications.csv and return status and platform counts."""
-    stats: dict[str, Any] = {"events": 0, "submitted": 0, "skipped": 0, "failed": 0,
-                             "unknown": 0, "dry_run": 0, "platforms_submitted": {}, "platforms_events": {}}
+    from datetime import datetime as _dt
+    from zoneinfo import ZoneInfo as _ZoneInfo
+
+    today = _dt.now(_ZoneInfo("Asia/Kolkata")).date().isoformat()
+    stats: dict[str, Any] = {"events": 0, "submitted": 0, "submitted_today": 0, "skipped": 0, "failed": 0,
+                             "unknown": 0, "dry_run": 0, "platforms_submitted": {}, "platforms_events": {},
+                             "last_event_at": ""}
     if not csv_path.is_file():
         return stats
     with csv_path.open("r", encoding="utf-8", errors="replace", newline="") as handle:
         for row in csv.DictReader(handle):
             stats["events"] += 1
             status = (row.get("status") or "").strip().lower()
+            ts = str(row.get("timestamp") or "")
+            if ts > stats["last_event_at"]:
+                stats["last_event_at"] = ts
+            if status == "submitted" and ts[:10] == today:
+                stats["submitted_today"] += 1
             plat = (row.get("platform") or "").strip().lower()
             if plat:
                 stats["platforms_events"][plat] = stats["platforms_events"].get(plat, 0) + 1
@@ -193,6 +203,33 @@ def _inventory_for(cid: str, ledger: dict, route: dict, workspace_notes: dict | 
     return {"platforms": inv, "other_platforms_with_history": extra}
 
 
+def _pending_answers_count(workspace: Path) -> int:
+    data = _load_json(workspace / "logs" / "unknown_questions.json", {}) or {}
+    try:
+        return len(data) if isinstance(data, dict) else len(list(data))
+    except Exception:
+        return 0
+
+
+def _next_action(cid: str, candidate_view: dict) -> str:
+    stopped = bool(candidate_view.get("stopped"))
+    auth = str((candidate_view.get("authorization") or {}).get("status") or "").lower()
+    email_ok = bool((candidate_view.get("email_route") or {}).get("address"))
+    draft = bool(candidate_view.get("draft"))
+    gmail = str(((candidate_view.get("browser") or {}).get("gmail") or {}).get("status") or "")
+    if draft and not email_ok:
+        return "Await candidate questionnaire (email, resume, experience, consent); do not apply"
+    if auth == "pending":
+        return "Await candidate consent + authorization; do not apply"
+    if auth.startswith("partial"):
+        return "Await final candidate authorization, cap confirmation and Gmail OAuth"
+    if stopped:
+        return "Stopped — owner approval required to resume"
+    if gmail == "sign_in_required":
+        return "Human: sign in to Gmail in the candidate window; run authorized ATS batches meanwhile"
+    return "Ready — monitor batch results; keep within daily cap"
+
+
 def build_roster(data_dir: Path | str | None = None, legacy_root: Path | str | None = None) -> dict[str, Any]:
     data_dir = Path(data_dir) if data_dir else (REPO_ROOT.parent / "mk-autoapply-data")
     legacy_root = Path(legacy_root) if legacy_root else (Path.home() / ".mk-autoapply-live")
@@ -203,6 +240,8 @@ def build_roster(data_dir: Path | str | None = None, legacy_root: Path | str | N
     outcomes_cfg = _load_json(pilot_dir / "outcomes.json", {}) or {}
     questions_cfg = _load_json(pilot_dir / "pending_questions.json", {}) or {}
     portal_notes = _load_json(pilot_dir / "portal_inventory_notes.json", {}) or {}
+    browser_cfg = _load_json(pilot_dir / "browser_readiness.json", {}) or {}
+    browser_by_cid = browser_cfg.get("candidates", {})
 
     routes_by_cid = {r["candidate_id"]: r for r in routing_cfg.get("routes", [])}
     outcomes_by_cid = outcomes_cfg.get("candidates", {})
@@ -258,7 +297,12 @@ def build_roster(data_dir: Path | str | None = None, legacy_root: Path | str | N
         }),
         "pending_questions": questions_cfg.get("MK-0001", []),
         "target_roles": owner_cfg_roles[:12],
+        "browser": browser_by_cid.get("MK-0001", {"port": 9222, "note": "inactive — owner excluded"}),
+        "pending_answers": _pending_answers_count(legacy_root),
+        "applications_today": owner_ledger.get("submitted_today", 0),
+        "last_event_at": owner_ledger.get("last_event_at", ""),
     })
+    candidates[-1]["next_action"] = "Excluded from new campaigns (allowlist) — owner control"
 
     # --- Registry candidates (MK-0002 … MK-0005)
     for rec in reg.list_candidates(include_archived=False):
@@ -312,7 +356,12 @@ def build_roster(data_dir: Path | str | None = None, legacy_root: Path | str | N
             "pending_questions": questions_cfg.get(cid, []),
             "target_roles": profile.get("targetRoles") or profile.get("target_roles") or [],
             "readiness_pct": readiness.get("readiness_pct"),
+            "browser": browser_by_cid.get(cid, {}),
+            "pending_answers": _pending_answers_count(ctx.workspace_dir),
+            "applications_today": ledger.get("submitted_today", 0),
+            "last_event_at": ledger.get("last_event_at", ""),
         })
+        candidates[-1]["next_action"] = _next_action(cid, candidates[-1])
 
     return {
         "generated_at": _now(),

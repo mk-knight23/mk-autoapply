@@ -1026,18 +1026,11 @@ def main() -> int:
     if ctx.cdp_port:
         os.environ["MK_CDP_PORT"] = str(ctx.cdp_port)
 
-    if ctx.is_stopped(base_root):
-        print(f"STOP/PAUSE active for candidate {ctx.candidate_id} — halting.")
-        return 0
+    from core.candidates import live_gate
 
-    allowed, gate_reason = ctx.can_submit(send=bool(args.send))
-    if not allowed:
-        print(
-            f"[candidate-gate] {ctx.candidate_id}: live --send blocked ({gate_reason}). "
-            "Run without --send for dry-run / preparation mode.",
-            flush=True,
-        )
-        return 2
+    _gate_rc = live_gate.pre_dispatch_gate(args, base_root, ctx)
+    if _gate_rc is not None:
+        return _gate_rc
 
     selected = list(getattr(args, "platforms", [args.platform]))
     if "all" in selected:
@@ -1053,12 +1046,9 @@ def main() -> int:
         print("No enabled platforms selected under current campaign scope.")
         return 0
     if args.send:
-        held = ctx.load_account_holds(base_root)
-        if held.intersection(selected):
-            print("Account identity hold:", sorted(held.intersection(selected)), flush=True)
-            selected = [name for name in selected if name not in held]
-            if not selected:
-                return 1
+        selected, _hold_rc = live_gate.filter_account_holds(selected, ctx, base_root)
+        if _hold_rc is not None:
+            return _hold_rc
 
     base_config = load_yaml(args.config)
     prefs = ctx.load_preferences()

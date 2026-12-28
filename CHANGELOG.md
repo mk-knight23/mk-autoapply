@@ -1,4 +1,51 @@
-## [Unreleased]
+## [1.0.49] — 2026-12-28
+
+Multi-candidate browser isolation, identity verification and bounded concurrency
+(browser-upgrade pass; live operation stays limited to gate-passing candidates).
+
+- **Authoritative browser profile registry** (`core/browser/profile_registry.py`):
+  `browser_profiles` table in `registry.sqlite` (unique `cdp_port`,
+  unique `user_data_directory`) + `BrowserProfileRegistry` (`sync`, `refresh_runtime`,
+  `record_identity`, `validate_all`, `acquire_execution_lock`), `ps -axww` parser,
+  process-tree memory (`tree_memory_mb`), loopback-only CDP probes. Validation
+  findings: `duplicate_port`, `duplicate_user_data_dir`, `non_owner_default_port`,
+  `user_data_symlink`, `user_data_dir_missing`, `cdp_owned_by_other_profile`,
+  `pid_process_mismatch`, `account_mismatch`, `shared_authenticated_account`, `suspended`
+  (block) and `pid_stale` / `browser_not_running` / `identity_unverified` (warn).
+- **Session readiness matrix** (`core/browser/session_matrix.py`): ten statuses
+  (PROFILE_MISSING … BLOCKED); opens a disposable tab, reads the Gmail account identity
+  from the page, closes it, never leaves a Chrome with zero page targets; persists
+  `logs/browser/session_matrix.json` and records identity into the registry.
+- **Fail-closed port guards** (`core/common/browser.py`): `resolve_cdp_port()` raises for
+  non-owner candidates instead of falling back to 9222; `ensure_chrome_open()` refuses a
+  candidate profile directory on the owner port.
+- **Live dispatch gate** (`core/candidates/live_gate.py`): pre-dispatch gates moved out of
+  `scripts/run.py` (now 1438 lines, under the 1450-line test cap) plus new identity and
+  profile-readiness gates: `--send` returns rc 2 with
+  `browser_account_mismatch:<addr>` / `candidate_profile_incomplete:<facts>`.
+- **Resource modes + slot pool** (`core/orchestration/browser_pool.py`): ECONOMY /
+  BALANCED (default) / MAXIMUM with pressure states NORMAL/ELEVATED/HIGH/CRITICAL,
+  escalation-immediate + 120 s de-escalation cooldown, durable `O_EXCL` slot leases,
+  stale-lease reclaim, one slot per candidate, fair ordering by last grant.
+- **Operator CLI** (`scripts/ops/browser_ops.py`): profiles, validate, sessions,
+  auth-check, memory, tabs, mode, pool, launch/stop/suspend/resume, pause/unpause,
+  stop-all, readiness, health, queue, stats, benchmark — all ownership-verified.
+- **Slot-managed runner** (`scripts/ops/candidate_pool_runner.py`): gates → slot →
+  execution lock → TabManager-only tab reclaim → `scripts/run.py` with timeout → release.
+- **Browser runtime benchmark** (`core/browser/bench_runtime.py`): real measurements on
+  disposable profiles — Chrome CDP startup 0.56 s median / 1.09 GB idle tree (14 procs) /
+  1.33 GB with 3 tabs; headless CDP 0.59 s / 0.95 GB; Playwright persistent 1.14 s /
+  0.63 GB / session restoration ✅; ephemeral Chromium 0.46 s; WebKit 0.97 s; Firefox not
+  runnable on this install.
+- **Tests**: `tests/test_browser_isolation_20261228.py` (25) and
+  `tests/test_browser_pool_20261228.py` (14) — 39 OK.
+- **Docs / reports**: `docs/BROWSER-ISOLATION-REGISTRY.md`;
+  `scripts/ops/browser_upgrade_report.py` writes the operational reports to
+  `~/Downloads/MK-Hermes/Browser-Upgrade/`.
+- **Live findings recorded**: MK-0002's profile 9223 is signed into
+  another person's mailbox (ACCOUNT_MISMATCH → live gate blocked); MK-0004/MK-0005 are draft
+  profiles (readiness gate blocked); the ad-hoc loop's `tidy_tabs.py` called
+  `browser.close()` on CDP and killed candidate Chromes (replaced by the pool runner).
 
 ## [1.0.48] — 2026-12-28
 

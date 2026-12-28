@@ -24,7 +24,23 @@ from core.common.answers import load_answers  # noqa: E402
 from core.common.form_filler import resolve_field_answer  # noqa: E402
 
 
+GAP_REASON_PREFIXES = (
+    "unanswered_required_question:",
+    "required_field_empty:",
+    "unanswered_required:",
+)
+_SKIP_LABELS = {"custom_modal_fields", ""}
+
+
 def gap_labels(root: Path, limit: int = 40) -> list[tuple[str, int]]:
+    """Count unanswered-question labels from any ledger skip reason that carries a label.
+
+    Historically only ``unanswered_required_question:`` was parsed, so campaigns whose
+    drivers log ``required_field_empty:<label>`` (Greenhouse/Lever/Ashby direct boards)
+    reported "0/0 unresolved" and looked perfectly covered. Every label-carrying
+    prefix is read now, and the asterisk on required labels is stripped so the same
+    question from different drivers aggregates together.
+    """
     import csv
 
     counter: Counter[str] = Counter()
@@ -34,12 +50,18 @@ def gap_labels(root: Path, limit: int = 40) -> list[tuple[str, int]]:
     with ledger.open(newline="", encoding="utf-8", errors="replace") as fh:
         for row in csv.DictReader(fh):
             reason = (row.get("reason") or "").strip()
-            if "unanswered_required_question:" in reason:
-                label = reason.split("unanswered_required_question:", 1)[1].strip()
-                if label and label != "custom_modal_fields":
-                    counter[label[:120]] += 1
-            elif "greenhouse_validation:" in reason:
-                counter[reason.split("greenhouse_validation:", 1)[1].strip().strip("*")[:120]] += 1
+            if not reason:
+                continue
+            label = ""
+            for prefix in GAP_REASON_PREFIXES:
+                if prefix in reason:
+                    label = reason.split(prefix, 1)[1].strip()
+                    break
+            if not label and "greenhouse_validation:" in reason:
+                label = reason.split("greenhouse_validation:", 1)[1].strip()
+            label = label.strip().strip("*").strip()[:120]
+            if label and label not in _SKIP_LABELS:
+                counter[label] += 1
     return counter.most_common(limit)
 
 

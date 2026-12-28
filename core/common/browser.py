@@ -24,13 +24,24 @@ DEFAULT_CDP_PORT = 9222
 
 
 def resolve_cdp_port(default: int = DEFAULT_CDP_PORT) -> int:
-    """Return the CDP port from MK_CDP_PORT, then PORT, falling back to the local default."""
+    """Return the CDP port from MK_CDP_PORT, then PORT, falling back to the local default.
+
+    Fail-closed guard for multi-candidate operation: a process that declares a
+    non-owner candidate (``MK_CANDIDATE=MK-0002``) may never fall back to the owner
+    default 9222 — it must be given the candidate's own registered port explicitly.
+    """
     for key in ("MK_CDP_PORT", "PORT"):
         raw = os.environ.get(key, "").strip()
         if raw.isdigit():
             port = int(raw)
             if 0 < port < 65536:
                 return port
+    candidate = os.environ.get("MK_CANDIDATE", "").strip().upper()
+    if default == DEFAULT_CDP_PORT and candidate and candidate != "MK-0001":
+        raise RuntimeError(
+            f"Refusing owner default CDP port {DEFAULT_CDP_PORT} for non-owner candidate {candidate}; "
+            "set MK_CDP_PORT to the candidate's registered port"
+        )
     return default
 _CDP_LOCK = threading.Lock()
 CHROME_ARGS = [
@@ -107,6 +118,16 @@ def _chrome_launch_allowed() -> tuple[bool, str]:
         return True, "allowed"
 
 
+def _candidate_id_from_profile_dir(profile_dir: str | Path) -> str:
+    """Return the candidate id when ``profile_dir`` lives inside a candidate workspace."""
+    try:
+        resolved = str(Path(profile_dir).resolve())
+    except OSError:
+        return ""
+    match = re.search(r"/candidates/(MK-\d{4,6})/", resolved + "/")
+    return match.group(1) if match else ""
+
+
 def ensure_chrome_open(
     profile_dir: str = "./user_data",
     port: int | None = None,
@@ -114,6 +135,12 @@ def ensure_chrome_open(
 ) -> bool:
     """Launch ONE persistent headed Chrome window if not already running; return True if newly launched."""
     resolved_port = resolve_cdp_port() if port is None else int(port)
+    owner_of_dir = _candidate_id_from_profile_dir(profile_dir)
+    if owner_of_dir and owner_of_dir != "MK-0001" and resolved_port == DEFAULT_CDP_PORT:
+        raise RuntimeError(
+            f"Refusing owner default CDP port {DEFAULT_CDP_PORT} for candidate profile {owner_of_dir}; "
+            "use the candidate's registered port"
+        )
     if not is_chrome_running(resolved_port):
         allowed, why = _chrome_launch_allowed()
         if not allowed:

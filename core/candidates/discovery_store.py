@@ -136,6 +136,9 @@ def _existing_queue_keys(queue_path: Path) -> set[str]:
     return keys
 
 
+from core.candidates.allowlist import load_allowlist
+
+
 def distribute_shared_jobs(
     registry: CandidateRegistry,
     *,
@@ -149,10 +152,14 @@ def distribute_shared_jobs(
     else:
         candidates = registry.list_candidates(include_archived=False)
 
+    allowlist = load_allowlist(registry.data_dir)
     summary: dict[str, dict[str, Any]] = {}
     for rec in candidates:
         cid = rec["candidate_id"]
         ctx = registry.get_context(cid)
+        if allowlist is not None and cid not in allowlist:
+            summary[cid] = {"queued": 0, "ats_overflow": 0, "skipped": len(jobs), "reason": "not_in_campaign_allowlist"}
+            continue
         if rec.get("status") == "archived" or ctx.stop_file.exists():
             summary[cid] = {"queued": 0, "ats_overflow": 0, "skipped": len(jobs), "reason": "stopped_or_archived"}
             continue

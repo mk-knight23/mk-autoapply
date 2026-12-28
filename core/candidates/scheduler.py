@@ -19,6 +19,9 @@ from core.candidates.context import CandidateContext
 from core.candidates.storage import CandidateRegistry
 
 
+from core.candidates.allowlist import load_allowlist
+
+
 def _count_window_submissions(csv_path: Path, now_local: datetime) -> tuple[int, int]:
     """Return (submitted_today, submitted_last_7d) from candidate's own applications.csv."""
     if not csv_path.is_file():
@@ -75,8 +78,11 @@ def evaluate_schedule_eligibility(
     *,
     repo_root: Path | str = ".",
     now_utc: datetime | None = None,
+    allowlist: set[str] | None = None,
 ) -> tuple[bool, str]:
-    """Return (eligible, reason) checking STOP, pause, auth, timezone window, and caps."""
+    """Return (eligible, reason) checking STOP, pause, allowlist, auth, timezone window, and caps."""
+    if allowlist is not None and str(candidate.get("candidate_id") or "") not in allowlist:
+        return False, "not_in_campaign_allowlist"
     if (Path(repo_root) / "PAUSE").exists():
         return False, "global_pause_active"
     if ctx.is_stopped(repo_root):
@@ -148,6 +154,8 @@ def _run_scheduler_tick_unlocked(
 ) -> list[dict[str, Any]]:
     """Evaluate all enabled candidate schedules cleanly in fair LRU order and invoke runner."""
     schedules = registry.list_schedules(enabled_only=True)
+    # Explicit campaign allowlist (MK-0001 exclusion persists across restarts via the data root).
+    allowlist = load_allowlist(registry.data_dir)
     # Fair ordering: least-recently-run candidate runs first.
     schedules.sort(key=lambda s: str(s.get("last_run_at") or ""))
     results: list[dict[str, Any]] = []
@@ -161,7 +169,7 @@ def _run_scheduler_tick_unlocked(
             continue
 
         ok, reason = evaluate_schedule_eligibility(
-            cand, sched, ctx, repo_root=registry.repo_root, now_utc=now_utc
+            cand, sched, ctx, repo_root=registry.repo_root, now_utc=now_utc, allowlist=allowlist
         )
         if not ok:
             results.append({"candidate_id": cid, "executed": False, "reason": reason})
