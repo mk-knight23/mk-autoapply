@@ -1,5 +1,36 @@
 ## [Unreleased]
 
+## [1.0.48] — 2026-12-28
+
+Five-candidate pilot preparation: draft workspaces, evidence-tagged profiles, pilot roster
+console, scheduler crash recovery and a five-candidate scheduling simulation. Nothing activated
+(STOP files intact, no logins, no applications, no emails).
+
+- **Pilot roster tool** (`scripts/ops/pilot_roster.py`): aggregates the canonical registry, the
+  legacy owner root and `<data-dir>/pilot/{email_routing,outcomes,pending_questions,portal_inventory_notes}.json`
+  into `<data-dir>/pilot/roster.json` — completeness (14 checks), resume status, authorization,
+  applications, outcomes, portal inventory (evidence-classified), missing-information questions.
+- **Private console roster page** (`/roster` + `/api/roster` in `scripts/web/web_server.py`):
+  Golden Glass-style read-only view of the five candidates; auth-protected (session cookie /
+  bearer token), `noindex`, no public exposure; login page restyled to the same palette.
+- **Five-candidate simulation** (`scripts/ops/pilot_simulate.py`): five synthetic candidates in a
+  throwaway root, dry-run schedules, fake executor — verifies isolation (CDP port 9223–9227,
+  workspaces/browser/queue/evidence dirs), LRU fairness, independent STOP, pause isolation, daily
+  cap, crash recovery and the registry tick lock; 0 browser processes; ~46 MB peak RSS.
+- **Scheduler crash recovery** (`core/candidates/scheduler.py`): an executor exception or a runner
+  spawn `OSError` now records `runner_error`/`runner_spawn_error` for that candidate and lets the
+  tick continue with the remaining candidates (previously the whole tick aborted).
+- **Draft workspaces** `MK-0004` (Shaikh Sufiyan) and `MK-0005` (MD Asadullah) created in
+  `~/mk-autoapply-data` with `authorization_status=pending`, `liveApplyAllowed=false`, schedule
+  disabled (dry_run, cap 20), evidence-tagged profile (`profileEvidence[]`), no candidate email
+  (proposed operator mailbox kept as inactive routing proposal), `reports/DRAFT-READINESS.md`.
+- **Data-root consolidation (reversible)**: empty `<repo-parent>/mk-autoapply-data` backed up to
+  `mk-autoapply-data.empty-20261228` and replaced by a symlink to `~/mk-autoapply-data`, so the
+  default CLI now sees MK-0002…MK-0005 (previously listed nothing).
+- **Docs**: `docs/PILOT-5-EMAIL-ISOLATION.md` (routing table, isolation rules, migration path).
+- **Tests**: `tests/test_pilot_five_20261228.py` (6 tests: roster, crash recovery, simulation,
+  console auth).
+
 ## [1.0.47] — 2026-12-28
 
 Careers by Musharraf — production registration activation (Phase 2). Public website

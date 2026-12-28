@@ -212,7 +212,15 @@ def _run_scheduler_tick_unlocked(
                 continue
 
         if executor is not None:
-            rc = executor(ctx, sched)
+            try:
+                rc = executor(ctx, sched)
+            except Exception as exc:  # crash recovery: one candidate failure must not abort the tick
+                registry.mark_schedule_ran(
+                    cid, result_json=json.dumps({"reason": "runner_error", "error": type(exc).__name__, "mode": mode})
+                )
+                results.append({"candidate_id": cid, "executed": False,
+                                "reason": f"runner_error:{type(exc).__name__}", "mode": mode})
+                continue
         else:
             campaign_cfg = ctx.workspace_dir / "campaign.yaml"
             cfg_args: list[str] = []
@@ -244,6 +252,10 @@ def _run_scheduler_tick_unlocked(
                 registry.pause_candidate(cid)
                 registry.mark_schedule_ran(cid, result_json=json.dumps({"reason": "runner_timeout", "mode": mode}))
                 results.append({"candidate_id": cid, "executed": True, "reason": "runner_timeout", "mode": mode})
+                continue
+            except OSError as exc:
+                registry.mark_schedule_ran(cid, result_json=json.dumps({"reason": "runner_spawn_error", "error": type(exc).__name__}))
+                results.append({"candidate_id": cid, "executed": False, "reason": f"runner_spawn_error:{type(exc).__name__}", "mode": mode})
                 continue
             rc = int(proc.returncode)
 

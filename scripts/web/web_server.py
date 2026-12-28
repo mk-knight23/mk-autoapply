@@ -43,25 +43,33 @@ _STATIC_EXTS = {".js", ".mjs", ".css", ".map", ".svg", ".png", ".jpg", ".jpeg", 
 
 _LOGIN_HTML = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MK AutoApply — Private Admin Sign In</title>
+<meta name="robots" content="noindex,nofollow">
+<title>MK AutoApply — Private Console Sign In</title>
 <style>
- body{font-family:system-ui,-apple-system,sans-serif;background:#060B18;color:#e8ecf4;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px}
- .box{max-width:380px;width:100%;background:#0b1326;border:1px solid #1e2d4a;border-radius:12px;padding:24px}
- h1{font-size:18px;margin:0 0 8px;color:#fbbf24}
- p{font-size:13px;color:#8fa0bd;margin:0 0 16px}
- input,button{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:8px;font-size:13px;margin-bottom:10px}
- input{background:#060B18;color:#e8ecf4;border:1px solid #2c4370}
- button{background:#fbbf24;color:#060B18;border:none;font-weight:700;cursor:pointer}
- #err{color:#ff7b7b;font-size:12px;min-height:16px}
+ :root{--ivory:#FFFCF5;--pearl:#fff;--ink:#20201E;--ink2:#65635E;--gold:#D4AF37;--goldink:#896519;--line:#E9E1D0;--champ:#F4E7BE}
+ *{box-sizing:border-box}
+ body{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:radial-gradient(60% 50% at 80% 0%,var(--champ) 0%,rgba(244,231,190,0) 70%),var(--ivory);color:var(--ink);display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px}
+ .box{max-width:400px;width:100%;background:var(--pearl);border:1px solid var(--line);border-radius:22px;padding:26px;box-shadow:0 30px 60px -34px rgba(74,54,12,.35)}
+ .mark{width:38px;height:38px;border-radius:10px;background:linear-gradient(180deg,#F1D77F,#D4AF37);display:grid;place-items:center;font-weight:700;color:#3a2c08;font-size:14px;margin-bottom:12px}
+ h1{font-family:Georgia,"Instrument Serif",serif;font-weight:400;font-size:26px;margin:0 0 6px}
+ p{font-size:13px;color:var(--ink2);margin:0 0 16px}
+ input,button{width:100%;padding:11px 12px;border-radius:10px;font-size:13.5px;margin-bottom:10px;font-family:inherit}
+ input{background:var(--ivory);color:var(--ink);border:1px solid #D9CEB4}
+ input:focus{outline:none;border-color:var(--goldink);box-shadow:0 0 0 3px rgba(212,175,55,.25)}
+ button{background:linear-gradient(180deg,#F1D77F,#D4AF37);color:var(--ink);border:none;font-weight:700;cursor:pointer}
+ #err{color:#A33446;font-size:12px;min-height:16px}
+ .eyebrow{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--goldink);font-weight:600;margin-bottom:8px}
 </style></head><body>
 <div class="box">
- <h1>MK AutoApply Admin</h1>
- <p>Enter your private administrator token (<code>MK_ADMIN_TOKEN</code>) to access candidate operations.</p>
+ <div class="mark">MK</div>
+ <div class="eyebrow">Private console</div>
+ <h1>Operator sign in</h1>
+ <p>Enter your administrator token (MK_ADMIN_TOKEN) to open the private console.</p>
  <form onsubmit="return doLogin(event)">
-  <input id="tok" type="password" placeholder="Admin token" required autocomplete="current-password">
+  <input id="tok" type="password" placeholder="Admin token" required autocomplete="current-password" aria-label="Admin token">
   <button type="submit">Sign In</button>
  </form>
- <div id="err"></div>
+ <div id="err" role="alert"></div>
 </div>
 <script>
 async function doLogin(ev){
@@ -661,11 +669,17 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
             self._send_html(_DASHBOARD_HTML)
             return
 
+        if parsed.path in ("/roster", "/roster/"):
+            if not self._require_auth(html_redirect=True):
+                return
+            self._send_html(_ROSTER_HTML)
+            return
+
         _is_private_api = (
             parsed.path.startswith("/api/candidates")
             or parsed.path.startswith("/api/shared-jobs")
             or parsed.path == "/api/browser/routes"
-            or parsed.path in {"/api/control", "/api/milestone", "/api/overview", "/api/applications"}
+            or parsed.path in {"/api/control", "/api/milestone", "/api/overview", "/api/applications", "/api/roster"}
             or bool(cand_param)
         )
         if parsed.path.startswith("/api/") and _is_private_api:
@@ -677,6 +691,17 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
             plat = (qs.get("platform") or [""])[0]
             include_expired = (qs.get("expired") or [""])[0] == "1"
             self._send_json({"ok": True, "jobs": reg.list_shared_jobs(source_platform=plat, include_expired=include_expired, limit=200)})
+            return
+
+        if parsed.path == "/api/roster":
+            try:
+                from scripts.ops.pilot_roster import build_roster
+
+                roster = build_roster(self.data_dir)
+            except Exception as exc:  # pragma: no cover - defensive
+                self._send_json({"ok": False, "message": f"roster_unavailable:{type(exc).__name__}"}, status=500)
+                return
+            self._send_json({"ok": True, **roster})
             return
 
         if parsed.path == "/api/candidates":
@@ -1036,6 +1061,142 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "message": str(exc)}, status=404)
             return
         self._send_json({"ok": False, "message": "not found"}, status=404)
+
+
+_ROSTER_HTML = r"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Pilot roster — MK AutoApply private console</title>
+<style>
+  :root { --ivory:#FFFCF5; --pearl:#fff; --ink:#20201E; --ink2:#65635E; --gold:#D4AF37; --goldink:#896519; --line:#E9E1D0; --champ:#F4E7BE; --champ-soft:#FBF3DA; --ok:#167653; --okbg:#E7F4EE; --warn:#93620B; --warnbg:#FBF1DC; --err:#A33446; --errbg:#FBEBEE; --info:#2E5A88; --infobg:#EAF1F9; --mute:#857F72; }
+  * { box-sizing: border-box; }
+  body { margin:0; background: var(--ivory); color: var(--ink); font: 14px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  a { color: var(--goldink); }
+  .wrap { width: min(1240px, 95%); margin: 0 auto; padding: 22px 0 70px; }
+  header.top { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; padding-bottom:14px; border-bottom:1px solid var(--line); }
+  .brand { display:flex; gap:10px; align-items:center; }
+  .brand .mark { width:34px; height:34px; border-radius:9px; background:linear-gradient(180deg,#F1D77F,#D4AF37); display:grid; place-items:center; font-weight:700; color:#3a2c08; font-size:13px; }
+  .brand b { font-family: Georgia, "Instrument Serif", serif; font-weight:400; font-size:20px; }
+  .eyebrow { font-size:11px; letter-spacing:.16em; text-transform:uppercase; color: var(--goldink); font-weight:600; }
+  h1 { font-family: Georgia, "Instrument Serif", serif; font-weight:400; font-size:34px; margin:22px 0 4px; letter-spacing:-.01em; }
+  .sub { color: var(--ink2); margin:0 0 18px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:12px; margin:14px 0 22px; }
+  .kpi { background:var(--pearl); border:1px solid var(--line); border-radius:14px; padding:12px 14px; }
+  .kpi b { display:block; font-family: Georgia, "Instrument Serif", serif; font-weight:400; font-size:28px; }
+  .kpi span { font-size:11px; color:var(--ink2); text-transform:uppercase; letter-spacing:.08em; }
+  .card { background:var(--pearl); border:1px solid var(--line); border-radius:18px; padding:18px 20px; margin-bottom:16px; }
+  .card h2 { font-family: Georgia, "Instrument Serif", serif; font-weight:400; font-size:24px; margin:0; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .spread { justify-content:space-between; }
+  .ref { font-family: ui-monospace, Menlo, monospace; font-size:12px; background:var(--champ-soft); border:1px solid var(--line); border-radius:6px; padding:1px 7px; }
+  .badge { display:inline-flex; align-items:center; gap:5px; padding:2px 9px; border-radius:99px; font-size:11.5px; font-weight:600; border:1px solid transparent; white-space:nowrap; }
+  .badge::before { content:''; width:6px; height:6px; border-radius:50%; background:currentColor; }
+  .b-ok { background:var(--okbg); color:var(--ok); } .b-warn { background:var(--warnbg); color:var(--warn); }
+  .b-err { background:var(--errbg); color:var(--err); } .b-info { background:var(--infobg); color:var(--info); } .b-mute { background:#F2EDE1; color:var(--ink2); }
+  .meta { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px 18px; margin-top:14px; }
+  .meta dt { font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--ink2); }
+  .meta dd { margin:2px 0 0; overflow-wrap:anywhere; }
+  .bar { height:8px; border-radius:99px; background:#F2EDE1; overflow:hidden; margin-top:5px; max-width:220px; }
+  .bar > i { display:block; height:100%; background:linear-gradient(90deg,#E3C766,#D4AF37); }
+  table { width:100%; border-collapse:collapse; margin-top:10px; font-size:12.5px; }
+  th { text-align:left; font-size:10.5px; text-transform:uppercase; letter-spacing:.08em; color:var(--ink2); padding:6px 8px; border-bottom:1px solid var(--line); }
+  td { padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; overflow-wrap:anywhere; }
+  details { margin-top:12px; }
+  summary { cursor:pointer; color:var(--goldink); font-weight:600; font-size:12.5px; }
+  ul.q { margin:8px 0 0 18px; padding:0; color:var(--ink2); font-size:12.5px; }
+  ul.q li { margin-bottom:4px; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:16px; }
+  .note { font-size:12px; color:var(--ink2); }
+  footer { margin-top:26px; font-size:11.5px; color:var(--ink2); border-top:1px solid var(--line); padding-top:12px; }
+  .sym { font-family: ui-monospace, Menlo, monospace; font-size:11.5px; color:var(--ink2); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><span class="mark">MK</span><b>MK AutoApply · Pilot roster</b></div>
+    <div class="row">
+      <span class="badge b-mute">Private operator view</span>
+      <a href="/dashboard">Main console</a>
+      <a href="/">Showcase</a>
+    </div>
+  </header>
+
+  <h1>Five-candidate pilot roster</h1>
+  <p class="sub">Read-only aggregation from the candidate registry, the owner workspace and the pilot routing/outcome files. No campaign is activated from this page.</p>
+
+  <div class="kpis" id="kpis"></div>
+  <div id="cards"><p class="note">Loading roster…</p></div>
+  <footer>
+    Private console — authenticated with the admin session cookie. Data is served from <span class="sym">/api/roster</span> and is never exposed publicly.
+    Missing-information lists are questions for the candidate; the answer bank is only extended after candidate confirmation.
+  </footer>
+</div>
+<script>
+const BADGE = { 'existing-verified':'b-ok', 'authentication-required':'b-warn', 'candidate-confirmation-required':'b-warn',
+  'missing':'b-err', 'not-required':'b-mute', 'unsupported':'b-mute' };
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function badge(text, cls){ return `<span class="badge ${cls||'b-mute'}">${esc(text)}</span>`; }
+function authTone(status){ const s=String(status||'').toLowerCase(); if (s==='approved') return 'b-ok'; if (s.startsWith('partial')) return 'b-warn'; if (s==='pending') return 'b-warn'; return 'b-mute'; }
+function num(v){ return (v===null || v===undefined || v==='') ? '—' : (typeof v==='boolean' ? (v ? 'yes' : 'no') : String(v)); }
+
+async function load(){
+  const res = await fetch('/api/roster', { credentials:'same-origin', headers:{ 'Accept':'application/json' } });
+  if (!res.ok) { document.getElementById('cards').innerHTML = '<div class="card">Could not load roster (HTTP '+res.status+').</div>'; return; }
+  const d = await res.json();
+  const cs = d.candidates || [];
+  const ready = cs.filter(c => c.authorization && String(c.authorization.status||'').toLowerCase()==='approved').length;
+  const drafts = cs.filter(c => c.draft).length;
+  const withEmail = cs.filter(c => c.email_route && c.email_route.address).length;
+  const totalApps = cs.reduce((n,c)=> n + ((c.applications||{}).submitted||0), 0);
+  document.getElementById('kpis').innerHTML = [
+    [cs.length, 'Candidates'], [ready, 'Authorized'], [drafts, 'Drafts'], [withEmail, 'Confirmed email routes'], [totalApps.toLocaleString(), 'Confirmed applications (all time)']
+  ].map(([v,l]) => `<div class="kpi"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+
+  document.getElementById('cards').innerHTML = cs.map(c => {
+    const comp = c.completeness || {};
+    const route = c.email_route || {};
+    const routeTxt = route.address ? esc(route.address) : '<span class="badge b-warn">no candidate email</span>';
+    const proposed = route.proposed ? `<div class="note">proposed (inactive, operator-owned): <span class="sym">${esc(route.proposed)}</span></div>` : '';
+    const inv = (c.portal_inventory || {}).platforms || {};
+    const invRows = Object.entries(inv).map(([p, v]) => `<tr><td>${esc(p)}</td><td>${badge(v.status, BADGE[v.status]||'b-mute')}</td><td>${esc(v.evidence)}</td></tr>`).join('');
+    const other = Object.entries((c.portal_inventory||{}).other_platforms_with_history || {}).map(([p,v]) => `<tr><td>${esc(p)}</td><td>${badge(v.status,'b-ok')}</td><td>${esc(v.evidence)}</td></tr>`).join('');
+    const qs = (c.pending_questions || []).map(q => `<li>${esc(typeof q === 'string' ? q : q.question)}</li>`).join('');
+    const outcomes = c.outcomes || {};
+    const sched = c.schedule ? `${c.schedule.enabled ? 'enabled' : 'disabled'} · ${c.schedule.mode} · cap ${c.schedule.daily_limit}/day` : '—';
+    const authStatus = (c.authorization||{}).status || '—';
+    return `<section class="card">
+      <div class="row spread">
+        <div class="row"><h2>${esc(c.full_name)}</h2><span class="ref">${esc(c.candidate_id)}</span>${c.draft ? badge('DRAFT', 'b-warn') : ''}${c.is_owner ? badge('owner', 'b-info') : ''}</div>
+        <div class="row">${c.stopped ? badge('STOP file present', 'b-err') : ''}${badge('auth: ' + authStatus, authTone(authStatus))}${c.authorization && c.authorization.live_apply_allowed ? badge('live allowed', 'b-ok') : badge('dry-run only', 'b-mute')}</div>
+      </div>
+      <div class="note">${esc(c.role_family || '')} · workspace <span class="sym">${esc(c.workspace)}</span> · CDP ${esc(c.cdp_port)}</div>
+      <dl class="meta">
+        <div><dt>Email route</dt><dd>${routeTxt} ${route.address ? badge(route.ownership || 'unverified', route.active ? 'b-ok' : 'b-info') : ''}${proposed}</dd></div>
+        <div><dt>Profile completeness</dt><dd><b>${esc(comp.percent ?? '—')}%</b> (${esc(comp.passed ?? '—')}/${esc(comp.total ?? '—')})<div class="bar"><i style="width:${Math.max(0, Math.min(100, comp.percent||0))}%"></i></div></dd></div>
+        <div><dt>Resume</dt><dd>${c.resume && c.resume.status === 'present' ? badge(c.resume.count + ' file(s)', 'b-ok') : badge('missing', 'b-err')}</dd></div>
+        <div><dt>Applications</dt><dd>${esc(((c.applications||{}).submitted) ?? 0)} submitted · ${esc(((c.applications||{}).events) ?? 0)} events</dd></div>
+        <div><dt>Schedule</dt><dd>${esc(sched)}</dd></div>
+        <div><dt>Outcomes</dt><dd class="note">responses ${esc(num(outcomes.recruiter_responses))} · interviews ${esc(num(outcomes.interviews_scheduled))} · offers ${esc(num(outcomes.offers_received))} · joining ${esc(num(outcomes.joining_completed))}</dd></div>
+      </dl>
+      <details><summary>Missing information (${(c.pending_questions||[]).length} questions)</summary><ul class="q">${qs || '<li>None</li>'}</ul></details>
+      <details><summary>Portal inventory</summary>
+        <table><thead><tr><th>Platform</th><th>Status</th><th>Evidence</th></tr></thead><tbody>${invRows}${other}</tbody></table>
+      </details>
+      <details><summary>Completeness checks</summary>
+        <table><thead><tr><th>Check</th><th>Status</th></tr></thead><tbody>${Object.entries(comp.checks||{}).map(([k,v])=>`<tr><td>${esc(k.replace(/_/g,' '))}</td><td>${v?badge('yes','b-ok'):badge('missing','b-err')}</td></tr>`).join('')}</tbody></table>
+      </details>
+    </section>`;
+  }).join('');
+}
+load().catch(e => { document.getElementById('cards').innerHTML = '<div class="card">Error loading roster: '+esc(e)+'</div>'; });
+</script>
+</body>
+</html>
+"""
 
 
 def main() -> int:
