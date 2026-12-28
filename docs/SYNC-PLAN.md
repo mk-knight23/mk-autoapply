@@ -1,6 +1,6 @@
 # Production Synchronization Plan (dev → live runtime)
 
-Generated: 2026-12-28T14:39:20+0530  
+Generated: 2026-12-28T14:39:26+0530  
 Dev: `~/Documents/ChatGPT/MK-AUTOApply/mk-autoapply-core`  
 Live: `~/.mk-autoapply-live`
 
@@ -13,7 +13,7 @@ applying this plan requires an explicit owner decision and a fresh STOP handoff.
 
 ## Files that would be modified
 
-- `docs/SYNC-PLAN.md`
+- none
 
 ## Protected live-runtime paths (never overwritten)
 
