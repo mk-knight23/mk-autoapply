@@ -196,12 +196,32 @@ def apply_via_portal(
     target_url = (target.url or "").lower()
     if not _is_indeed_url(target_url):
         # Still on the portal: the application continues on the employer's own site.
-        return {
+        offsite_url = ""
+        try:
+            cand = str(target.url or "").strip()
+            cand_host = (urlsplit(cand).hostname or "").lower()
+            if cand.startswith("http") and "simplyhired" not in cand_host:
+                offsite_url = cand
+        except Exception:
+            offsite_url = ""
+        # Employer-site destinations feed the ATS overflow queue so direct-company workers can
+        # apply through the employer's ATS (mirrors the Indeed offsite handling).
+        if portal == "simplyhired" and offsite_url:
+            try:
+                from core.platforms.ats.overflow import record_overflow_url
+
+                record_overflow_url("simplyhired", job_title, company, offsite_url)
+            except Exception:
+                pass
+        result = {
             "status": "skipped",
             "reason": "unavailable_offsite_ats",
             "url": url,
             "portal_click": label,
         }
+        if offsite_url:
+            result["offsite_url"] = offsite_url
+        return result
 
     logger.info("%s handoff -> %s", portal, target.url[:90])
     result = indeed_apply(

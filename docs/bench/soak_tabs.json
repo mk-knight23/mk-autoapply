@@ -1,0 +1,27 @@
+{
+  "engine": {
+    "avg_cycle_ms": 1352.0,
+    "children_rss_after_mb": 0.0,
+    "cycles": 15,
+    "engine": "lightpanda",
+    "errors": [],
+    "ok": true,
+    "orphans": 0,
+    "rss_first_mb": 37.62,
+    "rss_last_mb": 37.64,
+    "rss_max_mb": 38.03
+  },
+  "generated_at": "2026-12-25T09:10:30+0530",
+  "host_load_1m": null,
+  "registry": {
+    "avg_cycle_ms": 8.01,
+    "cycles": 200,
+    "elapsed_sec": 1.601,
+    "errors": [],
+    "final_open_tabs": 0,
+    "max_open_tabs_after_cycle": 0,
+    "ok": true,
+    "total_records_first": 1,
+    "total_records_last": 200
+  }
+}

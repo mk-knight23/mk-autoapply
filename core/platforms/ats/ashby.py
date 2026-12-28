@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections import Counter
 from typing import Any
 from urllib.parse import urlparse
 
@@ -24,7 +25,31 @@ from core.common.lifecycle import capture_submission_baseline, extract_visible_v
 logger = logging.getLogger(__name__)
 
 _CONFIRM_RE = re.compile(
-    r"(application submitted|application was submitted|your application has been submitted|thank you for applying|we have received your application|we've received your application|application received|thanks for applying)",
+    r"("
+    r"application submitted"
+    r"|application was submitted"
+    r"|application has been submitted"
+    r"|application is submitted"
+    r"|application successfully submitted"
+    r"|application has been received"
+    r"|application was received"
+    r"|application received"
+    r"|your application has been submitted"
+    r"|your application was submitted"
+    r"|your application has been received"
+    r"|your application was received"
+    r"|successfully submitted"
+    r"|submitted successfully"
+    r"|thank you for applying"
+    r"|thank you for your application"
+    r"|thanks for applying"
+    r"|thanks for your application"
+    r"|we have received your application"
+    r"|we received your application"
+    r"|we've received your application"
+    r"|we have got your application"
+    r"|we've got your application"
+    r")",
     re.I,
 )
 _ASHBY_SUBMIT_SELECTORS = (
@@ -33,6 +58,121 @@ _ASHBY_SUBMIT_SELECTORS = (
     'button[type="submit"]:has-text("Submit application")',
     'button[type="submit"]:has-text("Submit")',
 )
+# Bounded post-submit polling: never loop unbounded, early-exit on any clear signal.
+_CONFIRM_POLL_ATTEMPTS = 10
+_CONFIRM_POLL_INTERVAL_MS = 1000
+# Read the whole body: a long job description can push the success view past any
+# small head window, which silently hid valid confirmations before.
+_BODY_TEXT_LIMIT = 20000
+# Final URL path segments Ashby boards redirect to after a successful submit.
+_CONFIRM_PATH_SEGMENTS = frozenset({
+    "submitted",
+    "confirmation",
+    "confirm",
+    "thank-you",
+    "thankyou",
+    "thanks",
+    "success",
+    "application-submitted",
+    "post-apply",
+    "applied",
+})
+_CONFIRM_PATH_SUFFIXES = ("-submitted", "-confirmation", "-thanks", "-thank-you", "-success")
+
+
+def _read_body_text(page: Any) -> str:
+    """Best-effort visible body text; empty string when the page cannot be read."""
+    try:
+        text = page.locator("body").inner_text(timeout=2500)
+    except (PlaywrightError, AttributeError, TypeError):
+        try:
+            text = page.inner_text("body", timeout=2500)
+        except (PlaywrightError, AttributeError, TypeError):
+            return ""
+    try:
+        return str(text or "")[:_BODY_TEXT_LIMIT]
+    except Exception:  # noqa: BLE001 - unreadable page must not break polling
+        return ""
+
+
+def _confirm_phrase_counts(text: str) -> Counter[str]:
+    try:
+        return Counter(m.casefold() for m in _CONFIRM_RE.findall(text or ""))
+    except Exception:  # noqa: BLE001
+        return Counter()
+
+
+def _new_confirmation_phrases(body_text: str, pre_submit_text: str, baseline: Any) -> set[str]:
+    """Confirmation phrases that appear more often after submit than before it.
+
+    Differential by design: wording already on the page pre-submit (job description,
+    FAQ) never counts as a confirmation, and if the pre-submit body was unreadable
+    the baseline's matched phrases are still excluded.
+    """
+    current = _confirm_phrase_counts(body_text)
+    if not current:
+        return set()
+    previous_matches = set(getattr(baseline, "previous_matches", set()) or set())
+    if pre_submit_text:
+        before = _confirm_phrase_counts(pre_submit_text)
+    else:
+        before = Counter({phrase: 1 for phrase in previous_matches})
+    fresh = {phrase for phrase, count in current.items() if count > before.get(phrase, 0)}
+    return fresh - previous_matches
+
+
+def _path_confirms_submission(current_url: str, old_path: str) -> bool:
+    """True only when the post-submit path changed to a known confirmation route."""
+    try:
+        cur_path = urlparse(current_url or "").path.rstrip("/").lower()
+    except Exception:  # noqa: BLE001
+        return False
+    old_norm = (old_path or "").rstrip("/").lower()
+    if not cur_path or cur_path == old_norm:
+        return False
+    segments = [seg for seg in cur_path.split("/") if seg]
+    for seg in segments[-2:]:
+        if seg in _CONFIRM_PATH_SEGMENTS or seg.endswith(_CONFIRM_PATH_SUFFIXES):
+            return True
+    return False
+
+
+def _visible_confirmation_heading(page: Any) -> str:
+    """Confirmation wording from visible headings (fallback when body text is unreadable)."""
+    try:
+        heads = page.locator("h1, h2, h3")
+        count = min(int(heads.count() or 0), 12)
+    except Exception:  # noqa: BLE001
+        return ""
+    for idx in range(count):
+        try:
+            el = heads.nth(idx)
+            try:
+                if not el.is_visible():
+                    continue
+            except Exception:  # noqa: BLE001
+                pass
+            text = str(el.inner_text() or "").strip()
+        except Exception:  # noqa: BLE001
+            continue
+        if text and _CONFIRM_RE.search(text):
+            return text[:200]
+    return ""
+
+
+def _submit_form_gone(page: Any) -> bool:
+    """True when the Ashby form itself disappeared (submit button AND name input gone)."""
+    try:
+        if find_visible_submit_button(page, _ASHBY_SUBMIT_SELECTORS) is not None:
+            return False
+    except Exception:  # noqa: BLE001
+        return False
+    try:
+        if int(page.locator('input[name="_systemfield_name"]:visible').count() or 0):
+            return False
+    except Exception:  # noqa: BLE001 - absence of the query is not form removal
+        pass
+    return True
 
 
 def _extract_company_from_url(job_url: str) -> str:
@@ -101,6 +241,124 @@ def _fill_ashby_core_fields(page: Page, profile: dict[str, Any]) -> None:
                 loc.fill(value)
         except Exception:
             pass
+
+
+_ASHBY_GENERIC_BANNER = "your form needs corrections"
+_ASHBY_INVALID_FIELD_SELECTORS = (
+    'input[aria-invalid="true"]:visible',
+    'textarea[aria-invalid="true"]:visible',
+    'select[aria-invalid="true"]:visible',
+    '[aria-invalid="true"]:visible',
+)
+_ASHBY_INLINE_ERROR_SELECTORS = (
+    '[role="alert"]:visible',
+    '[class*="error" i]:visible',
+    '[data-testid*="error" i]:visible',
+)
+
+
+def _element_label(el: Any) -> str:
+    """Best-effort human label for a form control (aria-label, <label>, placeholder, text, name)."""
+    for attr in ("aria-label", "placeholder"):
+        try:
+            raw = (el.get_attribute(attr) or "").strip()
+        except Exception:
+            raw = ""
+        if raw:
+            return raw.splitlines()[0][:100]
+    try:
+        raw = (el.evaluate(
+            "el => {"
+            " const labels = el.labels || [];"
+            " if (labels.length && labels[0]) return (labels[0].innerText || labels[0].textContent || '').trim();"
+            " const id = el.id || '';"
+            " if (id) { const ref = document.querySelector('label[for=\"' + id + '\"]');"
+            "  if (ref) return (ref.innerText || ref.textContent || '').trim(); }"
+            " const by = el.getAttribute('aria-labelledby') || '';"
+            " if (by) { const n = document.getElementById(by);"
+            "  if (n) return (n.innerText || n.textContent || '').trim(); }"
+            " return '';"
+            "}"
+        ) or "").strip()
+    except Exception:
+        raw = ""
+    if raw:
+        return raw.splitlines()[0][:100]
+    try:
+        raw = (el.inner_text() or "").strip()
+    except Exception:
+        raw = ""
+    if raw:
+        return raw.splitlines()[0][:100]
+    try:
+        name = (el.get_attribute("name") or "").strip()
+    except Exception:
+        name = ""
+    if name:
+        return name.replace("_", " ").replace("-", " ").strip()[:100]
+    return ""
+
+
+def _first_ashby_field_error(target: Any) -> str:
+    """Name the first visible invalid field (aria-invalid) or inline error text near inputs."""
+    for sel in _ASHBY_INVALID_FIELD_SELECTORS:
+        try:
+            loc = target.locator(sel)
+            count = loc.count()
+        except Exception:
+            continue
+        for idx in range(min(count, 5)):
+            try:
+                el = loc.nth(idx)
+                try:
+                    if not el.is_visible():
+                        continue
+                except Exception:
+                    pass
+                label = _element_label(el)
+            except Exception:
+                continue
+            if label:
+                return label
+    for sel in _ASHBY_INLINE_ERROR_SELECTORS:
+        try:
+            loc = target.locator(sel)
+            count = loc.count()
+        except Exception:
+            continue
+        for idx in range(min(count, 4)):
+            try:
+                el = loc.nth(idx)
+                try:
+                    if not el.is_visible():
+                        continue
+                except Exception:
+                    pass
+                raw = (el.inner_text() or "").strip()
+            except Exception:
+                continue
+            if not raw:
+                continue
+            line = raw.splitlines()[0].strip()[:100]
+            if line and _ASHBY_GENERIC_BANNER not in line.lower():
+                return line
+    return ""
+
+
+def _ashby_validation_reason(err_text: str, root: Any, page: Any | None = None) -> str:
+    """Build `ashby_validation: ...`; for the generic banner, name the first offending field."""
+    text = (err_text or "").strip()
+    if _ASHBY_GENERIC_BANNER in text.lower():
+        field = ""
+        for target in (root, page):
+            if target is None:
+                continue
+            field = _first_ashby_field_error(target)
+            if field:
+                break
+        if field:
+            return f"ashby_validation: {field} — {text}"[:200]
+    return f"ashby_validation: {text}"
 
 
 def apply_to_job(
@@ -211,52 +469,49 @@ def _apply_to_job_impl(
     baseline = capture_submission_baseline(page, page, confirm_re=_CONFIRM_RE)
     if not baseline.baseline_available:
         return {"status": "failed", "reason": "confirmation_baseline_unavailable", "url": job_url, "filled": filled}
+    # Snapshot the pre-submit body so only NEW confirmation wording can count later.
+    pre_submit_text = _read_body_text(page)
     try:
         submit_btn.click()
     except PlaywrightError as exc:
         logger.warning("Ashby submit click outcome unknown (%s)", type(exc).__name__)
         return {"status": "submission_unknown", "reason": "ashby_unknown_result_after_submit", "url": job_url, "filled": filled}
 
-    body_text = ""
-    for _ in range(8):
-        page.wait_for_timeout(1000)
+    for _ in range(max(1, _CONFIRM_POLL_ATTEMPTS)):
+        page.wait_for_timeout(_CONFIRM_POLL_INTERVAL_MS)
         if is_visible_captcha(page):
             return {"status": "blocked", "reason": "captcha_after_submit", "url": job_url, "filled": filled}
-        try:
-            body_text = page.locator("body").inner_text()[:4000]
-        except PlaywrightError:
-            body_text = ""
-        cur_path = (page.url or "").split("?", 1)[0].rstrip("/").lower()
-        path_confirmed = bool(
-            cur_path
-            and cur_path != baseline.old_path
-            and any(seg in cur_path for seg in ("/submitted", "/confirmation", "/thank-you"))
-        )
-        new_receipt = {m.casefold() for m in _CONFIRM_RE.findall(body_text)} - baseline.previous_matches
-        if path_confirmed or new_receipt:
+
+        # 1) URL moved to a known confirmation route (query params/unchanged path never count).
+        if _path_confirms_submission(getattr(page, "url", "") or "", baseline.old_path):
             evidence.save_submission_evidence(page, job_url, "ashby", "ashby_submitted")
             return {"status": "submitted", "reason": "ashby_submitted", "url": job_url, "filled": filled}
+
+        # 2) New confirmation wording in the full visible body (not a short head slice).
+        body_text = _read_body_text(page)
+        if _new_confirmation_phrases(body_text, pre_submit_text, baseline):
+            evidence.save_submission_evidence(page, job_url, "ashby", "ashby_submitted")
+            return {"status": "submitted", "reason": "ashby_submitted", "url": job_url, "filled": filled}
+        # 2b) Heading fallback for when the body text is unreadable or clipped.
+        heading = _visible_confirmation_heading(page)
+        if heading and _new_confirmation_phrases(heading, pre_submit_text, baseline):
+            evidence.save_submission_evidence(page, job_url, "ashby", "ashby_submitted")
+            return {"status": "submitted", "reason": "ashby_submitted", "url": job_url, "filled": filled}
+
         if "problem with the network connection" in body_text.lower():
             return {"status": "blocked", "reason": "ashby_antibot_or_network_block", "url": job_url, "filled": filled}
         # Fail fast if Ashby surfaces an inline validation banner instead of timing out as unknown.
         inline_err = extract_visible_validation_error(page)
         if inline_err:
-            return {"status": "failed", "reason": f"ashby_validation: {inline_err}", "url": job_url, "filled": filled}
-        # Only treat a disappearing submit button as submitted when accompanied by NEW
-        # confirmation/receipt wording that was not already on the page before submit.
-        try:
-            if find_visible_submit_button(page, _ASHBY_SUBMIT_SELECTORS) is None and (
-                new_receipt or any(k in body_text.lower() for k in ("application was submitted", "your application has been submitted", "thank you for applying", "we have received your application", "we've received your application"))
-                and not baseline.previous_matches
-            ):
-                evidence.save_submission_evidence(page, job_url, "ashby", "ashby_submitted_button_gone")
-                return {"status": "submitted", "reason": "ashby_submitted_button_gone", "url": job_url, "filled": filled}
-        except PlaywrightError:
-            pass
+            return {"status": "failed", "reason": _ashby_validation_reason(inline_err, page), "url": job_url, "filled": filled}
+        # 3) Last resort: the whole form is gone AND confirmation wording is visible.
+        if body_text and _CONFIRM_RE.search(body_text) and _submit_form_gone(page):
+            evidence.save_submission_evidence(page, job_url, "ashby", "ashby_submitted_button_gone")
+            return {"status": "submitted", "reason": "ashby_submitted_button_gone", "url": job_url, "filled": filled}
 
     err_text = extract_visible_validation_error(page)
     if err_text:
-        return {"status": "failed", "reason": f"ashby_validation: {err_text}", "url": job_url, "filled": filled}
+        return {"status": "failed", "reason": _ashby_validation_reason(err_text, page), "url": job_url, "filled": filled}
 
     # Submit was clicked but nothing confirmable appeared: record as submission_unknown
     # so the run-level guard excludes it from automatic retries until reconciled.

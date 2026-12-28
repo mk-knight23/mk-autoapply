@@ -141,5 +141,19 @@ def apply_overflow_item(
             company=company,
         )
     except Exception as exc:
+        _msg = str(exc)
+        if any(
+            tok in _msg
+            for tok in (
+                "ERR_NAME_NOT_RESOLVED",
+                "ERR_NAME_RESOLUTION_FAILED",
+                "ERR_CONNECTION_REFUSED",
+                "ERR_CONNECTION_TIMED_OUT",
+            )
+        ):
+            # Dead employer domain — the posting is gone, not the form.  Record a deterministic
+            # skip (no retry, row completes) instead of failing and re-trying for days.
+            logger.warning("ATS overflow dead domain (%s): %s", url, _msg.splitlines()[0][:120])
+            return {"status": "skipped", "reason": "expired_posting: domain_unreachable", "url": url}
         logger.error("ATS overflow apply failed (%s): %s", url, exc)
         return {"status": "failed", "reason": str(exc), "url": url}

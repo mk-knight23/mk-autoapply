@@ -46,6 +46,32 @@ def default_data_dir(repo_root: Path | str = ".") -> Path:
     return (Path(repo_root).resolve().parent / "mk-autoapply-data").resolve()
 
 
+def candidate_data_roots(repo_root: Path | str = ".") -> list[Path]:
+    """Return every candidate data root worth reading: canonical first, then home roots.
+
+    Historical builds wrote candidate workspaces to ``~/.mk-autoapply-data`` or
+    ``~/mk-autoapply-data`` while newer code defaults to ``<repo parent>/mk-autoapply-data``
+    (or ``$MK_DATA_DIR``).  Listing tools (scheduler, dashboards, migration) should read
+    all of them so no candidate vanishes after onboarding.  Deduped, canonical always first.
+    """
+    canonical = default_data_dir(repo_root)
+    roots = [canonical]
+    try:
+        home = Path.home()
+    except Exception:
+        return roots
+    for cand in (home / ".mk-autoapply-data", home / "mk-autoapply-data"):
+        try:
+            resolved = cand.resolve()
+        except Exception:
+            continue
+        if resolved == canonical or resolved in roots:
+            continue
+        if (resolved / "candidates").exists() or (resolved / "registry.sqlite").exists():
+            roots.append(resolved)
+    return roots
+
+
 def atomic_write_text(path: Path, content: str, *, mode: int = 0o600) -> None:
     """Atomically write UTF-8 text to disk with restrictive permissions."""
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -214,6 +214,13 @@ def _run_scheduler_tick_unlocked(
         if executor is not None:
             rc = executor(ctx, sched)
         else:
+            campaign_cfg = ctx.workspace_dir / "campaign.yaml"
+            cfg_args: list[str] = []
+            if campaign_cfg.exists():
+                # Candidate workspaces keep their own campaign config; the repo root
+                # typically has no config.yaml, so without this the runner fails with
+                # FileNotFoundError before applying anything.
+                cfg_args = ["--config", str(campaign_cfg)]
             cmd = [
                 sys.executable,
                 "-u",
@@ -222,6 +229,7 @@ def _run_scheduler_tick_unlocked(
                 cid,
                 "--data-dir",
                 str(registry.data_dir),
+                *cfg_args,
                 "--platform",
                 platform_arg,
                 "--limit",

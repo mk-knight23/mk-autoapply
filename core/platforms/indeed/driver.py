@@ -15,7 +15,7 @@ from core.common import evidence
 from core.common.answers import record_unknown
 from core.common.company_guard import claim_for_application as company_claim, guard_reason as company_guard_reason
 from core.common.cover_letters import generate as generate_cover_letter
-from core.common.form_filler import _option_matches, resolve_field_answer
+from core.common.form_filler import _option_matches, is_expired_posting, resolve_field_answer
 from core.common.lifecycle import (
     SubmissionBaseline,
     capture_submission_baseline,
@@ -1015,6 +1015,61 @@ def _is_rate_limited(page: Page) -> bool:
         return False
 
 
+_ALREADY_APPLIED_MARKERS = (
+    "you have already applied",
+    "you've already applied",
+    "already applied to this job",
+    "already applied for this job",
+    "application already submitted",
+)
+
+_CLOSED_POSTING_MARKERS = (
+    "no longer accepting applications",
+    "this job posting is no longer active",
+    "this job posting is no longer accepting",
+    "this job is no longer available",
+    "this job has been closed",
+    "this job posting has been closed",
+    "this posting is no longer available",
+    "position has been filled",
+    "this job has been filled",
+    "this job has expired",
+    "job posting has expired",
+    "the job you are looking for is no longer open",
+)
+
+
+def unavailable_posting_reason(page: Page) -> str:
+    """Distinct skip reason for a dead or already-applied Indeed/offsite apply page.
+
+    These used to fall through as the generic ``no_submit_button`` skip, which made a
+    closed posting indistinguishable from a selector regression and kept the dead link
+    in the retry pool. Same result shape, narrower reason (``expired_posting`` /
+    ``already_applied``). Returns ``""`` for a healthy page.
+    """
+    try:
+        if is_expired_posting(page):
+            return "expired_posting"
+    except Exception:
+        pass
+    try:
+        body = (
+            page.evaluate("() => document.body ? document.body.innerText.slice(0, 3000) : ''") or ""
+        ).lower()
+    except Exception:
+        try:
+            body = (page.locator("body").first.inner_text(timeout=2000) or "")[:3000].lower()
+        except Exception:
+            body = ""
+    if not body:
+        return ""
+    if any(m in body for m in _ALREADY_APPLIED_MARKERS):
+        return "already_applied"
+    if any(m in body for m in _CLOSED_POSTING_MARKERS):
+        return "expired_posting"
+    return ""
+
+
 def _already_applied(page: Page) -> bool:
     """True when Indeed reports this job as already applied to.
 
@@ -1298,6 +1353,15 @@ def _apply_to_job_impl(
             offsite_url = (ext.get_attribute("href") or "") if ext.count() > 0 else ""
             if offsite_url and "secure.indeed.com/auth" in offsite_url:
                 return {"status": "skipped", "reason": "login_required", "url": market_url, "company": company}
+            # Employer-site apply links feed the ATS overflow queue so the direct-company
+            # workers can apply through the employer's ATS (Greenhouse/Lever/Ashby/...).
+            if offsite_url and offsite_url.startswith("http"):
+                try:
+                    from core.platforms.ats.overflow import record_overflow_url
+
+                    record_overflow_url("indeed", job_title, company, offsite_url)
+                except Exception:
+                    pass
             return {
                 "status": "skipped",
                 "reason": "unavailable_offsite_ats",
@@ -1484,6 +1548,11 @@ def _apply_to_job_impl(
         return {"status": "submitted", "reason": "", "application_id": job_id, "url": market_url, "company": company}
     if submit_clicked:
         return {"status": "submission_unknown", "reason": "modal_incomplete_after_submit", "url": market_url, "company": company}
+    # No submit control ever appeared: a closed/filled/already-applied posting looks the
+    # same as a selector regression, so name the dead posting instead of the generic skip.
+    unavailable = unavailable_posting_reason(page)
+    if unavailable:
+        return {"status": "skipped", "reason": unavailable, "url": market_url, "company": company}
     return {"status": "skipped", "reason": "modal_incomplete_after_submit", "url": market_url, "company": company}
 
 
@@ -1799,6 +1868,13 @@ def apply_from_search_pages(
                                             answers_path=answers_path or "logs/unknown_questions.json",
                                             config=_direct_cfg,
                                         )
+                                        # An offsite career page with no visible submit control is
+                                        # often a closed/already-applied posting; distinguish it
+                                        # from a selector regression while the tab is still alive.
+                                        if direct_res is not None and str(direct_res.get("reason") or "") == "no_submit_button":
+                                            _unavail = unavailable_posting_reason(_off_tab)
+                                            if _unavail:
+                                                direct_res = {**direct_res, "reason": _unavail}
                                     finally:
                                         try:
                                             _off_tab.close()
@@ -1857,6 +1933,13 @@ def apply_from_search_pages(
                             "reason": "unavailable_offsite_ats",
                             "offsite_url": offsite_url,
                         }
+                        if offsite_url and offsite_url.startswith("http"):
+                            try:
+                                from core.platforms.ats.overflow import record_overflow_url
+
+                                record_overflow_url("indeed", title, company, offsite_url)
+                            except Exception:
+                                pass
                         counts["skipped"] += 1
                         processed += 1
                         if on_result:

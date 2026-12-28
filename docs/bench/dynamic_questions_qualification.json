@@ -1,0 +1,166 @@
+{
+  "engines": {
+    "playwright_chromium": {
+      "all_ok": true,
+      "checks": {
+        "conditional_hidden_initially": {
+          "ok": true,
+          "visible": [
+            "consent",
+            "full_name",
+            "need_sponsorship",
+            "relocate_no",
+            "relocate_yes",
+            "source"
+          ]
+        },
+        "dynamic_state_flags": {
+          "ok": true,
+          "state": {
+            "relocation": true,
+            "source_other": true,
+            "sponsorship": true,
+            "visa_other": true
+          }
+        },
+        "fill_conditional_fields": {
+          "filled": 4,
+          "ok": true
+        },
+        "no_submission": {
+          "flag": "",
+          "ok": true
+        },
+        "reveals_relocate_city": {
+          "ok": true
+        },
+        "reveals_source_other": {
+          "ok": true
+        },
+        "reveals_visa_type": {
+          "new_fields": [
+            "visa_type"
+          ],
+          "ok": true
+        },
+        "screenshot": {
+          "bytes": 45172,
+          "ok": true
+        },
+        "second_level_reveal": {
+          "ok": true,
+          "visible": [
+            "consent",
+            "full_name",
+            "need_sponsorship",
+            "relocate_no",
+            "relocate_yes",
+            "source",
+            "visa_other",
+            "visa_type"
+          ]
+        },
+        "validate_after_conditional_fill": {
+          "invalid_remaining": [],
+          "ok": true
+        },
+        "validate_initial": {
+          "invalid": 11,
+          "ok": true
+        }
+      },
+      "engine": "playwright_chromium",
+      "errors": [],
+      "passed": 11,
+      "shutdown": {
+        "engine": "playwright_chromium",
+        "launch_sec": 0.714,
+        "shutdown_sec": 0.037
+      },
+      "total": 11
+    },
+    "webkit": {
+      "all_ok": true,
+      "checks": {
+        "conditional_hidden_initially": {
+          "ok": true,
+          "visible": [
+            "consent",
+            "full_name",
+            "need_sponsorship",
+            "relocate_no",
+            "relocate_yes",
+            "source"
+          ]
+        },
+        "dynamic_state_flags": {
+          "ok": true,
+          "state": {
+            "relocation": true,
+            "source_other": true,
+            "sponsorship": true,
+            "visa_other": true
+          }
+        },
+        "fill_conditional_fields": {
+          "filled": 4,
+          "ok": true
+        },
+        "no_submission": {
+          "flag": "",
+          "ok": true
+        },
+        "reveals_relocate_city": {
+          "ok": true
+        },
+        "reveals_source_other": {
+          "ok": true
+        },
+        "reveals_visa_type": {
+          "new_fields": [
+            "visa_type"
+          ],
+          "ok": true
+        },
+        "screenshot": {
+          "bytes": 62223,
+          "ok": true
+        },
+        "second_level_reveal": {
+          "ok": true,
+          "visible": [
+            "consent",
+            "full_name",
+            "need_sponsorship",
+            "relocate_no",
+            "relocate_yes",
+            "source",
+            "visa_other",
+            "visa_type"
+          ]
+        },
+        "validate_after_conditional_fill": {
+          "invalid_remaining": [],
+          "ok": true
+        },
+        "validate_initial": {
+          "invalid": 11,
+          "ok": true
+        }
+      },
+      "engine": "webkit",
+      "errors": [],
+      "passed": 11,
+      "shutdown": {
+        "engine": "webkit",
+        "launch_sec": 1.191,
+        "shutdown_sec": 0.026
+      },
+      "total": 11
+    }
+  },
+  "fixture": "tests/fixtures/forms/dynamic_questions.html",
+  "generated_at": "2026-12-25T09:11:06+0530",
+  "submission_attempted": false,
+  "synthetic_candidate_data": true
+}

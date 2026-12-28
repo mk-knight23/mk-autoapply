@@ -45,3 +45,5 @@ node_modules/
 web/dist/
 .wxt/
 .wxt-output/
+# runtime locks
+queue/*.lock

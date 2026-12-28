@@ -289,6 +289,38 @@ class TestCompanyGuard(unittest.TestCase):
         self.assertEqual(company_identifiers("Acme", "https://www.indeed.com/viewjob?jk=1"), {"name:acme"})
         self.assertNotIn("dom:ziprecruiter.com", company_identifiers("Acme", "https://www.ziprecruiter.com/jobs/123"))
 
+    def test_country_portal_hosts_never_become_company_domain_keys(self) -> None:
+        for url in (
+            "https://www.simplyhired.ca/job/abc123",
+            "https://www.simplyhired.co.uk/job/abc123",
+            "https://www.glassdoor.co.uk/Job/ai-engineer-x-123.htm",
+            "https://www.glassdoor.co.nz/Job/x-123.htm",
+            "https://hiringcafe.com/job/ai-engineer-acme-abc123?utm_source=mcp",
+        ):
+            ids = company_identifiers("Acme", url)
+            self.assertEqual(ids, {"name:acme"}, url)
+
+    def test_portal_url_row_does_not_block_every_job_on_that_portal(self) -> None:
+        clear_company_cache()
+        csv_path = Path(self._tmp.name) / "portal_ledger.csv"
+        csv_path.write_text(
+            "timestamp,platform,job_id,title,company,url,status,reason,application_id\n"
+            "2026-12-27T00:25:00,hiringcafe,hc1,AI Agent Specialist,MoonTech,"
+            "https://hiringcafe.com/job/ai-agent-specialist-moontech-abc,needs_review,"
+            "unanswered_required_question: Address,x\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(
+            guard_reason("MoonTech", csv_path=csv_path, platform="hiringcafe",
+                         url="https://hiringcafe.com/job/ai-agent-specialist-moontech-abc"),
+            BLOCK_REASON,
+        )
+        self.assertEqual(
+            guard_reason("Some Other Co", csv_path=csv_path, platform="hiringcafe",
+                         url="https://hiringcafe.com/job/ai-engineer-other-xyz", job_id="hc2"),
+            "",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,6 @@
 # Chrome Independence Report
 
-Generated: 2026-12-25T01:37:14+0530  
+Generated: 2026-12-25T09:11:23+0530  
 Mode: `auto` — allow Google Chrome: True, allow Chromium family: True
 
 ## Operations
@@ -15,7 +15,7 @@ Mode: `auto` — allow Google Chrome: True, allow Chromium family: True
 | screenshot_generation | playwright_cdp | obscura, playwright_chromium, webkit | obscura, webkit | no | no | yes (obscura) | - |
 | application_form_inspection | playwright_cdp | playwright_chromium, webkit | webkit | no | no | yes (webkit, playwright_chromium) | no live-portal form inspection yet; scope limited to form_preparation |
 | document_upload | playwright_cdp | playwright_chromium, webkit | webkit | no | no | yes (webkit, playwright_chromium) | synthetic file only |
-| dynamic_question_completion | playwright_cdp | playwright_chromium, webkit | webkit | no | no | no | needs a dynamic-question fixture + answer-mapping verification |
+| dynamic_question_completion | playwright_cdp | playwright_chromium, webkit | webkit | no | no | yes (webkit, playwright_chromium) | synthetic conditional fixture only — no live portal dynamic-question run, no answer-mapping verification |
 | authenticated_workflow | playwright_cdp | - | - | yes | yes | no | candidate sessions live in Google Chrome over CDP 9222; no session import to other engines by policy (webkit/playwright_chromium are form_preparation scope only) |
 | application_preparation | playwright_cdp | playwright_chromium, webkit | webkit | no | no | yes (webkit, playwright_chromium) | synthetic fixture only; no live portal and no submission authority |
 | final_submission | playwright_cdp | - | - | yes | yes | no | no non-Chrome engine qualified; submission stays on Chrome over CDP |
@@ -25,9 +25,9 @@ Mode: `auto` — allow Google Chrome: True, allow Chromium family: True
 
 | Metric | Value | Measurement basis |
 |---|---|---|
-| Google Chrome-free task percentage | 100.0% | 61/61 measured tasks |
-| Chromium-family-free task percentage | 100.0% | 61/61 measured tasks |
-| Browserless discovery percentage | 100.0% | 61 discovery tasks in engine_metrics.jsonl |
+| Google Chrome-free task percentage | 100.0% | 101/101 measured tasks |
+| Chromium-family-free task percentage | 100.0% | 101/101 measured tasks |
+| Browserless discovery percentage | 100.0% | 101 discovery tasks in engine_metrics.jsonl |
 | Lightweight engine utilization | 100.0% | discovery tasks executed by lightweight engines |
 
 Percentages are computed from measured execution rows only. Applications (submission,

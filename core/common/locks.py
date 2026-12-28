@@ -8,12 +8,15 @@ import time
 from pathlib import Path
 
 
-def pid_alive(pid_text: str) -> bool:
+def pid_alive(pid_text: str | int) -> bool:
     """Return True when a recorded lock PID still exists (conservative on PermissionError)."""
-    try:
-        pid = int((pid_text or "").strip())
-    except (TypeError, ValueError):
-        return False
+    if isinstance(pid_text, int):
+        pid = pid_text
+    else:
+        try:
+            pid = int(str(pid_text or "").strip())
+        except (TypeError, ValueError):
+            return False
     if pid <= 0:
         return False
     try:

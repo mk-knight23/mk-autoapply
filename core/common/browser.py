@@ -274,6 +274,34 @@ def _managed_pick_or_open(
     return page, created, tid, False
 
 
+LEASE_HEARTBEAT_SECONDS = 25.0
+
+
+def _start_lease_heartbeat(mgr, tab_id: str, *, interval: float = LEASE_HEARTBEAT_SECONDS):
+    """Refresh a tab's TabManager lease while a worker session holds the page.
+
+    Tab leases last ``LEASE_SECONDS`` (90 s) and register/mark_active are called only at
+    session start.  Without a heartbeat the supervisor watchdog classifies a busy tab as
+    unleased (blank after 15 s / unclaimed after 120 s) and closes it mid-session, which
+    surfaces in workers as ``TargetClosedError``.  Returns a ``threading.Event``; call
+    ``.set()`` to stop the heartbeat before releasing the tab.
+    """
+    stop = threading.Event()
+
+    def _beat() -> None:
+        while not stop.wait(interval):
+            try:
+                mgr.heartbeat(tab_id)
+            except Exception:  # noqa: BLE001 - a stalled heartbeat must not kill the session
+                return
+
+    try:
+        threading.Thread(target=_beat, name=f"mk-tab-hb-{tab_id[-6:]}", daemon=True).start()
+    except Exception:  # noqa: BLE001
+        pass
+    return stop
+
+
 @contextmanager
 def get_context(
     profile_dir: str = "./user_data",
@@ -314,12 +342,26 @@ def get_context(
                 profile_dir=profile_dir,
             )
             failing = False
+            _hb_stop = None
+            if _tab_id:
+                try:
+                    _mgr_hb = _tab_manager(resolved_port, profile_dir)
+                    if _mgr_hb is not None:
+                        _mgr_hb.mark_active(_tab_id, stage="session_start")
+                        _hb_stop = _start_lease_heartbeat(_mgr_hb, _tab_id)
+                except Exception:
+                    _hb_stop = None
             try:
                 yield context, page
             except BaseException:
                 failing = True
                 raise
             finally:
+                if _hb_stop is not None:
+                    try:
+                        _hb_stop.set()
+                    except Exception:
+                        pass
                 try:
                     mgr = _tab_manager(resolved_port, profile_dir) if _tab_id else None
                     keep_warm = False

@@ -452,6 +452,16 @@ def answer_questions(
             continue
 
         matched_answer = lookup(q_text, answer_bank) or _wellfound_builtin_fallback(q_text, profile=profile)
+        if matched_answer is None:
+            # Fall back to the shared deterministic answer rules (salary/compensation,
+            # location, work authorisation, Yes/No screening) so Wellfound's screening
+            # questions benefit from the same resolver as the browser form fillers.
+            try:
+                from core.common.form_filler import resolve_field_answer
+
+                matched_answer = resolve_field_answer(q_text, answer_bank, profile or {})
+            except Exception:
+                matched_answer = None
         if matched_answer is not None:
             entry: dict[str, Any] = {"jobListingQuestionId": q_id}
             if options:
@@ -642,7 +652,20 @@ def apply_to_job(
     has_required_questions = any(bool(q.get("required")) for q in modal["questions"]) or bool(
         modal["question_sets"]
     )
-    if cover_letter_only and has_required_questions:
+    # `cover_letter_only` originally skipped every listing with required custom questions
+    # before consulting the answer bank, so jobs we could actually answer were dropped.
+    # The shared question-answering helper already lives in this module (there is no
+    # browser form to fill for Wellfound — answers go in the GraphQL mutation), so try it
+    # first and only return the deterministic `has_custom_questions` skip when required
+    # questions remain unanswered or the listing uses opaque applicationQuestionSets.
+    all_required, answers_payload = answer_questions(
+        modal["questions"],
+        answer_bank=answer_bank,
+        answers_path=answers_path,
+        profile=profile,
+    )
+    if cover_letter_only and (modal["question_sets"] or (has_required_questions and not all_required)):
+        logger.info("Skipping Wellfound job %s: has_custom_questions_cover_letter_only", job_id)
         return {
             "status": "skipped",
             "reason": "has_custom_questions_cover_letter_only",
@@ -651,12 +674,6 @@ def apply_to_job(
             "payload": None,
         }
 
-    all_required, answers_payload = answer_questions(
-        modal["questions"],
-        answer_bank=answer_bank,
-        answers_path=answers_path,
-        profile=profile,
-    )
     if not all_required:
         missing = [
             str(q.get("question") or "").strip()

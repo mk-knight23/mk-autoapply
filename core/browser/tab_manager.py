@@ -308,7 +308,18 @@ class TabManager:
         data.setdefault("tabs", {})
         data.setdefault("counters", self._empty_state()["counters"])
         data.setdefault("recovery", self._empty_state()["recovery"])
+        self._prune_closed(data)
         return data
+
+    def _prune_closed(self, data: dict[str, Any], *, keep: int = 200) -> None:
+        """Bound registry growth: keep only the newest ``keep`` CLOSED records."""
+        tabs = data.get("tabs") or {}
+        closed = [(t, r) for t, r in tabs.items() if str(r.get("state")) == TabState.CLOSED.value]
+        if len(closed) <= keep:
+            return
+        closed.sort(key=lambda item: float(item[1].get("closed_at") or item[1].get("created_at") or 0.0))
+        for tid, _rec in closed[: len(closed) - keep]:
+            tabs.pop(tid, None)
 
     def registry_recovery(self) -> dict[str, Any]:
         """Current recovery state of the registry (never raises)."""

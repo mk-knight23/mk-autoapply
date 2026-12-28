@@ -91,7 +91,10 @@ def apply_to_job(
     if eligibility.should_skip(_elig):
         return {"status": "skipped", "reason": f"ineligible_eligibility: {_elig.get('verdict')}", "url": job_url, "filled": 0}
 
-    apply_btn = page.locator('a[data-ui="overview-apply-now"], button:has-text("Apply for this job"), a[href*="/apply"]').first
+    apply_btn = page.locator(
+        'a[data-ui="overview-apply-now"], button:has-text("Apply for this job"), '
+        'button:has-text("Apply now"), a:has-text("Apply now"), a[href*="/apply"]'
+    ).first
     if find_visible_submit_button(page, _WORKABLE_SUBMIT_SELECTORS) is None and apply_btn.count() and apply_btn.is_visible():
         apply_btn.click()
         page.wait_for_timeout(1200)

@@ -34,7 +34,7 @@ with temp and persistent profiles). Recorded as BLOCKED, not promoted.
 | screenshot generation | ✓ | ✗ (no capability) | ✓ (PNG 1280×720) | ✗ (layout off by default) | ✓ (PNG 1280×720) | ✗ | ✓ (PNG 1280×720) |
 | form inspection | ✓ | ✗ | ✗ | ✗ | ✓ (synthetic) | ✗ | ✓ (synthetic) |
 | file upload | ✓ | ✗ | ✗ | ✗ | ✓ (synthetic PDF) | ✗ | ✓ (synthetic PDF) |
-| dynamic question completion | ✓ | ✗ | ✗ | ✗ | ✗ (not exercised) | ✗ | ✗ (not exercised) |
+| dynamic question completion | ✓ | ✗ | ✗ | ✗ | ✓ (synthetic conditional) | ✗ | ✓ (synthetic conditional) |
 | authenticated workflows | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | application preparation | ✓ | ✗ | ✗ | ✗ | ✓ (synthetic, no submit) | ✗ | ✓ (synthetic, no submit) |
 | application preparation / submission | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ (submission) |

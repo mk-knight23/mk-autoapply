@@ -728,15 +728,7 @@ def run_ats(
             except Exception as _exc:
                 _msg = str(_exc)
                 if "has been closed" in _msg or "TargetClosedError" in _msg or "Target page" in _msg:
-                    # The shared Chrome disappeared (manual close, crash). Nothing was
-                    # submitted for this vacancy, so leave it pending and stop the run
-                    # instead of marking every remaining vacancy failed (76 bogus
-                    # failures were logged this way when the browser was closed once).
-                    print(
-                        f"[ATS] shared browser closed mid-run at {title} @ {company}; "
-                        f"stopping — remaining {len(pending) - processed} vacancy(ies) stay pending (no submission was made)",
-                        flush=True,
-                    )
+                    print(f"[ATS] shared browser closed mid-run at {title} @ {company}; remaining {len(pending) - processed} stay pending", flush=True)
                     break
                 res = {"status": "failed", "reason": f"exception:{_msg.splitlines()[0][:120]}", "url": url}
             elapsed_ms = (time.monotonic() - started_at) * 1000.0
@@ -776,6 +768,11 @@ def run_ats(
                 # The submit click may already have landed; retrying risks a duplicate
                 # application — exclude permanently until reconciled.
                 state.mark_completed("ats", job_id)
+            elif status == "skipped":
+                # Deterministic skips will not change on retry; transient-looking ones stay pending.
+                _low = reason.lower()
+                if not any(tok in _low for tok in ("captcha", "timeout", "closed", "network", "rate limit", "try again")):
+                    state.mark_completed("ats", job_id)
             print(
                 f"[ATS sent={counts['submitted']} skip={counts['skipped']} dry={counts['dry_run']}] "
                 f"{status}: {title} @ {company} {('(' + reason + ')') if reason else ''}",
@@ -1149,6 +1146,12 @@ def main() -> int:
                 )
                 return 1
             args.platforms = selected
+
+    from core.common import rate_limits as _rl  # skip cooled-down platforms
+    selected = _rl.gate_and_report(selected)
+    if not selected:
+        return 0
+    args.platforms = selected
 
     throttles = build_throttles(config, ctx.csv_path)
     wf_throttle = throttles["wellfound"]

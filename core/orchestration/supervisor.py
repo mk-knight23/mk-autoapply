@@ -85,7 +85,9 @@ def find_existing_runner_pids(root: Path | str | None = None) -> list[tuple[int,
         if pid == me:
             continue
         if any(m in cmd for m in markers) and pid_alive(pid):
-            found.append((pid, cmd[:160]))
+            # Keep the full command line: candidate filtering needs "--candidate <id>",
+            # which can sit beyond the first 160 characters for absolute-path launches.
+            found.append((pid, cmd))
     return found
 
 
@@ -222,7 +224,14 @@ class Supervisor:
             return 3
         try:
             if not self.allow_existing:
-                existing = find_existing_runner_pids(self.root)
+                # Ignore runners that explicitly belong to a different candidate
+                # (e.g. a sibling candidate's scheduler tick), keep same-candidate and
+                # candidate-less (legacy) runners as blockers.
+                existing = [
+                    (pid, cmd)
+                    for pid, cmd in find_existing_runner_pids(self.root)
+                    if f"--candidate {self.candidate}" in cmd or "--candidate " not in cmd
+                ]
                 if existing:
                     self.printer(f"[orchestrator] existing runner(s) active {existing[:3]} — stop them first")
                     return 4
@@ -316,10 +325,20 @@ class Supervisor:
         return any(h.proc is not None and h.proc.poll() is None for h in self.handles.values())
 
     def _all_terminal(self) -> bool:
+        try:
+            cooldown = float(os.environ.get("MK_RECYCLE_COOLDOWN_SEC", "180"))
+        except Exception:
+            cooldown = 180.0
+        keep_alive = os.environ.get("MK_SUPERVISOR_KEEP_ALIVE", "").strip().lower() in ("1", "true", "yes", "on")
         for h in self.handles.values():
             if h.spec.kind == RECONCILE_KIND:
                 continue
             if h.state not in TERMINAL_STATES:
+                return False
+            # With keep-alive (the long-running campaign daemon) a completed fleet is recycled
+            # by _recycle_completed, so it is not "done"; without it (one-shot runs, tests) the
+            # supervisor exits as soon as every worker is terminal.
+            if keep_alive and h.state == "completed" and cooldown > 0:
                 return False
         return True
 
@@ -454,29 +473,50 @@ class Supervisor:
             self.printer(f"[orchestrator] Chrome relaunch failed: {type(exc).__name__}")
 
     def _recycle_completed(self) -> None:
-        """Re-pend workers that finished a pass (rc=0) after a cooldown so discovery/apply keep flowing."""
+        """Re-pend completed/failed workers after a cooldown so discovery/apply keep flowing."""
         if self._paused() or self._stop_requested_at is not None:
             return
         try:
             cooldown = float(os.environ.get("MK_RECYCLE_COOLDOWN_SEC", "180"))
         except Exception:
             cooldown = 180.0
-        if cooldown <= 0:
-            return
+        try:
+            revive = float(os.environ.get("MK_FAILED_REVIVE_SEC", "0"))
+        except Exception:
+            revive = 0.0
         now = time.time()
-        for wid, handle in self.handles.items():
-            if handle.state != "completed" or handle.spec.kind == RECONCILE_KIND:
-                continue
-            if handle.finished_at is None:
-                continue
-            wait = cooldown + (60.0 if handle.spec.kind == APPLY_KIND else 0.0)
-            if (now - handle.finished_at) < wait:
-                continue
-            paused_flag, stop_flag, _ = self._worker_control(wid)
-            if paused_flag or stop_flag:
-                continue
-            handle.state = "pending"
-            self.printer(f"[orchestrator] recycling completed worker {wid} after {int(now - handle.finished_at)}s")
+        if cooldown > 0:
+            for wid, handle in self.handles.items():
+                if handle.state != "completed" or handle.spec.kind == RECONCILE_KIND:
+                    continue
+                if handle.finished_at is None:
+                    continue
+                wait = cooldown + (60.0 if handle.spec.kind == APPLY_KIND else 0.0)
+                if (now - handle.finished_at) < wait:
+                    continue
+                paused_flag, stop_flag, _ = self._worker_control(wid)
+                if paused_flag or stop_flag:
+                    continue
+                handle.state = "pending"
+                self.printer(f"[orchestrator] recycling completed worker {wid} after {int(now - handle.finished_at)}s")
+        if revive > 0:
+            # A transient outage (DNS loss, browser crash) burns through worker_restart_limit and
+            # leaves the worker in "failed" forever.  Revive failed workers after a long
+            # cooldown with a fresh attempt budget so the campaign recovers on its own.
+            for wid, handle in self.handles.items():
+                if handle.state != "failed" or handle.spec.kind == RECONCILE_KIND:
+                    continue
+                if handle.finished_at is None:
+                    continue
+                if (now - handle.finished_at) < revive:
+                    continue
+                paused_flag, stop_flag, _ = self._worker_control(wid)
+                if paused_flag or stop_flag:
+                    continue
+                handle.state = "pending"
+                handle.attempts = 0
+                handle.exit_code = None
+                self.printer(f"[orchestrator] reviving failed worker {wid} after {int(now - handle.finished_at)}s")
 
     def _origin_of(self, spec: WorkerSpec) -> str:
         if spec.platform == "ats":
@@ -512,6 +552,8 @@ class Supervisor:
             cap = min(cap, self.resources.discovery_limit(cap))
         if cap <= 0:
             return
+        from core.orchestration import engine_routing
+
         for handle in self.handles.values():
             if handle.spec.kind != DISCOVERY_KIND or handle.state != "pending":
                 continue
@@ -519,6 +561,13 @@ class Supervisor:
                 break
             paused_flag, stop_flag, _ = self._worker_control(handle.spec.id)
             if paused_flag or stop_flag:
+                continue
+            # Opt-in router gate (MK_SUPERVISOR_ENGINE_ROUTING / _ADVISORY): no-op by default.
+            allowed, _info = engine_routing.worker_gate(
+                self.root, worker_kind="discovery", platform=self._origin_of(handle.spec) or "",
+                worker_id=handle.spec.id,
+            )
+            if not allowed:
                 continue
             self._start_worker(handle)
             running += 1
@@ -536,6 +585,8 @@ class Supervisor:
         if len(active) >= cap:
             return
         occupied_origins = {self._origin_of(h.spec) for h in active}
+        from core.orchestration import engine_routing
+
         for spec in self._apply_order:
             if len(active) >= cap:
                 break
@@ -546,6 +597,11 @@ class Supervisor:
             if paused_flag or stop_flag:
                 continue
             origin = self._origin_of(spec)
+            allowed, _info = engine_routing.worker_gate(
+                self.root, worker_kind="application", platform=origin or "", worker_id=spec.id,
+            )
+            if not allowed:
+                continue
             if self.execution.per_origin_submission_concurrency >= 1 and origin in occupied_origins:
                 continue
             if self.execution.per_origin_submission_concurrency > 1:

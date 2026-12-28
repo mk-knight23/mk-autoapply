@@ -53,30 +53,67 @@ def _resolve_greenhouse_root(page: Page) -> Page | FrameLocator:
     return page
 
 
-def _wait_for_form_ready(root: Page | FrameLocator, page: Page, timeout_s: float = 12.0) -> bool:
-    """Poll until a VISIBLE Greenhouse form field exists inside `root` (embedded iframes render late).
+# Controls that prove a Greenhouse application form actually rendered. React job-boards
+# name inputs `job_application[first_name]` and wrap the form in `form#application-form`;
+# classic boards use `#first_name` / `input[name="first_name"]`.
+_GREENHOUSE_READY_SELECTORS = (
+    "#first_name",
+    'input[name="first_name"]',
+    'input[name="job_application[first_name]"]',
+    "form#application-form",
+    'input[type="file"]',
+    'input[role="combobox"]',
+)
+# Presence alone is enough for these (the form container may report zero size mid-render).
+_GREENHOUSE_PRESENCE_ONLY_SELECTORS = frozenset({"form#application-form"})
+# Slow React renders / embed iframes can appear after the first poll window; allow one
+# extra bounded wait instead of failing with form_not_ready immediately.
+_SECOND_WAIT_TIMEOUT_S = 18.0
 
-    Counting DOM nodes alone matched hidden legacy forms on custom careers pages (Dropbox), so we
-    require a visible first-name/file/combobox control before filling.
-    """
-    deadline = time.time() + timeout_s
-    while time.time() < deadline:
+
+def _greenhouse_form_ready(root: Page | FrameLocator) -> bool:
+    """Return True when `root` exposes a rendered Greenhouse form control."""
+    for sel in _GREENHOUSE_READY_SELECTORS:
         try:
-            for sel in ('#first_name', 'input[name="first_name"]', 'input[type="file"]', 'input[role="combobox"]'):
-                loc = root.locator(sel)
-                try:
-                    if loc.count() > 0 and loc.first.is_visible():
-                        return True
-                except Exception:
-                    if loc.count() > 0:
-                        return True
+            loc = root.locator(sel)
+            if loc.count() <= 0:
+                continue
+            if sel in _GREENHOUSE_PRESENCE_ONLY_SELECTORS:
+                return True
+            try:
+                if loc.first.is_visible():
+                    return True
+            except Exception:
+                return True
         except Exception:
-            pass
+            continue
+    return False
+
+
+def _poll_for_form_ready(root: Page | FrameLocator, page: Page, timeout_s: float) -> bool:
+    deadline = time.time() + max(0.0, float(timeout_s))
+    while time.time() < deadline:
+        if _greenhouse_form_ready(root):
+            return True
         try:
             page.wait_for_timeout(400)
         except Exception:
             time.sleep(0.4)
-    return False
+    return _greenhouse_form_ready(root)
+
+
+def _wait_for_form_ready(root: Page | FrameLocator, page: Page, timeout_s: float = 12.0) -> bool:
+    """Poll until a VISIBLE Greenhouse form field exists inside `root` (embedded iframes render late).
+
+    Counting DOM nodes alone matched hidden legacy forms on custom careers pages (Dropbox), so we
+    require a visible first-name/file/combobox control before filling. If the first window
+    expires, one extra bounded wait (up to ~18s) covers slow React/iframe renders.
+    """
+    if _poll_for_form_ready(root, page, timeout_s):
+        return True
+    if timeout_s >= _SECOND_WAIT_TIMEOUT_S:
+        return False
+    return _poll_for_form_ready(root, page, _SECOND_WAIT_TIMEOUT_S)
 
 
 def _first_empty_required(root: Page | FrameLocator) -> str:

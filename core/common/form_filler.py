@@ -222,6 +222,7 @@ def essay_fallback(
             "why do you want",
             "why are you looking",
             "what interests you",
+            "what interested you",
             "what excites you",
             "what inspired",
             "what aspects",
@@ -266,6 +267,7 @@ def essay_fallback(
             "what initially sparked",
             "sparked your interest",
             "align with",
+            "aligns with",
             "background or future goals",
             "which ai coding tools",
             "coding tools do you",
@@ -297,6 +299,10 @@ def _resolve_field_answer(
     # Custom ATS forms append UI hints to labels ("Location * (required)"); strip
     # them so every keyword rule below sees the same question text.
     low = re.sub(r"\s*\((?:required|optional)\)", "", low).strip()
+    # Strip trailing asterisks / unicode required markers / "*\nRequired" hints so
+    # exact-label rules ("Address", "Overall years of experience") still see the question.
+    _label_clean = re.sub(r"[\s*✱:]+$", "", low.replace("✱", "*"))
+    _label_clean = re.sub(r"\s*\n?\s*required\s*$", "", _label_clean).strip(" *:✱\n\t")
     # Protected question families (self-ID, work authorization, salary, consent,
     # legal declarations, export control) may only be answered by an explicit
     # curated entry or a deterministic policy rule — never a fuzzy bank match or
@@ -328,6 +334,14 @@ def _resolve_field_answer(
         return "Email"
     if any(k in low for k in ("opt-in to receive email notifications", "refer.io terms", "text consent", "receiving text messages", "recruiting sms", "sms consent", "sms messages")):
         return "No"
+    # Third-party application facilitators ask consent to collect/submit the application
+    # on the candidate's behalf; consistent with the curated data-consent policy (Yes).
+    if "on time hire" in low and "consent" in low:
+        return "Yes"
+    # Long informational acknowledgement checkboxes (identity-verification notices)
+    # use the same acceptance policy as other attestations.
+    if "identity verification" in low and ("acknowledge" in low or "by applying" in low):
+        return "Yes"
     if any(
         k in low
         for k in (
@@ -369,6 +383,7 @@ def _resolve_field_answer(
             "close personal relationship",
             "outside employment or activity",
             "related to anyone",
+            "related to any",
             "friends or relatives",
             "know anyone who works",
             "related employee",
@@ -387,6 +402,8 @@ def _resolve_field_answer(
             "recruiting related text messages",
             "consent to receive text",
             "receive text messages",
+            "affiliated with",
+            "procurement or contract award",
         )
     ):
         return "No"
@@ -416,6 +433,52 @@ def _resolve_field_answer(
     # TS/SCI eligibility requires U.S. citizenship; the candidate holds no clearance.
     if any(k in low for k in ("sci access", "ts/sci", "sci eligible", "eligible for sci")):
         return "No"
+    # Deterministic Yes/No screening questions: resolve before the fuzzy bank lookup, which
+    # otherwise matches loose keys ("Who referred you?" -> "N/A", school entries) and yields
+    # answers of the wrong kind for required Yes/No widgets.
+    if any(
+        k in low
+        for k in (
+            "reasonable adjustment",
+            "reasonable accommodation",
+            "require reasonable",
+            "accommodations or adjustments",
+            "accommodation or adjustment",
+        )
+    ):
+        return "No"
+    if re.search(r"have you (?:ever )?(?:worked|been employed|been a contractor) (?:for|at|with)\b", low):
+        cur_co = str(profile.get("currentCompany") or "").strip().lower()
+        return "Yes" if cur_co and cur_co in low else "No"
+    if re.search(r"have you (?:ever )?been (?:an? )?[\w&|.,'’\- ]{1,60}\bemployee\b", low):
+        cur_co = str(profile.get("currentCompany") or "").strip().lower()
+        return "Yes" if cur_co and cur_co in low else "No"
+    if "referred by" in low and "referral" not in low:
+        return "No"
+    if "high school diploma" in low or "hs diploma" in low or "high school equivalency" in low:
+        return "Yes" if str(profile.get("degree") or "").strip() else None
+    # Willingness questions: affirmative default for the owner (legacy) only when the
+    # profile has no explicit opt-out; managed candidates need an explicit profile value.
+    if "overtime" in low and any(k in low for k in ("will you work", "able to work", "willing to work", "can you work")):
+        _ot = profile.get("willingOvertime")
+        if _ot is None:
+            return "Yes" if _is_legacy_owner else None
+        return "Yes" if _ot else "No"
+    if "references" in low and ("contact information" in low or "provide" in low) and any(
+        k in low for k in ("comfortable", "willing", "able to", "can you provide")
+    ):
+        _ref = profile.get("referencesAvailable")
+        if _ref is None:
+            return "Yes" if _is_legacy_owner else None
+        return "Yes" if _ref else "No"
+    if re.search(r"\bu\.?\s?s\.?\s*persons?\b", low) and "citizen" not in low:
+        return "No" if not _is_us else None
+    if "can you work this schedule" in low or (
+        "evenings" in low
+        and "saturdays" in low
+        and any(k in low for k in ("can you work", "able to work", "willing to work"))
+    ):
+        return "Yes" if _is_legacy_owner else None
     # Answer bank takes precedence over broad heuristics so that explicit,
     # curated answers (e.g. "Do you reside in Poland?" -> "No") are honored
     # instead of being hijacked by generic location/proficiency rules.
@@ -441,7 +504,7 @@ def _resolve_field_answer(
     )
     if m_threshold and years_have > 0 and _skill_target is None:
         return "Yes" if years_have >= float(m_threshold.group(1)) else "No"
-    if re.search(r"\b(how many years|number of years|total years)\b.*\bexperience\b", low) and _skill_target is None:
+    if re.search(r"\b(how many years|number of years|total years|overall years)\b.*\bexperience\b", low) and _skill_target is None:
         return years_raw or ("3" if _is_legacy_owner else None)
     if any(k in low for k in ("local to", "are you local", "local candidate", "reside within", "live within", "commute to the location")):
         if _country_low and _country_low not in low and (not _city or _city.lower() not in low):
@@ -466,11 +529,79 @@ def _resolve_field_answer(
         return "No" if _is_legacy_owner or profile.get("noCriminalRecord") else None
     if "export control" in low and any(k in low for k in ("understand", "conform", "eligible for any required")):
         return "Yes"
-    if low.strip(" *:") in {"salary expected", "salary or wage desired", "salary desired", "expected salary", "desired salary", "salary expectation"}:
+    # OFAC / sanctioned-country citizenship questions: the candidate is a citizen/resident
+    # of their profile country, so the truthful answer is No when that country is not listed.
+    _sanctioned = ("cuba", "crimea", "iran", "north korea", "russia", "syria", "sudan", "belarus", "donetsk")
+    if (
+        any(k in low for k in ("ofac", "following countries", "export control"))
+        and re.search(r"\b(citizen|permanent resident)\b", low)
+        and any(c in low for c in _sanctioned)
+    ):
+        if _country_low:
+            return "No" if _country_low not in _sanctioned else None
+        return None
+    _salary_exact = {
+        "salary expected",
+        "salary or wage desired",
+        "salary desired",
+        "expected salary",
+        "desired salary",
+        "salary expectation",
+        "target salary",
+    }
+    _salary_ask = _label_clean in _salary_exact or any(
+        k in low
+        for k in (
+            "expected salary",
+            "expected total compensation",
+            "expected compensation",
+            "expected pay",
+            "salary expectation",
+            "salary requirement",
+            "salary range",
+            "desired salary",
+            "desired compensation",
+            "desired pay",
+            "target salary",
+            "target compensation",
+            "total comp expectations",
+            "total comp",
+            "total compensation expectations",
+            "total package",
+            "compensation expectations",
+            "comp expectations",
+            "pay expectations",
+        )
+    )
+    if _salary_ask and not any(
+        k in low
+        for k in (
+            "in your own words",
+            "describe",
+            "explain",
+            "cover letter",
+            "current salary",
+            "current pay",
+            "current compensation",
+            "align with",
+            "aligns with",
+            "does the base salary",
+        )
+    ):
         sal = answer_bank.get("What is your expected salary?") or answer_bank.get("Desired Salary") or str(profile.get("expectedSalary") or "").strip()
         if sal:
             return sal
         return "$120,000 USD" if _is_legacy_owner else None
+    # Willingness to work on a contractor basis mirrors the curated B2B contractor
+    # answer when the operator has supplied one.
+    if (
+        re.search(r"(?:independent\s+)?contractor\b.{0,30}\bbasis\b", low)
+        and any(k in low for k in ("willing to", "comfortable", "open to", "able to"))
+    ):
+        contract_ans = answer_bank.get("Are you comfortable working on a B2B contractor basis?")
+        if contract_ans:
+            return contract_ans
+        return None
     if "drug test" in low and ("willing" in low or "submit" in low):
         return "Yes" if _is_legacy_owner or profile.get("willingDrugTest") else None
     if "fluently" in low and "english" in low and _is_legacy_owner:
@@ -509,7 +640,7 @@ def _resolve_field_answer(
     if re.match(r"^race\b", low) and ("identify" in low or "select one option" in low or low.strip(" *:") == "race"):
         val = str(profile.get("race") or "").strip()
         return val or ("Asian" if _is_legacy_owner else None)
-    if low.strip(" *:") in {"years of work experience", "years of experience", "years experience", "work experience", "total years of experience"} or low.startswith("years of work experience"):
+    if _label_clean in {"years of work experience", "years of experience", "years experience", "work experience", "total years of experience", "overall years of experience"} or low.startswith("years of work experience"):
         return years_raw or ("3" if _is_legacy_owner else None)
     if "which programming language" in low and _is_legacy_owner:
         return "Python"
@@ -517,12 +648,14 @@ def _resolve_field_answer(
         return "No"
     if "relatives or household members" in low and "working" in low:
         return "No"
-    if "how soon can you join" in low or any(k in low for k in ("available to onboard", "available to start", "earliest start date", "when can you start", "when could you start")):
+    if "how soon can you join" in low or _label_clean in {"available date", "date available", "availability date", "available from"} or any(k in low for k in ("available to onboard", "available to start", "earliest start date", "preferred start date", "when can you start", "when could you start")):
         avail = str(profile.get("noticePeriod") or profile.get("availability") or "").strip()
         return avail or ("Immediately" if _is_legacy_owner else None)
     if "which cloud platform" in low and any(k in low for k in ("aws", "azure", "gcp")) and _is_legacy_owner:
         return "Azure"
     if low.startswith("if you answered") and "please list" in low:
+        return "N/A"
+    if low.startswith("if yes") and any(k in low for k in ("charged with", "conviction", "penalty imposed")):
         return "N/A"
     if "clearance" in low:
         if "obtain" in low:
@@ -570,6 +703,11 @@ def _resolve_field_answer(
         return "Yes" if cur_co and cur_co in low else "No"
     if any(k in low for k in ("previously worked at", "previously worked for", "worked at or consulted for", "previously consulted for")):
         return "No"
+    if any(k in low for k in ("most recently worked", "most recent employer", "most recent company", "last company worked")):
+        cur_co = str(profile.get("currentCompany") or profile.get("previousCompany") or "").strip()
+        return cur_co or None
+    if "show us how you build" in low or ("paste a public link" in low and ("repo" in low or "github" in low)):
+        return str(profile.get("github") or "") or None
     if any(k in low for k in ("need a visa", "need a work permit", "require a work permit", "need visa sponsorship", "will you need sponsorship")):
         if _requires_sponsorship is True:
             return "Yes"
@@ -582,7 +720,7 @@ def _resolve_field_answer(
         return str(profile.get("preferredLocation") or profile.get("city") or ("Remote" if _is_legacy_owner else "")) or None
     # On-site / hybrid availability: non-local remote candidates cannot commute onsite abroad.
     _office = ("office", "on-site", "onsite", "in-office", "in person", "in-person", "hybrid", "days a week", "days per week", "days/week", "commute")
-    _ability = ("able to", "open to", "can you", "willing to", "able to easily", "meet the", "are you ok", "are you okay", "comfortably", "comfortable", "would this work", "does that work", "would that work", "work for you")
+    _ability = ("able to", "able commit", "open to", "can you", "willing to", "able to easily", "meet the", "are you ok", "are you okay", "comfortably", "comfortable", "would this work", "does that work", "would that work", "work for you")
     if any(k in low for k in _office) and any(k in low for k in _ability) and "remote" not in low:
         if _is_india or (_city and _city.lower() == "remote"):
             return "No"
@@ -623,6 +761,10 @@ def _resolve_field_answer(
         return maj or ("Computer Science and Engineering" if (_is_legacy_owner or "computer science" in str(profile.get("degree") or "").lower()) else None)
     if any(k in low for k in ("graduation year", "year graduated", "end date year", "end year", "year of graduation")):
         return str(profile.get("graduationYear") or "") or None
+    if "month" in low and any(k in low for k in ("start date", "end date", "start month", "end month", "graduation month")):
+        # Month selects on application forms only accept month names; pick a deterministic,
+        # valid month (December for end/graduation dates, January for start dates).
+        return "December" if ("end" in low or "graduation" in low) else "January"
     if "state/province" in low or "state of residence" in low or "which state" in low:
         if _state and _country:
             return f"{_state}, {_country}"
@@ -631,10 +773,12 @@ def _resolve_field_answer(
         return _location_full or None
     if any(k in low for k in ("currently live", "currently located", "city of residence", "current residence")):
         return _location_full or None
+    if "cities are you available to work" in low or "available to work in" in low or "what cities" in low:
+        return _city or _location_full or None
     if "working location" in low or "relocate to" in low:
         return "Remote (Open to Relocation)" if _is_legacy_owner else None
-    if any(k in low for k in ("what is your address", "mailing address", "home address", "street address")):
-        addr = str(profile.get("address") or "").strip()
+    if any(k in low for k in ("what is your address", "mailing address", "home address", "street address", "street addres")) or _label_clean in {"address", "street addres"}:
+        addr = str(profile.get("address") or answer_bank.get("Address") or answer_bank.get("Mailing Address") or "").strip()
         return addr or _location_full or None
     if "level of proficiency" in low and ("english" in low or "language" in low):
         return "Professional / Fluent (C1)" if _is_legacy_owner else None
@@ -908,6 +1052,9 @@ def never_skip_text_allowed(label_text: str, ftype: str = "") -> bool:
 
 def _option_matches(opt_txt: str, ans_low: str) -> bool:
     """Return True if a dropdown or radio option text semantically matches the intended answer."""
+    if ans_low in {"no", "false"} and re.match(r"^no\b", opt_txt.strip()):
+        # Long-form negative options: "No, I do not require adjustments", "No - I prefer not".
+        return True
     first_word = re.split(r"[\s,—-]+", ans_low)[0] if ans_low else ""
     # Yes/No answers against long-form option statements (e.g. "I have never worked at X",
     # "I currently work at X as an employee") — a literal "No" option may not exist.
@@ -1376,6 +1523,19 @@ def fill_form_fields(
                 pass
 
 
+def _attr(loc: Any, name: str, timeout: int = 3000) -> Any:
+    """get_attribute with a bounded timeout; falls back for test doubles without ``timeout``."""
+    try:
+        return loc.get_attribute(name, timeout=timeout)
+    except TypeError:
+        try:
+            return loc.get_attribute(name)
+        except Exception:
+            return None
+    except Exception:
+        return None
+
+
 def _fill_form_fields_impl(
     root: Page | FrameLocator | Locator,
     page: Page,
@@ -1403,8 +1563,8 @@ def _fill_form_fields_impl(
         try:
             if fi.evaluate("el => Boolean(el.files && el.files.length)"):
                 continue
-            fid_low = (fi.get_attribute("id") or "").lower()
-            fname_low = (fi.get_attribute("name") or "").lower()
+            fid_low = (_attr(fi, "id", 3000) or "").lower()
+            fname_low = (_attr(fi, "name", 3000) or "").lower()
             ctx_lbl = str(fi.evaluate("el => (el.closest('div')?.parentElement?.innerText || '').slice(0, 120)") or "").lower()
             if "autofill" in ctx_lbl or "cover" in fid_low or "cover" in fname_low or "cover letter" in ctx_lbl:
                 continue
@@ -1412,16 +1572,24 @@ def _fill_form_fields_impl(
             pass
         if resume_path and Path(resume_path).exists():
             try:
-                fi.set_input_files(str(Path(resume_path).resolve()))
+                try:
+                    fi.set_input_files(str(Path(resume_path).resolve()), timeout=10000)
+                except TypeError:  # simple test doubles accept only the path
+                    fi.set_input_files(str(Path(resume_path).resolve()))
                 filled += 1
                 page.wait_for_timeout(400)
             except (PlaywrightError, OSError) as exc:
                 logger.warning("Form file upload failed (%s)", type(exc).__name__)
-                is_req_file = fi.get_attribute("required") is not None or fi.get_attribute("aria-required") == "true"
+                # A re-rendered or detached file input makes get_attribute time out — never let
+                # that escape and abort the whole pass (one bad Greenhouse form otherwise
+                # re-fails as the head of the queue on every cycle).
+                is_req_file = (_attr(fi, "required", 2500) is not None
+                               or _attr(fi, "aria-required", 2500) == "true")
                 if require_all_required or is_req_file:
                     return False, filled, "resume_upload_failed"
-        elif fi.get_attribute("required") is not None and require_all_required:
-            return False, filled, "manual_upload_required"
+        elif require_all_required:
+            if _attr(fi, "required", 2500) is not None:
+                return False, filled, "manual_upload_required"
 
     # 2. Text / email / tel / url / number / date / textarea inputs (skip role="combobox" handled cleanly in Step 4)
     inputs = root.locator(

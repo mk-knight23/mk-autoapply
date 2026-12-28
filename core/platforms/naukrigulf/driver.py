@@ -67,12 +67,72 @@ def eligibility_skip_reason(body_text: str, years_of_experience: int = 3) -> str
     return ""
 
 
+LOGIN_URL_MARKERS = ("/jobseeker/login", "/login")
+LOGIN_TEXT_MARKERS = (
+    "login to apply",
+    "login to continue",
+    "sign in to apply",
+    "sign in to continue",
+    "jobseeker login",
+)
+_TRANSIENT_NAV_TOKENS = (
+    "net::err",
+    "timeout",
+    "timed out",
+    "err_connection",
+    "err_timed_out",
+)
+
+
+def is_login_page(url: str, body_text: str) -> bool:
+    """True when NaukriGulf redirected to its login wall instead of the job page."""
+    low_url = (url or "").strip().lower()
+    if any(marker in low_url for marker in LOGIN_URL_MARKERS):
+        return True
+    low = (body_text or "").lower()
+    return any(marker in low for marker in LOGIN_TEXT_MARKERS)
+
+
+def _is_transient_nav_error(msg: str) -> bool:
+    low = (msg or "").lower()
+    return any(token in low for token in _TRANSIENT_NAV_TOKENS)
+
+
+def navigate_job_page(page: Any, url: str, *, max_attempts: int = 2) -> tuple[bool, str, str, str]:
+    """Open a job page, retrying once on transient navigation errors.
+
+    Returns ``(ok, err_msg, page_url, body_text)``. A login redirect/URL is never retried —
+    it is a deterministic wall, not a transient failure.
+    """
+    last_msg = ""
+    for attempt in range(max_attempts):
+        try:
+            page.goto(url, wait_until="domcontentloaded", timeout=45000)
+            page.wait_for_timeout(2000)
+            body = page.locator("body").first.inner_text(timeout=5000)
+            return True, "", str(page.url or ""), str(body or "")
+        except Exception as exc:
+            last_msg = str(exc).splitlines()[0][:100]
+            try:
+                current_url = str(page.url or "")
+            except Exception:
+                current_url = ""
+            if is_login_page(current_url, ""):
+                return False, last_msg, current_url, ""
+            if attempt + 1 >= max_attempts or not _is_transient_nav_error(last_msg):
+                return False, last_msg, current_url, ""
+            time.sleep(2.0)
+    return False, last_msg, "", ""
+
+
 def classify_apply_result(url: str, body_text: str) -> tuple[str, str]:
     """Map the post-click page to (status, reason)."""
     low_url = (url or "").lower()
     low = (body_text or "").lower()
     if SUBMITTED_MARKER in low:
         return "submitted", "naukrigulf_success"
+    if is_login_page(url, body_text):
+        return "skipped", "naukrigulf_login_required"
     if "applynotready" in low_url or "/register/page1" in low_url:
         return "gate", "profile_gate"
     if "already applied" in low or "you have applied" in low:
@@ -250,11 +310,16 @@ def apply_from_queue(
         # 1) open the job page and run no-attempt eligibility checks before any claim/click
         try:
             time.sleep(random.uniform(1.5, 3.5))
-            page.goto(url, wait_until="domcontentloaded", timeout=45000)
-            page.wait_for_timeout(2000)
-            pre_body = page.locator("body").first.inner_text(timeout=5000)
+            nav_ok, msg, page_url, pre_body = navigate_job_page(page, url)
         except Exception as exc:
-            msg = str(exc).splitlines()[0][:100]
+            nav_ok, msg, page_url, pre_body = False, str(exc).splitlines()[0][:100], "", ""
+        if not nav_ok:
+            if is_login_page(page_url, ""):
+                counts["skipped"] += 1
+                log_application(platform="naukrigulf", job_id=job_id, title=title, company=company, url=url,
+                                status="skipped", reason="naukrigulf_login_required", csv_path=str(csv_path))
+                print(f"[NG skip] {title[:45]} @ {company[:20]} (naukrigulf_login_required)", flush=True)
+                continue
             counts["failed"] += 1
             log_application(platform="naukrigulf", job_id=job_id, title=title, company=company, url=url,
                             status="failed", reason=f"naukrigulf_nav_error: {msg}", csv_path=str(csv_path))
@@ -275,6 +340,17 @@ def apply_from_queue(
                     break
             continue
         consecutive_nav_errors = 0
+        if not page_url:
+            try:
+                page_url = str(page.url or "")
+            except Exception:
+                page_url = ""
+        if is_login_page(page_url, pre_body):
+            counts["skipped"] += 1
+            log_application(platform="naukrigulf", job_id=job_id, title=title, company=company, url=url,
+                            status="skipped", reason="naukrigulf_login_required", csv_path=str(csv_path))
+            print(f"[NG skip] {title[:45]} @ {company[:20]} (naukrigulf_login_required)", flush=True)
+            continue
         elig = eligibility_skip_reason(pre_body, years)
         if elig:
             counts["skipped"] += 1

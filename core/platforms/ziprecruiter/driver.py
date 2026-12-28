@@ -273,6 +273,163 @@ def zr_combobox_selected(button_text: str, ans_low: str) -> bool:
     return bool(ans_low and _option_matches(cleaned, ans_low))
 
 
+def _zr_resolve_modal_label(
+    label: str,
+    answer_bank: dict[str, str],
+    profile: dict[str, Any],
+    company: str = "",
+    job_title: str = "",
+) -> str | None:
+    """Resolve a modal field label via the shared resolver plus ZipRecruiter label aliases."""
+    label_clean = re.sub(r"\s+", " ", (label or "")).strip().strip("*").strip()
+    if not label_clean:
+        return None
+    try:
+        from core.common.form_filler import resolve_field_answer
+    except Exception:
+        resolve_field_answer = None  # type: ignore[assignment]
+    if resolve_field_answer is not None:
+        try:
+            ans = resolve_field_answer(label_clean, answer_bank, profile, company=company, job_title=job_title)
+            if ans is not None and str(ans).strip():
+                return str(ans).strip()
+        except Exception:
+            pass
+    low = label_clean.lower().strip(" *:")
+    if "where are you located" in low or low in {"location", "current location", "your location"}:
+        city = str(profile.get("city") or "").strip()
+        state = str(profile.get("state") or "").strip()
+        country = str(profile.get("country") or "").strip()
+        if city and country:
+            return f"{city}, {country}"
+        return city or state or country or None
+    if any(k in low for k in ("desired pay", "expected pay", "pay expectation", "desired compensation")):
+        if resolve_field_answer is not None:
+            try:
+                ans = resolve_field_answer("desired salary", answer_bank, profile, company=company, job_title=job_title)
+                if ans is not None and str(ans).strip():
+                    return str(ans).strip()
+            except Exception:
+                pass
+    try:
+        hit = lookup(label_clean, answer_bank)
+        if hit:
+            return str(hit)
+    except Exception:
+        pass
+    return None
+
+
+def _zr_modal_field_unfilled(field: dict[str, Any]) -> bool:
+    """True when a dumped modal field is empty / showing only a placeholder."""
+    tag = str(field.get("tag") or "").lower()
+    ftype = str(field.get("type") or "").lower()
+    if ftype in {"hidden", "file", "submit", "checkbox", "radio"}:
+        return False
+    val = str(field.get("value") or "").strip()
+    if tag == "button":
+        return (not val) or val.lower() in _ZR_COMBO_PLACEHOLDERS or val.lower() in {"pick a date", "select date"}
+    return not val
+
+
+def _zr_modal_candidate_fields(fields: list[dict[str, Any]]) -> list[tuple[int, dict[str, Any]]]:
+    """Unfilled modal fields, preferring fields explicitly marked required."""
+    unfilled = [
+        (i, f) for i, f in enumerate(fields or []) if isinstance(f, dict) and _zr_modal_field_unfilled(f)
+    ]
+    required = [(i, f) for i, f in unfilled if f.get("required")]
+    return required or unfilled
+
+
+def zr_modal_repair_plan(
+    fields: list[dict[str, Any]],
+    answer_bank: dict[str, str],
+    profile: dict[str, Any] | None,
+    company: str = "",
+    job_title: str = "",
+) -> tuple[list[tuple[int, str, str]], list[str]]:
+    """Return (repairs, unresolved_labels) for unfilled visible modal fields.
+
+    ``repairs`` is ``[(field_index, label, answer)]`` for fields the shared resolver can
+    answer deterministically; ``unresolved_labels`` names the fields that still block the
+    modal so the skip reason can carry a real question label.
+    """
+    prof = profile or {}
+    repairs: list[tuple[int, str, str]] = []
+    unresolved: list[str] = []
+    for idx, field in _zr_modal_candidate_fields(fields or []):
+        label = re.sub(r"\s+", " ", str(field.get("label") or "")).strip()
+        label = label.strip("*").strip()
+        if not label:
+            continue
+        tag = str(field.get("tag") or "").lower()
+        ftype = str(field.get("type") or "").lower()
+        ans = _zr_resolve_modal_label(label, answer_bank, prof, company=company, job_title=job_title)
+        if not ans or tag == "button" or ftype == "combobox":
+            unresolved.append(label)
+            continue
+        repairs.append((idx, label, ans))
+    return repairs, unresolved
+
+
+def zr_modal_unanswered_reason(unresolved_labels: list[str]) -> str:
+    """Name the first unfilled modal field label, falling back to the legacy code reason."""
+    for label in unresolved_labels or []:
+        clean = re.sub(r"\s+", " ", str(label or "")).strip().strip("*").strip()
+        if clean:
+            return f"unanswered_required_question: {clean[:90]}"
+    return "unanswered_required_question: custom_modal_fields"
+
+
+def _zr_apply_modal_repairs(
+    modal: Locator,
+    fields: list[dict[str, Any]],
+    repairs: list[tuple[int, str, str]],
+) -> int:
+    """Fill repaired modal fields via real DOM interactions; return how many stuck."""
+    applied = 0
+    for idx, label, ans in repairs:
+        field = fields[idx] if 0 <= idx < len(fields) and isinstance(fields[idx], dict) else {}
+        tag = str(field.get("tag") or "").lower()
+        ftype = str(field.get("type") or "").lower()
+        try:
+            target = modal.locator(f'[data-zr-repair="{idx}"]').first
+            if target.count() == 0:
+                continue
+            if tag == "select":
+                ok = False
+                try:
+                    target.select_option(label=ans)
+                    ok = True
+                except Exception:
+                    opts = target.locator("option")
+                    for j in range(opts.count()):
+                        opt_txt = (opts.nth(j).inner_text() or "").strip()
+                        if opt_txt and _option_matches(opt_txt.lower(), ans.strip().lower()):
+                            target.select_option(label=opt_txt)
+                            ok = True
+                            break
+                if ok:
+                    applied += 1
+                continue
+            if tag not in {"input", "textarea"}:
+                continue
+            fill_val = ans
+            low_lbl = label.lower()
+            if ftype == "number" or (
+                any(w in low_lbl for w in ("salary", "compensation", "hourly", "amount", "pay"))
+                and "$" in fill_val
+            ):
+                digits = re.findall(r"\d[\d,]*", fill_val)
+                if digits:
+                    fill_val = digits[0].replace(",", "")
+            target.fill(fill_val)
+            applied += 1
+        except Exception:
+            continue
+    return applied
+
+
 def _fill_container_questions(
     container: Locator,
     answer_bank: dict[str, str],
@@ -1042,6 +1199,7 @@ def _submit_opened_modal_or_verify(
             return {"status": "skipped", "reason": _pre_elig["reason"], "application_id": "", "url": job_url}
     submitted_clicked = False
     prev_txt = ""
+    repair_attempted = False
     for _step in range(4):
         try:
             page.wait_for_function(
@@ -1123,42 +1281,70 @@ def _submit_opened_modal_or_verify(
         if continue_btn.count() > 0 and continue_btn.is_visible():
             if modal_txt == prev_txt:
                 # Required custom fields prevented modal progression. Before giving up,
-                # capture what the modal actually contains: a code-identifier reason names
-                # no question, which is how this stayed unfixed for hundreds of skips.
+                # capture what the modal actually contains and try resolving its labels:
+                # a code-identifier reason names no question, which is how this stayed
+                # unfixed for hundreds of skips.
+                fields: list[dict[str, Any]] = []
                 try:
                     fields = modal.evaluate(
                         """(m) => {
                           const vis = el => { const r = el.getBoundingClientRect();
                             return r.width > 0 && r.height > 0; };
                           const out = [];
+                          let idx = 0;
                           for (const el of m.querySelectorAll('input, select, textarea, [role="combobox"], button[aria-haspopup]')) {
                             if (!vis(el)) continue;
                             const lbl = el.closest('label')?.innerText
                               || (el.id && m.querySelector(`label[for="${el.id}"]`)?.innerText)
                               || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '';
+                            try { el.setAttribute('data-zr-repair', String(idx)); } catch (e) {}
                             out.push({
+                              idx,
                               tag: el.tagName, type: el.type || el.getAttribute('role') || '',
                               name: el.name || '', id: el.id || '',
                               label: (lbl || '').trim().slice(0, 90),
                               required: el.required === true || el.getAttribute('aria-required') === 'true',
                               value: (el.value || el.innerText || '').trim().slice(0, 40),
                             });
+                            idx++;
                           }
                           return out;
                         }"""
-                    )
-                    if answers_path:
+                    ) or []
+                except Exception:
+                    fields = []
+                if answers_path:
+                    try:
                         dump_path = Path(answers_path).parent / "zr_modal_dump.json"
                         dump_path.parent.mkdir(parents=True, exist_ok=True)
                         with open(dump_path, "a", encoding="utf-8") as fh:
                             fh.write(json.dumps({"at": time.strftime("%H:%M:%S"), "company": company,
                                                   "title": job_title, "url": job_url, "fields": fields}) + "\n")
-                except Exception:
-                    pass
+                    except Exception:
+                        pass
+                repairs, unresolved = zr_modal_repair_plan(
+                    fields, answer_bank, profile, company=company, job_title=job_title
+                )
+                if repairs and not repair_attempted:
+                    repair_attempted = True
+                    applied = _zr_apply_modal_repairs(modal, fields, repairs)
+                    if applied:
+                        logger.info(
+                            "ZipRecruiter modal repair filled %d field(s): %s",
+                            applied,
+                            ", ".join(lbl for _i, lbl, _a in repairs)[:120],
+                        )
+                        try:
+                            continue_btn.scroll_into_view_if_needed()
+                            continue_btn.click(timeout=4000)
+                            page.wait_for_timeout(1000)
+                        except Exception:
+                            pass
+                        continue
                 _close_any_modal(page)
                 return {
                     "status": "skipped",
-                    "reason": "unanswered_required_question: custom_modal_fields",
+                    "reason": zr_modal_unanswered_reason(unresolved),
                     "application_id": "",
                     "url": job_url,
                 }
@@ -1468,19 +1654,40 @@ def apply_from_search_pages(
                         pass
                     page.wait_for_timeout(450)
                 except Exception as exc:
-                    counts["failed"] += 1
-                    already.add(dedupe_key)
-                    if on_result:
-                        on_result({
-                            "job_id": dedupe_key,
-                            "title": title,
-                            "company": company,
-                            "url": search_url,
-                            "status": "failed",
-                            "reason": str(exc),
-                            "application_id": "",
-                        })
-                    continue
+                    # The result list re-renders between enumeration and click, leaving
+                    # nth(idx) on a stale node until the 4s timeout. Re-locate the card by
+                    # its title once before counting the card as failed.
+                    _recovered = False
+                    if title and ("timeout" in str(exc).lower() or "waiting for locator" in str(exc).lower()):
+                        try:
+                            _alt = page.locator(
+                                f"article:has-text({json.dumps(str(title)[:40])})"
+                            ).first
+                            if _alt.count() > 0:
+                                _close_any_modal(page)
+                                _alt.locator('[data-testid="job-card-activation"]').first.click(timeout=4000)
+                                _recovered = True
+                        except Exception:
+                            _recovered = False
+                    if not _recovered:
+                        counts["failed"] += 1
+                        already.add(dedupe_key)
+                        if on_result:
+                            on_result({
+                                "job_id": dedupe_key,
+                                "title": title,
+                                "company": company,
+                                "url": search_url,
+                                "status": "failed",
+                                "reason": str(exc),
+                                "application_id": "",
+                            })
+                        continue
+                    try:
+                        page.wait_for_selector('[data-testid="apply-now-button"]', timeout=2000)
+                    except Exception:
+                        pass
+                    page.wait_for_timeout(450)
 
                 if is_cloudflare_challenge(page):
                     blocked_reason = "cloudflare_challenge"

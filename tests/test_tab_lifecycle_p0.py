@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -380,6 +381,52 @@ class LifecycleWiringTests(_Base):
         baseline = lifecycle.capture_submission_baseline(page, page)
         self.assertTrue(baseline)
         lifecycle.resolve_submission_tab(page, status="failed", reason="x")
+
+
+class RegistryGrowthTests(_Base):
+    def test_closed_records_are_pruned_to_keep_registry_bounded(self):
+        m = self.mgr()
+        for i in range(230):
+            tid = m.register_tab(FakePage(url=f"https://acme.test/jobs/{i}"), kind="application")
+            m.close_tab(tid, reason="bulk")
+        tabs = m._load().get("tabs") or {}
+        closed = [r for r in tabs.values() if r.get("state") == TabState.CLOSED.value]
+        self.assertLessEqual(len(closed), 200)
+        self.assertGreaterEqual(len(closed), 190)
+
+
+class LeaseHeartbeatTests(unittest.TestCase):
+    def test_heartbeat_keeps_refreshing_and_stops(self):
+        from core.common.browser import _start_lease_heartbeat
+
+        class _Mgr:
+            def __init__(self):
+                self.calls = 0
+
+            def heartbeat(self, tab_id):
+                self.calls += 1
+
+        mgr = _Mgr()
+        stop = _start_lease_heartbeat(mgr, "tab-abcdef", interval=0.02)
+        time.sleep(0.13)
+        stop.set()
+        calls_at_stop = mgr.calls
+        time.sleep(0.08)
+        self.assertGreaterEqual(calls_at_stop, 2)
+        self.assertEqual(mgr.calls, calls_at_stop)
+
+    def test_heartbeat_keeps_tab_leased_past_initial_lease(self):
+        # A leased tab is ACTIVE regardless of age; simulate heartbeat extending the lease.
+        with tempfile.TemporaryDirectory() as tmp:
+            clock = FakeClock()
+            mgr = TabManager(tmp, candidate="MK-0001", port=9222, limits=TabLimits(), clock=clock)
+            tid = mgr.register_tab(FakePage(url="https://acme.test/apply"), kind="application")
+            rec = mgr._load()["tabs"][tid]
+            clock.advance(200.0)  # past lease (90 s) and unclaimed timeout (120 s)
+            self.assertEqual(mgr.classify(rec, now=clock()), TabState.ABANDONED.value)
+            rec["lease_expires_at"] = clock() + 90.0
+            rec["owner"] = "worker-1"
+            self.assertEqual(mgr.classify(rec, now=clock()), TabState.ACTIVE.value)
 
 
 if __name__ == "__main__":

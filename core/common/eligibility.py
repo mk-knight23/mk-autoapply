@@ -79,10 +79,23 @@ def scan_text(text: str) -> dict[str, Any]:
 
 def should_skip(result: dict[str, Any] | None) -> bool:
     """True only when MK_ELIGIBILITY_SKIP=1 and the verdict is a hard restriction."""
+    if simple_match_enabled():
+        return False
     if os.environ.get("MK_ELIGIBILITY_SKIP") != "1":
         return False
     verdict = str((result or {}).get("verdict") or "")
     return verdict in ("no_sponsorship", "citizenship_or_clearance_required")
+
+
+def simple_match_enabled() -> bool:
+    """Owner-requested volume mode: apply broadly with simple title matching.
+
+    When MK_ELIGIBILITY_SIMPLE=1 (or MK_SIMPLE_MATCH=1) is set, the posting evaluator
+    only rejects obviously unrelated non-technical roles; seniority, target-keyword,
+    sponsorship, geography and experience heuristics no longer block an application.
+    """
+    raw = os.environ.get("MK_ELIGIBILITY_SIMPLE") or os.environ.get("MK_SIMPLE_MATCH") or ""
+    return str(raw).strip().lower() in {"1", "true", "yes", "on"}
 
 
 def scan_page(
@@ -148,6 +161,19 @@ _GLOBAL_REMOTE_RE = re.compile(
     r"\b(?:worldwide|work\s+from\s+anywhere|remote\s+globally|global\s+remote|anywhere\s+in\s+the\s+world)\b",
     re.I,
 )
+_SIMPLE_NONTECH_RE = re.compile(
+    r"\b(?:sales|marketing|recruiter|talent\s+acquisition|account\s+executive|business\s+development|"
+    r"professor|postdoc(?:toral)?|warehouse|cashier|driver|nurse|teacher|attorney|lawyer|accountant|"
+    r"paralegal|receptionist|barista|host(?:ess)?)\b",
+    re.I,
+)
+_SIMPLE_TECH_RE = re.compile(
+    r"\b(?:engineer|developer|programmer|software|data|cloud|devops|platform|infrastructure|support|"
+    r"administrator|admin|analyst|specialist|technician|consultant|scientist|architect|ai|ml|llm|"
+    r"machine\s+learning|automation|integration|etl|database|sql|python|it|information\s+technology|"
+    r"system|systems|network|security|ops|operations|qa|testing)\b",
+    re.I,
+)
 
 
 def evaluate_posting_eligibility(
@@ -173,6 +199,19 @@ def evaluate_posting_eligibility(
 
     if not t:
         return {"decision": "ineligible", "reason": "missing_title", "signals": []}
+
+    # Simple-match volume mode: accept any technical / target-role title and skip the
+    # seniority, sponsorship, geography and experience heuristics entirely.
+    if simple_match_enabled():
+        target_words = [
+            str(r).strip().lower()
+            for r in (list(prof.get("targetRoles") or []) + list(prefs.get("target_roles") or []))
+            if str(r).strip()
+        ]
+        title_low = t.lower()
+        if any(w in title_low for w in target_words) or _SIMPLE_TECH_RE.search(t):
+            return {"decision": "eligible", "reason": "eligible", "signals": ["simple_match"]}
+        return {"decision": "ineligible", "reason": "outside_target_roles", "signals": [t]}
 
     # 1. Hard seniority / non-target role rejections (founder/CPTO, postdoc, director, etc.).
     if _HARD_SENIORITY_RE.search(t):

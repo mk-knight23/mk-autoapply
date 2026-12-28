@@ -1,3 +1,44 @@
+## [Unreleased]
+
+## [1.0.45] — 2026-12-28
+
+Post-v1.0.44 follow-ups: tab-registry growth bound (closed records pruned to the newest 200 in
+`TabManager._load`) + tab/engine soak harness (`scripts/ops/soak_tabs.py` → `docs/bench/soak_tabs.json`:
+200 registry cycles → 0 open tabs; 15 Lightpanda cycles → 0 orphans, RSS 37.6→37.6 MB); dynamic-question
+qualification on a synthetic two-level conditional form (`tests/fixtures/forms/dynamic_questions.html`,
+`scripts/ops/bench_dynamic_questions.py` → `docs/bench/dynamic_questions_qualification.json`: webkit and
+playwright_chromium 11/11) → `dynamic_question_completion` verified (synthetic only); verified operations
+9/13 in `docs/CHROME-INDEPENDENCE.md`; opt-in supervisor ↔ router gate
+(`core/orchestration/engine_routing.py`, `MK_SUPERVISOR_ENGINE_ROUTING=1` enforce /
+`MK_SUPERVISOR_ROUTING_ADVISORY=1` record; default off; decision log
+`logs/browser/supervisor_routing.jsonl`, deduplicated) documented in
+`docs/SUPERVISOR-ROUTER-INTEGRATION.md`, with 8 tests in `tests/test_supervisor_engine_routing.py`.
+
+2026-12-28 parallel upgrade waves (multi-agent):
+- Rate limits: `wellfound_active_application_cap` classified as `account_cap` (underscore reason form).
+- Answer rules: "affiliated with" / "procurement or contract award" → No; "cities are you available to
+  work" → city; start/end month selects → January/December; `_option_matches` matches long-form "No, …".
+- ATS: dead-domain navigation errors (`ERR_NAME_NOT_RESOLVED` etc.) → `skipped: expired_posting:
+  domain_unreachable` in overflow apply; Greenhouse readiness selectors + bounded second wait; Ashby
+  validation banner names the first invalid field; Ashby post-submit confirmation detection hardened
+  (full-body read, differential phrasing, URL path confirmation, bounded polling).
+- Platforms: ZipRecruiter modal repair pass + field-named skip reasons; generic direct handler checks
+  `expired_posting`/already-applied before `no_submit_button`; Indeed `unavailable_posting_reason`;
+  Wellfound answers custom questions before skipping; NaukriGulf login-wall skip
+  (`naukrigulf_login_required`) + one transient nav retry; SimplyHired offsite overflow recording;
+  MyGreenhouse 24 h email-verification skip memory.
+- Multi-candidate: `candidate_data_roots()` (canonical + `~/.mk-autoapply-data` + `~/mk-autoapply-data`).
+- Ops tooling: `scripts/ops/platform_health.py`, `platform_verify.py`, `candidates_report.py`,
+  `schedule_tick.py` (+ tests).
+- Handler (mk-handler-pilot): send-mode allowlist, résumé attachment, hourly/day caps + inter-send
+  delay, policy flag wiring, durable send intent, failure retry backoff, Gmail thread-id capture,
+  companies/recruiters population + `backfill_contacts.py`, mode-override draft cap, `handler_report.py`.
+- Wave 4: form_filler label cleanup (`*`/`(required)`/`Required`), consent acknowledgements, OFAC
+  sanctioned-country rule, expanded salary/compensation questions, contractor-basis via bank,
+  most-recent-employer, GitHub build question, availability/address exact labels; Wellfound
+  `answer_questions` falls back to `resolve_field_answer`; ZipRecruiter card activation re-locates
+  the card by title once when the result list re-renders; `schedule_tick.py` / `handler_report.py`.
+
 ## [1.0.44] — 2026-12-24
 
 Browser follow-ups on top of v1.0.43: real governor resource history + dashboard sparkline, per-domain

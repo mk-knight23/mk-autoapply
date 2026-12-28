@@ -177,7 +177,14 @@ _ATS_EXTRA_HOSTS = (
 _PORTAL_HOSTS = (
     "ziprecruiter.com", "indeed.com", "wellfound.com", "angel.co", "simplyhired.com",
     "glassdoor.com", "linkedin.com", "dice.com", "builtin.com", "hiring.cafe",
-    "thehub.io", "naukrigulf.com", "remotive.com", "himalayas.app",
+    "hiringcafe.com", "thehub.io", "naukrigulf.com", "remotive.com", "himalayas.app",
+)
+# Country variants of the aggregator portals (simplyhired.ca, glassdoor.co.uk, ...): the
+# listing URL's host is the *portal*, never an employer identity, so it must not contribute
+# a ``dom:<portal>`` key that would make every job on that portal look like the same company.
+_PORTAL_HOST_PREFIXES = (
+    "simplyhired.", "glassdoor.", "indeed.", "ziprecruiter.", "wellfound.", "linkedin.",
+    "naukrigulf.", "dice.", "builtin.", "hiringcafe.", "hiring.cafe",
 )
 _SECOND_LEVEL_TLDS = {
     "co.uk", "org.uk", "com.au", "net.au", "co.in", "com.br", "co.nz", "co.jp",
@@ -256,10 +263,10 @@ def company_identifiers(company: str = "", url: str = "", company_domain: str = 
                 ids.add(f"name:{slug_n}")
 
         ats_host = any(h in host for h in _ATS_HOSTS) or any(h in host for h in _ATS_EXTRA_HOSTS)
-        is_portal_host = any(h in host for h in _PORTAL_HOSTS)
+        is_portal_host = any(h in host for h in _PORTAL_HOSTS) or _root_domain(host).startswith(_PORTAL_HOST_PREFIXES)
         if not ats_host and not is_portal_host:
             ids.add(f"dom:{_root_domain(host)}")
-        if dom and dom != host and not (any(h in dom for h in _ATS_HOSTS) or any(h in dom for h in _ATS_EXTRA_HOSTS) or any(h in dom for h in _PORTAL_HOSTS)):
+        if dom and dom != host and not (any(h in dom for h in _ATS_HOSTS) or any(h in dom for h in _ATS_EXTRA_HOSTS) or any(h in dom for h in _PORTAL_HOSTS) or _root_domain(dom).startswith(_PORTAL_HOST_PREFIXES)):
             ids.add(f"dom:{_root_domain(dom)}")
     return ids
 

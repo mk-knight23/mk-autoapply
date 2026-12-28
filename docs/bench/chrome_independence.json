@@ -10,9 +10,9 @@
       "final_submission",
       "confirmation_verification"
     ],
-    "verified_operations": 8
+    "verified_operations": 9
   },
-  "generated_at": "2026-12-25T01:37:14+0530",
+  "generated_at": "2026-12-25T09:11:23+0530",
   "mode": "auto",
   "operations": [
     {
@@ -371,17 +371,17 @@
       "current_engine": "playwright_cdp",
       "current_family": "google_chrome",
       "current_scope_covers": true,
-      "last_verified": "",
+      "last_verified": "2026-12-25",
       "operation": "dynamic_question_completion",
       "qualified_alternatives": [
         "playwright_chromium",
         "webkit"
       ],
       "reason": "current engine playwright_cdp is google_chrome; alternatives qualified: webkit",
-      "remaining_blocker": "needs a dynamic-question fixture + answer-mapping verification",
-      "verified": false,
-      "verified_engine": "",
-      "verified_result": "Not exercised \u2014 the qualification fixture uses fixed labelled controls, not dynamic conditional questions.",
+      "remaining_blocker": "synthetic conditional fixture only \u2014 no live portal dynamic-question run, no answer-mapping verification",
+      "verified": true,
+      "verified_engine": "webkit, playwright_chromium",
+      "verified_result": "Synthetic conditional fixture tests/fixtures/forms/dynamic_questions.html (11/11 checks, both engines): conditional fields hidden before trigger and revealed + required after selecting the trigger option (visa sponsorship -> visa_type; visa_type=Other -> free-text visa_other second level; relocation -> relocate_city; source=Other -> source_other), conditional fields fillable, validate_form reflects the newly required fields, screenshot, no submission. Fixture-only evidence.",
       "workflow": "application_preparation"
     },
     {
@@ -511,15 +511,15 @@
   "workloads": {
     "application_tasks": 0,
     "application_without_google_chrome": 0,
-    "chrome_free_tasks": 61,
-    "chromium_free_tasks": 61,
-    "discovery_tasks": 61,
-    "discovery_without_chromium": 61,
-    "discovery_without_google_chrome": 61,
+    "chrome_free_tasks": 101,
+    "chromium_free_tasks": 101,
+    "discovery_tasks": 101,
+    "discovery_without_chromium": 101,
+    "discovery_without_google_chrome": 101,
     "source": {
       "applications": "",
       "discovery": "logs/browser/engine_metrics.jsonl"
     },
-    "total_eligible_tasks": 61
+    "total_eligible_tasks": 101
   }
 }

@@ -161,6 +161,16 @@ def log_application(
                 writer.writerow(CSV_HEADERS)
             writer.writerow(row)
 
+    # Persistent platform cooldowns (rate limit / account cap / security challenge):
+    # a recorded result may start or extend a cooldown that scripts/run.py honours on the
+    # next pass.  This is observability: it must never break ledger writes.
+    try:
+        from core.common import rate_limits
+
+        rate_limits.observe_result(platform, status, reason)
+    except Exception:  # pragma: no cover
+        pass
+
 
 def log_health(
     platform: str,

@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 import re
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
@@ -39,6 +43,110 @@ _SUBMIT_SELECTORS = (
     "#submit_app",
     'button[type="submit"]',
 )
+
+#: Default state file recording boards that hit the Greenhouse email-verification wall.
+_VERIFICATION_SKIP_DEFAULT_PATH = "logs/ats_email_verification.json"
+_VERIFICATION_SKIP_ENV = "MK_VERIFICATION_SKIP_PATH"
+_VERIFICATION_REASON = "greenhouse_email_verification_required"
+#: How long a recorded verification wall suppresses re-filling the same board.
+VERIFICATION_SKIP_TTL_SEC = 24 * 3600
+
+
+def _verification_state_path(path: str | Path | None = None) -> Path:
+    """Resolve the verification-wall state file (explicit path > env var > default)."""
+    if path:
+        return Path(path)
+    env = os.environ.get(_VERIFICATION_SKIP_ENV, "").strip()
+    if env:
+        return Path(env)
+    return Path(_VERIFICATION_SKIP_DEFAULT_PATH)
+
+
+def _verification_key(job_url: str, company: str = "", slug: str = "") -> str:
+    """Return the board/company slug key for verification-wall bookkeeping."""
+    s = (slug or "").strip().lower()
+    if s:
+        return s
+    match = re.search(r"/jobs/([^/?#]+)/[0-9]+", job_url or "")
+    if match:
+        return match.group(1).strip().lower()
+    cleaned = re.sub(r"[^a-z0-9]+", "_", (company or "").strip().lower()).strip("_")
+    if cleaned:
+        return cleaned
+    fallback = re.sub(r"[^A-Za-z0-9_-]+", "_", job_url or "").strip("_")
+    return fallback[-60:].lower() or "unknown"
+
+
+def _empty_verification_state() -> dict[str, Any]:
+    return {"version": 1, "companies": {}}
+
+
+def _load_verification_state(path: Path) -> dict[str, Any]:
+    try:
+        raw = path.read_text(encoding="utf-8")
+        data = json.loads(raw) if raw.strip() else {}
+        if not isinstance(data, dict):
+            return _empty_verification_state()
+        companies = data.get("companies")
+        if not isinstance(companies, dict):
+            return _empty_verification_state()
+        return {"version": 1, "companies": companies}
+    except Exception:
+        return _empty_verification_state()
+
+
+def record_email_verification_wall(
+    key: str,
+    *,
+    now: float | None = None,
+    path: str | Path | None = None,
+) -> None:
+    """Persist that ``key`` hit the Greenhouse email-verification wall (atomic JSON write)."""
+    if not key:
+        return
+    state_path = _verification_state_path(path)
+    state = _load_verification_state(state_path)
+    ts = time.time() if now is None else float(now)
+    state["companies"][key] = {
+        "slug": key,
+        "recorded_at": ts,
+        "recorded_at_iso": datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(timespec="seconds"),
+        "reason": _VERIFICATION_REASON,
+    }
+    try:
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = state_path.with_suffix(state_path.suffix + f".tmp{os.getpid()}")
+        tmp.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        os.replace(tmp, state_path)
+    except Exception as exc:
+        logger.warning("Could not persist email-verification marker for %s: %s", key, exc)
+
+
+def email_verification_skip_active(
+    key: str,
+    *,
+    now: float | None = None,
+    path: str | Path | None = None,
+    ttl_sec: float = VERIFICATION_SKIP_TTL_SEC,
+) -> bool:
+    """Return True when ``key`` was marked within the TTL window; corrupt/missing state is False."""
+    if not key:
+        return False
+    state_path = _verification_state_path(path)
+    try:
+        if not state_path.exists():
+            return False
+    except OSError:
+        return False
+    entry = _load_verification_state(state_path)["companies"].get(key)
+    if not isinstance(entry, dict):
+        return False
+    try:
+        recorded_at = float(entry.get("recorded_at"))
+    except (TypeError, ValueError):
+        return False
+    now_ts = time.time() if now is None else float(now)
+    return (now_ts - recorded_at) < float(ttl_sec)
 
 
 def extract_job_id_from_url(url: str) -> str | None:
@@ -610,6 +718,14 @@ def _apply_to_job_impl(
         title = str(job.get("title") or "")
         company = str(job.get("company") or "")
 
+    _verif_key = _verification_key(
+        job_url,
+        company,
+        slug=str(job.get("slug") or "") if isinstance(job, dict) else "",
+    )
+    if email_verification_skip_active(_verif_key):
+        return {"status": "skipped", "reason": _VERIFICATION_REASON, "url": job_url, "filled": 0}
+
     _gate = company_guard_reason(company, csv_path, title=title, url=job_url)
     if _gate:
         return {"status": "skipped", "reason": _gate, "url": job_url, "filled": 0}
@@ -787,7 +903,8 @@ def _apply_to_job_impl(
         cur_path = (page.url or "").split("?", 1)[0].rstrip("/").lower()
         body_low = body_text.lower()
         if "verification code" in body_low or "security code" in body_low:
-            return {"status": "skipped", "reason": "greenhouse_email_verification_required", "url": job_url, "filled": filled}
+            record_email_verification_wall(_verif_key)
+            return {"status": "skipped", "reason": _VERIFICATION_REASON, "url": job_url, "filled": filled}
         form_gone = page.locator("form#application-form").count() == 0
         path_confirmed = bool(
             cur_path

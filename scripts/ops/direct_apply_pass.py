@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""Direct company apply pass over a discovery queue (HiringCafe by default).
+
+HiringCafe's MCP endpoint only discovers; its job pages expose the employer's real
+application destination behind a "Apply directly on employer's site" button.  This pass
+walks unprocessed queue items one by one and:
+
+  1. opens the HiringCafe job page in the shared automation Chrome;
+  2. clicks the apply button and captures the employer tab that opens;
+  3. hands the employer URL to ``core.direct.engine.apply_direct_job`` (ATS driver when the
+     vendor is supported by a wired driver, generic form handler for custom career pages);
+  4. records the outcome in ``applications.csv`` under ``platform=hiringcafe``.
+
+Respects the company guard, eligibility/target-role pre-filters, STOP file and tab
+admission limits.  Dry-run unless ``--send``.
+
+    .venv/bin/python scripts/ops/direct_apply_pass.py --limit 10
+    .venv/bin/python scripts/ops/direct_apply_pass.py --limit 25 --send
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import yaml  # noqa: E402
+
+from core.common import company_guard  # noqa: E402
+from core.common.answers import load_answers  # noqa: E402
+from core.common.browser import get_context  # noqa: E402
+from core.common.eligibility import evaluate_posting_eligibility  # noqa: E402
+from core.common.logger import log_application  # noqa: E402
+from core.common.target_roles import load_target_roles, title_matches  # noqa: E402
+from core.direct.engine import apply_direct_job, load_direct_config  # noqa: E402
+
+APPLY_BTN = '[data-testid="job-page-apply"]'
+
+
+def _load_json(path: Path) -> dict[str, Any]:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _ledger_seen(csv_path: Path, *, retry_reasons: set[str] | None = None) -> set[str]:
+    """Job ids/urls already decided in the ledger.
+
+    Dry-run rows do not consume a job.  With ``retry_reasons`` the latest decision for a
+    job is allowed to be retried when it was ``skipped`` with one of those reasons (used
+    after fixing a handler that previously could not reach the employer page).
+    """
+    retry = {str(r) for r in (retry_reasons or set())}
+    last: dict[str, tuple[str, str]] = {}
+    urls: dict[str, str] = {}
+    counts: dict[str, int] = {}
+    try:
+        with csv_path.open(newline="", encoding="utf-8", errors="replace") as fh:
+            reader = csv.reader(fh)
+            next(reader, None)
+            for row in reader:
+                if len(row) < 7:
+                    continue
+                jid = str(row[2]).strip()
+                status = str(row[6]).strip()
+                reason = str(row[7]).strip() if len(row) > 7 else ""
+                last[jid] = (status, reason)
+                urls[jid] = str(row[5]).strip()
+                counts[jid] = counts.get(jid, 0) + 1
+    except FileNotFoundError:
+        return set()
+    seen: set[str] = set()
+    for jid, (status, reason) in last.items():
+        if status == "dry_run":
+            continue
+        # Retry once: only when the job has exactly one earlier row (the initial skip).
+        if retry and status == "skipped" and reason in retry and counts.get(jid, 0) <= 1:
+            continue
+        seen.add(jid)
+        seen.add(urls.get(jid, ""))
+    return seen
+
+
+def _load_queue(path: Path) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            rows.append(json.loads(line))
+        except Exception:
+            continue
+    return rows
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--queue", default="queue/portal_hiringcafe.jsonl")
+    ap.add_argument("--config", default="campaign_parallel.yaml")
+    ap.add_argument("--limit", type=int, default=15)
+    ap.add_argument("--send", action="store_true", help="Submit applications (default: dry-run).")
+    ap.add_argument("--sleep", type=float, default=2.5, help="Seconds between jobs.")
+    ap.add_argument("--csv", default="applications.csv")
+    ap.add_argument("--profile", default="profile.json")
+    ap.add_argument("--answers", default="answers.json")
+    ap.add_argument("--unknown", default="logs/unknown_questions.json")
+    ap.add_argument("--retry-skipped", action="store_true",
+                    help="Retry jobs previously skipped for a fixable handler reason "
+                         "(no_submit_button / hiringcafe_no_apply_button / hiringcafe_no_external_target).")
+    args = ap.parse_args()
+
+    config = yaml.safe_load(Path(args.config).read_text(encoding="utf-8")) or {}
+    stop_file = ROOT / "STOP"
+    if stop_file.exists():
+        print("[direct-pass] STOP present — exiting before opening any browser", flush=True)
+        return 0
+    profile = _load_json(Path(args.profile))
+    answers = load_answers(args.answers)
+    target_roles = load_target_roles(config)
+    csv_path = args.csv
+    retry_reasons = {"no_submit_button", "hiringcafe_no_apply_button", "hiringcafe_no_external_target",
+                     "company_already_applied"} if args.retry_skipped else set()
+    seen = _ledger_seen(Path(csv_path), retry_reasons=retry_reasons)
+    queue = _load_queue(Path(args.queue))
+    dcfg = load_direct_config(config, config_path=args.config)
+
+    # Newest first: posted_at is ISO date on hiringcafe records.
+    candidates = sorted(
+        [r for r in queue if str(r.get("job_id") or "") and str(r.get("url") or "")],
+        key=lambda r: str(r.get("posted_at") or ""),
+        reverse=True,
+    )
+    counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0, "needs_review": 0, "submission_unknown": 0}
+    handled = 0
+
+    def _count(status: str) -> None:
+        key = status if status in counts else "failed"
+        counts[key] = counts.get(key, 0) + 1
+
+    with get_context(profile_dir="./user_data", headless=False, port=9222, keep_open=True) as (ctx, page):
+        for rec in candidates:
+            if handled >= args.limit:
+                break
+            if stop_file.exists():
+                print("[direct-pass] STOP present — exiting", flush=True)
+                break
+            job_id = str(rec.get("job_id") or "")
+            url = str(rec.get("url") or "")
+            title = str(rec.get("title") or "")
+            company = str(rec.get("company") or "")
+            if job_id in seen or url in seen:
+                continue
+
+            if not title_matches(title, target_roles):
+                log_application(platform="hiringcafe", job_id=job_id, title=title, company=company,
+                                url=url, status="skipped", reason="outside_target_roles", csv_path=csv_path)
+                seen.add(job_id); seen.add(url); _count("skipped"); handled += 1
+                continue
+            elig = evaluate_posting_eligibility(title, "", profile=profile, min_description_chars=0)
+            if elig.get("decision") == "ineligible":
+                log_application(platform="hiringcafe", job_id=job_id, title=title, company=company,
+                                url=url, status="skipped", reason=f"ineligible_eligibility: {elig.get('reason','')}",
+                                csv_path=csv_path)
+                seen.add(job_id); seen.add(url); _count("skipped"); handled += 1
+                continue
+            gate = company_guard.claim_for_application(
+                company, csv_path=csv_path, owner="hiringcafe-direct", title=title, url=url,
+                job_id=job_id, platform="hiringcafe",
+            )
+            if gate:
+                log_application(platform="hiringcafe", job_id=job_id, title=title, company=company,
+                                url=url, status="skipped", reason=gate, csv_path=csv_path)
+                seen.add(job_id); seen.add(url); _count("skipped"); handled += 1
+                continue
+
+            popup = None
+            employer_url = ""
+            status = "failed"
+            reason = ""
+            try:
+                page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                page.wait_for_timeout(1800)
+                btn = page.locator(APPLY_BTN).first
+                if btn.count() == 0:
+                    status, reason = "skipped", "hiringcafe_no_apply_button"
+                else:
+                    try:
+                        with ctx.expect_page(timeout=12000) as np_info:
+                            btn.click(timeout=5000)
+                        popup = np_info.value
+                        try:
+                            popup.wait_for_load_state("domcontentloaded", timeout=20000)
+                        except Exception:
+                            pass
+                        # The popup often opens about:blank and navigates a beat later.
+                        deadline = time.time() + 10.0
+                        while time.time() < deadline:
+                            cur_url = str(popup.url or "")
+                            if cur_url.startswith("http") and "hiringcafe.com" not in cur_url.lower():
+                                break
+                            if popup.is_closed():
+                                break
+                            try:
+                                popup.wait_for_timeout(400)
+                            except Exception:
+                                break
+                        employer_url = str(popup.url or "")
+                        if not employer_url.startswith("http") or "hiringcafe.com" in employer_url.lower():
+                            # Last chance: the apply flow may have navigated the original tab.
+                            page_url = str(page.url or "")
+                            if page_url.startswith("http") and "hiringcafe.com" not in page_url.lower():
+                                employer_url = page_url
+                    except Exception as exc:  # noqa: BLE001
+                        # Some employers open in-place rather than a new tab.
+                        cur = str(page.url or "")
+                        if "hiringcafe.com" not in cur.lower() and cur.startswith("http"):
+                            employer_url = cur
+                        else:
+                            status, reason = "skipped", f"hiringcafe_no_external_target: {type(exc).__name__}"
+                    if employer_url and "hiringcafe.com" in employer_url.lower():
+                        status, reason = "skipped", "hiringcafe_apply_stayed_on_portal"
+
+                    if not status.startswith("skipped"):
+                        res = apply_direct_job(
+                            page=popup if popup is not None else page,
+                            job={"title": title, "company": company, "external_url": employer_url,
+                                 "listing_url": url, "source": "hiringcafe", "job_id": job_id},
+                            answer_bank=answers, profile=profile, send=args.send,
+                            answers_path=args.unknown, config=dcfg,
+                        )
+                        status = str(res.get("status") or "failed")
+                        reason = str(res.get("reason") or "")
+            except Exception as exc:  # noqa: BLE001
+                status, reason = "failed", f"direct_pass_error: {type(exc).__name__}: {str(exc).splitlines()[0][:120]}"
+            finally:
+                if popup is not None:
+                    try:
+                        popup.close()
+                    except Exception:
+                        pass
+
+            csv_status = "skipped" if status == "blocked" else status
+            log_application(platform="hiringcafe", job_id=job_id, title=title, company=company,
+                            url=url, status=csv_status, reason=reason[:200], csv_path=csv_path)
+            ambiguous = status in ("submission_unknown", "needs_review", "captcha_after_submit")
+            if status != "submitted" and not ambiguous:
+                company_guard.release_company(company, csv_path=csv_path, title=title, url=url, job_id=job_id)
+            seen.add(job_id); seen.add(url); _count(status); handled += 1
+            print(f"[direct-pass {handled}/{args.limit}] {status}: {title[:50]} @ {company[:30]} "
+                  f"{(reason[:60] + ' ') if reason else ''}-> {employer_url[:70]}", flush=True)
+            time.sleep(max(0.0, args.sleep))
+
+    print(json.dumps({"handled": handled, "counts": counts, "mode": "send" if args.send else "dry_run"}, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

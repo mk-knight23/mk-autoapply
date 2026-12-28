@@ -116,6 +116,11 @@ def _drivers(drivers: dict[str, Any] | None = None) -> dict[str, Any]:
     }
 
 
+# ATS vendors without a dedicated driver whose application forms are a single visible form
+# the shared generic form handler can fill and submit (selected per-vendor after probing).
+GENERIC_FALLBACK_ATS = ("bamboohr", "jazzhr", "personio", "recruitee", "breezy", "jobvite")
+
+
 def apply_direct_job(
     page: Any,
     job: dict[str, Any],
@@ -169,25 +174,24 @@ def apply_direct_job(
     res: dict[str, Any]
     if cfg.get("enable_ats_detection", True):
         ats = str(target.get("ats") or ats)
-    if is_supported_ats(ats):
-        driver = _drivers(drivers).get(ats)
-        if driver is not None:
-            try:
-                res = driver.apply_to_job(
-                    page=page,
-                    job_url=url,
-                    answer_bank=answer_bank,
-                    profile=job_profile,
-                    send=send,
-                    answers_path=answers_path,
-                    job_title=title,
-                    company=company,
-                )
-            except Exception as exc:
-                res = {"status": "failed", "reason": f"direct_driver_error: {str(exc).splitlines()[0][:140]}", "url": url}
-        else:
-            res = {"status": "skipped", "reason": f"unsupported_ats_{ats}", "url": url}
-    elif cfg.get("allow_generic_form_handler", True) and ats == "custom":
+    driver = _drivers(drivers).get(ats) if is_supported_ats(ats) else None
+    if driver is not None:
+        try:
+            res = driver.apply_to_job(
+                page=page,
+                job_url=url,
+                answer_bank=answer_bank,
+                profile=job_profile,
+                send=send,
+                answers_path=answers_path,
+                job_title=title,
+                company=company,
+            )
+        except Exception as exc:
+            res = {"status": "failed", "reason": f"direct_driver_error: {str(exc).splitlines()[0][:140]}", "url": url}
+    elif cfg.get("allow_generic_form_handler", True) and (
+        ats == "custom" or ats in GENERIC_FALLBACK_ATS
+    ):
         res = apply_generic_form(
             page=page,
             job_url=url,

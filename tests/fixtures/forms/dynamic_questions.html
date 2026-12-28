@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Dynamic questions fixture</title>
+<style>.hidden{display:none}</style></head>
+<body>
+  <h1>Dynamic questions fixture</h1>
+  <form id="application" onsubmit="event.preventDefault(); document.body.dataset.submitted = '1';">
+    <label>Full name <input id="full_name" name="full_name" autocomplete="name" required></label>
+
+    <label>Will you now or in the future require visa sponsorship?
+      <select id="need_sponsorship" name="need_sponsorship" required>
+        <option value="">Select…</option>
+        <option value="no">No</option>
+        <option value="yes">Yes</option>
+      </select>
+    </label>
+    <div id="sponsorship_block" class="hidden">
+      <label>What type of visa sponsorship do you require?
+        <select id="visa_type" name="visa_type" required>
+          <option value="">Select…</option>
+          <option value="h1b">H-1B transfer</option>
+          <option value="other">Other</option>
+        </select>
+      </label>
+      <label id="visa_other_label" class="hidden">Please specify
+        <input id="visa_other" name="visa_other">
+      </label>
+    </div>
+
+    <fieldset>
+      <legend>Are you willing to relocate?</legend>
+      <label><input type="radio" name="relocate" value="yes" id="relocate_yes" required> Yes</label>
+      <label><input type="radio" name="relocate" value="no" id="relocate_no"> No</label>
+    </fieldset>
+    <div id="relocate_block" class="hidden">
+      <label>Preferred relocation city <input id="relocate_city" name="relocate_city" required></label>
+    </div>
+
+    <label>How did you hear about us?
+      <select id="source" name="source" required>
+        <option value="">Select…</option>
+        <option value="job_board">Job board</option>
+        <option value="referral">Referral</option>
+        <option value="other">Other</option>
+      </select>
+    </label>
+    <div id="source_block" class="hidden">
+      <label>Please tell us more <input id="source_other" name="source_other" required></label>
+    </div>
+
+    <label><input type="checkbox" id="consent" name="consent" required> I consent to the privacy policy</label>
+    <button type="submit" id="submit">Submit application</button>
+  </form>
+<script>
+  function sync() {
+    var sp = document.getElementById('need_sponsorship').value === 'yes';
+    document.getElementById('sponsorship_block').classList.toggle('hidden', !sp);
+    var visaIr = document.getElementById('visa_type').value === 'other';
+    document.getElementById('visa_other_label').classList.toggle('hidden', !visaIr);
+    var rel = document.getElementById('relocate_yes').checked;
+    document.getElementById('relocate_block').classList.toggle('hidden', !rel);
+    var src = document.getElementById('source').value === 'other';
+    document.getElementById('source_block').classList.toggle('hidden', !src);
+    window.__DYNAMIC_STATE__ = {sponsorship: sp, visa_other: visaIr, relocation: rel, source_other: src};
+  }
+  ['change', 'input'].forEach(function (evt) {
+    document.getElementById('application').addEventListener(evt, sync);
+  });
+  sync();
+</script>
+</body>
+</html>

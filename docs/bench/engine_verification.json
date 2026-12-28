@@ -60,11 +60,11 @@
     "blocker": "synthetic file only"
   },
   "dynamic_question_completion": {
-    "verified": false,
-    "engine": "",
-    "verified_at": "",
-    "result": "Not exercised — the qualification fixture uses fixed labelled controls, not dynamic conditional questions.",
-    "blocker": "needs a dynamic-question fixture + answer-mapping verification"
+    "verified": true,
+    "engine": "webkit, playwright_chromium",
+    "verified_at": "2026-12-25",
+    "result": "Synthetic conditional fixture tests/fixtures/forms/dynamic_questions.html (11/11 checks, both engines): conditional fields hidden before trigger and revealed + required after selecting the trigger option (visa sponsorship -> visa_type; visa_type=Other -> free-text visa_other second level; relocation -> relocate_city; source=Other -> source_other), conditional fields fillable, validate_form reflects the newly required fields, screenshot, no submission. Fixture-only evidence.",
+    "blocker": "synthetic conditional fixture only — no live portal dynamic-question run, no answer-mapping verification"
   },
   "authenticated_workflow": {
     "verified": false,
