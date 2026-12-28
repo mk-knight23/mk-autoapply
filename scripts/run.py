@@ -771,7 +771,7 @@ def run_ats(
             elif status == "skipped":
                 # Deterministic skips will not change on retry; transient-looking ones stay pending.
                 _low = reason.lower()
-                if not any(tok in _low for tok in ("captcha", "timeout", "closed", "network", "rate limit", "try again")):
+                if not any(tok in _low for tok in ("captcha", "timeout", "closed", "network", "rate limit", "try again", "reservation")):
                     state.mark_completed("ats", job_id)
             print(
                 f"[ATS sent={counts['submitted']} skip={counts['skipped']} dry={counts['dry_run']}] "

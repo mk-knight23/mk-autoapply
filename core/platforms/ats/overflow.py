@@ -7,7 +7,9 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from core.common import page_recovery
 from core.common.company_guard import guard_reason as company_guard_reason
+from core.verification import reservations
 from core.common.logger import get_logger
 from core.common.resumes import select_resume_for_job
 from core.direct.ats import detect_ats
@@ -109,6 +111,16 @@ def apply_overflow_item(
     job_profile = dict(profile or {})
     job_profile["resumePath"] = select_resume_for_job(title, job_profile)
 
+    # Candidate-scoped durable reservation: stops two workers from submitting the same
+    # posting and never re-claims a job whose submission may have reached the employer.
+    candidate_id = str(job_profile.get("candidateId") or job_profile.get("candidate_id") or "").strip()
+    job_key = f"ats:{item.get('id') or url}"
+    claimed, claim_reason = reservations.claim_for_run(
+        candidate_id=candidate_id, job_key=job_key, platform="ats"
+    )
+    if not claimed:
+        return {"status": "skipped", "reason": f"reservation_held: {claim_reason}", "url": url}
+
     driver = _ATS_DRIVERS.get(ats_type)
     if not driver:
         if ats_type == "other":
@@ -124,13 +136,16 @@ def apply_overflow_item(
                     answers_path=answers_path,
                 )
                 if direct_res.get("status") not in ("skipped",) or not str(direct_res.get("reason", "")).startswith("unsupported_ats_"):
+                    _finish_reservation(candidate_id, job_key, direct_res)
                     return direct_res
             except Exception as exc:
                 logger.warning("generic direct apply failed (%s): %s", url, str(exc).splitlines()[0][:120])
-        return {"status": "skipped", "reason": f"unsupported_ats_{ats_type}", "url": url}
+        result = {"status": "skipped", "reason": f"unsupported_ats_{ats_type}", "url": url}
+        _finish_reservation(candidate_id, job_key, result)
+        return result
 
     try:
-        return driver.apply_to_job(
+        result = driver.apply_to_job(
             page=page,
             job_url=url,
             answer_bank=answer_bank,
@@ -140,8 +155,19 @@ def apply_overflow_item(
             job_title=title,
             company=company,
         )
+        _finish_reservation(candidate_id, job_key, result)
+        return result
     except Exception as exc:
         _msg = str(exc)
+        # A lost page/browser is infrastructure, not an application failure: propagating it
+        # lets the caller stop the batch and leave the item pending. Swallowing it here
+        # produced ~1,100 "Page.goto: Target page... has been closed" failed rows.
+        if page_recovery.is_closed_error(exc):
+            reservations.finish_for_run(
+                candidate_id=candidate_id, job_key=job_key,
+                new_state=reservations.FAILED_RECOVERABLE, reason="page_closed_pre_submit",
+            )
+            raise
         if any(
             tok in _msg
             for tok in (
@@ -154,6 +180,26 @@ def apply_overflow_item(
             # Dead employer domain — the posting is gone, not the form.  Record a deterministic
             # skip (no retry, row completes) instead of failing and re-trying for days.
             logger.warning("ATS overflow dead domain (%s): %s", url, _msg.splitlines()[0][:120])
-            return {"status": "skipped", "reason": "expired_posting: domain_unreachable", "url": url}
+            result = {"status": "skipped", "reason": "expired_posting: domain_unreachable", "url": url}
+            _finish_reservation(candidate_id, job_key, result)
+            return result
         logger.error("ATS overflow apply failed (%s): %s", url, exc)
-        return {"status": "failed", "reason": str(exc), "url": url}
+        result = {"status": "failed", "reason": str(exc), "url": url}
+        _finish_reservation(candidate_id, job_key, result)
+        return result
+
+
+def _finish_reservation(candidate_id: str, job_key: str, result: dict[str, Any]) -> None:
+    """Record the driver outcome in the durable reservation (best-effort, never raises)."""
+    try:
+        status = str(result.get("status") or "")
+        reason = str(result.get("reason") or "")
+        reservations.finish_for_run(
+            candidate_id=candidate_id,
+            job_key=job_key,
+            new_state=reservations.outcome_to_state(status, reason),
+            reason=reason,
+            evidence=str(result.get("application_id") or ""),
+        )
+    except Exception:
+        pass

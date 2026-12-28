@@ -1,5 +1,48 @@
 ## [Unreleased]
 
+## [1.0.46] — 2026-12-28
+
+Conversion intelligence, answer provenance and durable application reservations
+(master engineering upgrade wave 1–5; live runtime untouched, campaign still STOPped).
+
+- **Failure taxonomy** (`core/common/failure_taxonomy.py`): one classification table for
+  every ledger `(status, reason)` → bucket (legit exclusion / ineligible / policy dedupe /
+  ambiguous submission / technical failure / routing gap / answer gap / external limit),
+  recoverability tier, outcome vocabulary and owning engineering area. Ambiguous outcomes
+  are never recoverable; expired domains are never retried.
+- **Conversion analysis tool** (`scripts/ops/conversion_analysis.py`): dedupes `applications.csv`
+  ledgers by `platform:job_id` (URL fallback), builds the funnel, ATS-provider mix from job
+  URLs, per-platform/candidate/month breakdowns, top-50 cause ranking and a prioritized
+  recovery backlog (markdown or `--json`). Measured 2026-12-28: 85,907 rows → 16,476 unique
+  jobs → 4,920 attempted → 3,440 submitted, 1,389 unknown-submission, 3,228 recoverable.
+- **Answer gap diagnostics** (`scripts/ops/answer_gap_diagnose.py`): runs the current resolver
+  over historical gap labels (OK/MISS only, no answer values printed) — 32/40 top labels
+  already resolve after the earlier rule waves.
+- **Answer provenance + question intents** (`core/common/answer_provenance.py`,
+  `scripts/ops/answer_provenance_report.py`): ~45 intent equivalence classes, salted-hash-only
+  provenance manifest (candidate, intent, source, approval status, scope, confidence,
+  profile version) and per-intent unlock estimates. Live MK-0001: 667 approved records,
+  262 missing (protected EEO items), no safe intent gap left to fill.
+- **Durable reservations** (`core/verification/reservations.py`,
+  `scripts/ops/reservation_admin.py`): SQLite-WAL store keyed `(candidate_id, job_key)` with the
+  14-state lifecycle, lease takeover for pre-submission rows only, post-submit rows never
+  re-claimable, per-transition events, fail-open runner helpers. Enabled by
+  `MK_APPLICATION_RESERVATIONS=1`; wired into `core/platforms/ats/overflow.apply_overflow_item`
+  (claim → apply → finish, release on closed-target) and `reservation_held:` skips stay pending
+  in `scripts/run.py`.
+- **ZipRecruiter modal repair**: ARIA combobox fields are now repairable
+  (`_zr_is_combobox_field` / `_zr_pick_combobox_option` — click, wait for listbox, type-to-filter
+  fallback, `_option_matches` selection), modal field snapshot walks
+  `aria-labelledby`/`fieldset > legend`/nearest block text, and unlabelled fields are named
+  (`unanswered_required_question: field <name>`) instead of collapsing to the opaque
+  `custom_modal_fields` (2,179 historical skips).
+- **ATS overflow reliability**: a closed page/browser (`TargetClosedError`,
+  `Target page … has been closed`) now propagates to the batch loop so the item stays pending,
+  instead of being swallowed as a per-item `failed` row (~1,128 historical rows).
+- Tests: +50 (10 ZipRecruiter combobox incl. a Playwright fixture gated by
+  `MK_BROWSER_TESTS=1`, 14 taxonomy/conversion, 15 reservations incl. an 8-thread race,
+  11 provenance). Full suite: 963 OK, 26 skipped.
+
 ## [1.0.45] — 2026-12-28
 
 Post-v1.0.44 follow-ups: tab-registry growth bound (closed records pruned to the newest 200 in

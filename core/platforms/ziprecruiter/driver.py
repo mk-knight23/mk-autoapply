@@ -341,6 +341,31 @@ def _zr_modal_candidate_fields(fields: list[dict[str, Any]]) -> list[tuple[int, 
     return required or unfilled
 
 
+def _zr_modal_field_descriptor(field: dict[str, Any]) -> str:
+    """Human-triageable name for a field that has no visible label.
+
+    Historic rows all collapsed to the bare code ``custom_modal_fields`` because a
+    label-less field was dropped from ``unresolved`` entirely.  Naming the field by
+    its ``name``/``id``/``aria-label`` keeps the skip reason diagnosable.
+    """
+    for key in ("label", "aria_label", "placeholder", "name", "id"):
+        val = re.sub(r"\s+", " ", str(field.get(key) or "")).strip().strip("*").strip()
+        if val and val.lower() not in _ZR_COMBO_PLACEHOLDERS:
+            return val[:90]
+    return ""
+
+
+def _zr_is_combobox_field(field: dict[str, Any]) -> bool:
+    """True for ARIA combobox triggers (``<button role=combobox>`` or ``aria-haspopup``)."""
+    tag = str(field.get("tag") or "").lower()
+    ftype = str(field.get("type") or "").lower()
+    role = str(field.get("role") or "").lower()
+    haspopup = str(field.get("haspopup") or "").lower()
+    if ftype == "combobox" or role == "combobox":
+        return True
+    return tag == "button" and haspopup in {"listbox", "menu", "true"}
+
+
 def zr_modal_repair_plan(
     fields: list[dict[str, Any]],
     answer_bank: dict[str, str],
@@ -352,7 +377,10 @@ def zr_modal_repair_plan(
 
     ``repairs`` is ``[(field_index, label, answer)]`` for fields the shared resolver can
     answer deterministically; ``unresolved_labels`` names the fields that still block the
-    modal so the skip reason can carry a real question label.
+    modal so the skip reason can carry a real question label.  ARIA combobox triggers are
+    repairable: the apply pass opens the menu and selects the matching option, which is
+    how screening dropdowns ("Are you authorized to work…?", "Highest level of
+    education") used to stall the modal as an unanswerable ``custom_modal_fields`` skip.
     """
     prof = profile or {}
     repairs: list[tuple[int, str, str]] = []
@@ -361,24 +389,124 @@ def zr_modal_repair_plan(
         label = re.sub(r"\s+", " ", str(field.get("label") or "")).strip()
         label = label.strip("*").strip()
         if not label:
+            label = str(field.get("aria_label") or "").strip().strip("*").strip()
+        if not label:
             continue
         tag = str(field.get("tag") or "").lower()
-        ftype = str(field.get("type") or "").lower()
+        is_combo = _zr_is_combobox_field(field)
         ans = _zr_resolve_modal_label(label, answer_bank, prof, company=company, job_title=job_title)
-        if not ans or tag == "button" or ftype == "combobox":
+        if not ans:
+            unresolved.append(label)
+            continue
+        if tag == "button" and not is_combo:
             unresolved.append(label)
             continue
         repairs.append((idx, label, ans))
     return repairs, unresolved
 
 
-def zr_modal_unanswered_reason(unresolved_labels: list[str]) -> str:
-    """Name the first unfilled modal field label, falling back to the legacy code reason."""
+def zr_modal_unanswered_reason(
+    unresolved_labels: list[str],
+    fields: list[dict[str, Any]] | None = None,
+) -> str:
+    """Name the first unfilled modal field label, falling back to the legacy code reason.
+
+    When no labelled field was unresolved (the old opaque ``custom_modal_fields`` case),
+    the first unfilled field is named by its ``name``/``id``/``aria-label`` so the skip
+    reason can be triaged instead of collapsing every modal into one code.
+    """
     for label in unresolved_labels or []:
         clean = re.sub(r"\s+", " ", str(label or "")).strip().strip("*").strip()
         if clean:
             return f"unanswered_required_question: {clean[:90]}"
+    if fields:
+        for _idx, field in _zr_modal_candidate_fields(list(fields)):
+            hint = _zr_modal_field_descriptor(field)
+            if hint:
+                return f"unanswered_required_question: field {hint[:80]}"
     return "unanswered_required_question: custom_modal_fields"
+
+
+def _zr_visible_options(page: Any) -> Any:
+    """Visible option locator for an open ARIA listbox/menu."""
+    return page.locator(
+        '[role="listbox"] [role="option"]:visible, '
+        '[role="listbox"] li:visible, '
+        '[role="option"]:visible, '
+        '[role="menuitem"]:visible'
+    )
+
+
+def _zr_pick_combobox_option(target: Any, page: Any, answer: str) -> bool:
+    """Open a combobox trigger and click the option that matches ``answer``.
+
+    Works for the Radix-style menus ZipRecruiter renders (click to open, options in a
+    portal) and for searchable selects (options only render after typing).  Returns
+    True only when an option was actually clicked.
+    """
+    if page is None:
+        return False
+    ans_low = (answer or "").strip().lower()
+    if not ans_low:
+        return False
+    try:
+        target.scroll_into_view_if_needed(timeout=2000)
+    except Exception:
+        pass
+    try:
+        target.click(timeout=2500, force=True)
+    except Exception:
+        return False
+    try:
+        page.wait_for_timeout(400)
+        try:
+            if not (target.get_attribute("aria-expanded", timeout=800) or "") == "true":
+                for key in ("ArrowDown", "Space"):
+                    try:
+                        target.focus()
+                        page.keyboard.press(key)
+                    except Exception:
+                        break
+                    page.wait_for_timeout(250)
+                    if (target.get_attribute("aria-expanded", timeout=800) or "") == "true":
+                        break
+        except Exception:
+            pass
+        opts = _zr_visible_options(page)
+        for _attempt in range(4):
+            if opts.count() > 0:
+                break
+            page.wait_for_timeout(400)
+            opts = _zr_visible_options(page)
+        if opts.count() == 0:
+            # Searchable select: the list renders only after typing a filter.
+            try:
+                page.keyboard.type(answer[:40], delay=15)
+                page.wait_for_timeout(400)
+                opts = _zr_visible_options(page)
+            except Exception:
+                pass
+        for j in range(min(opts.count(), 120)):
+            opt_el = opts.nth(j)
+            try:
+                opt_txt = (opt_el.inner_text() or "").strip().lower()
+            except Exception:
+                continue
+            if opt_txt and _option_matches(opt_txt, ans_low):
+                try:
+                    opt_el.scroll_into_view_if_needed(timeout=1500)
+                    opt_el.click(timeout=2500)
+                    page.wait_for_timeout(200)
+                    return True
+                except Exception:
+                    continue
+        try:
+            page.keyboard.press("Escape")
+        except Exception:
+            pass
+        return False
+    except Exception:
+        return False
 
 
 def _zr_apply_modal_repairs(
@@ -388,6 +516,7 @@ def _zr_apply_modal_repairs(
 ) -> int:
     """Fill repaired modal fields via real DOM interactions; return how many stuck."""
     applied = 0
+    modal_page = getattr(modal, "page", None)
     for idx, label, ans in repairs:
         field = fields[idx] if 0 <= idx < len(fields) and isinstance(fields[idx], dict) else {}
         tag = str(field.get("tag") or "").lower()
@@ -395,6 +524,11 @@ def _zr_apply_modal_repairs(
         try:
             target = modal.locator(f'[data-zr-repair="{idx}"]').first
             if target.count() == 0:
+                continue
+            if _zr_is_combobox_field(field):
+                page_ref = modal_page if modal_page is not None else getattr(target, "page", None)
+                if _zr_pick_combobox_option(target, page_ref, ans):
+                    applied += 1
                 continue
             if tag == "select":
                 ok = False
@@ -1290,19 +1424,44 @@ def _submit_opened_modal_or_verify(
                         """(m) => {
                           const vis = el => { const r = el.getBoundingClientRect();
                             return r.width > 0 && r.height > 0; };
+                          const clean = s => (s || '').replace(/\\s+/g, ' ').trim();
+                          const labelFor = el => {
+                            const direct = el.closest('label')?.innerText
+                              || (el.id && m.querySelector(`label[for="${el.id}"]`)?.innerText)
+                              || el.getAttribute('aria-label') || '';
+                            if (direct && clean(direct)) return direct;
+                            const lb = el.getAttribute('aria-labelledby');
+                            if (lb) {
+                              const t = lb.split(/\\s+/).map(id => clean(m.getElementById(id)?.innerText)).filter(Boolean).join(' ');
+                              if (t) return t;
+                            }
+                            const fs = el.closest('fieldset');
+                            if (fs && fs.querySelector('legend')) return clean(fs.querySelector('legend').innerText);
+                            // The question text usually sits in the nearest block that also
+                            // holds the control; historic rows skipped label-less fields as the
+                            // opaque "custom_modal_fields", so walk up a few levels first.
+                            let p = el.parentElement;
+                            for (let depth = 0; depth < 4 && p; depth++, p = p.parentElement) {
+                              const t = clean(p.innerText || p.textContent);
+                              if (t && t.length <= 160) return t;
+                            }
+                            return el.getAttribute('placeholder') || '';
+                          };
                           const out = [];
                           let idx = 0;
                           for (const el of m.querySelectorAll('input, select, textarea, [role="combobox"], button[aria-haspopup]')) {
                             if (!vis(el)) continue;
-                            const lbl = el.closest('label')?.innerText
-                              || (el.id && m.querySelector(`label[for="${el.id}"]`)?.innerText)
-                              || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '';
+                            const lbl = labelFor(el) || '';
                             try { el.setAttribute('data-zr-repair', String(idx)); } catch (e) {}
                             out.push({
                               idx,
                               tag: el.tagName, type: el.type || el.getAttribute('role') || '',
                               name: el.name || '', id: el.id || '',
-                              label: (lbl || '').trim().slice(0, 90),
+                              label: clean(lbl).slice(0, 140),
+                              aria_label: (el.getAttribute('aria-label') || '').slice(0, 140),
+                              role: el.getAttribute('role') || '',
+                              haspopup: el.getAttribute('aria-haspopup') || '',
+                              placeholder: el.getAttribute('placeholder') || '',
                               required: el.required === true || el.getAttribute('aria-required') === 'true',
                               value: (el.value || el.innerText || '').trim().slice(0, 40),
                             });
@@ -1344,7 +1503,7 @@ def _submit_opened_modal_or_verify(
                 _close_any_modal(page)
                 return {
                     "status": "skipped",
-                    "reason": zr_modal_unanswered_reason(unresolved),
+                    "reason": zr_modal_unanswered_reason(unresolved, fields),
                     "application_id": "",
                     "url": job_url,
                 }
