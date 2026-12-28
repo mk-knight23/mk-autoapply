@@ -1,5 +1,54 @@
 ## [Unreleased]
 
+## [1.0.47] — 2026-12-28
+
+Careers by Musharraf — production registration activation (Phase 2). Public website
+registration now persists to durable cloud storage, has a private operator inbox, and
+imports into local candidate workspaces. Live automation remains STOPped.
+
+- **Production intake API** (`careers-web/api/intake/{index,health}.js`,
+  `careers-web/server/lib/`): `GET /api/intake/health`, `POST /api/intake` on Vercel
+  Functions. Validation mirrors the local intake server (email, phone, consent, years,
+  work arrangement, résumé type/size/magic bytes). Idempotent via `submission_id` and
+  normalised-email markers written with `allowOverwrite:false`; duplicates return 409 with
+  the original reference. 20/h per-IP rate limit, request correlation ids, structured
+  privacy-safe logs. Storage failure returns 503 and never reports success.
+- **Direct-to-private-storage uploads** (`POST /api/intake {action:"upload-url"}`): short-lived
+  presigned PUT for résumés above the 2.5 MB inline limit (up to 5 MB — Vercel's 4.5 MB body
+  cap makes 5 MB base64 impossible inline). Uploaded objects are re-verified server-side
+  (existence, size, content type, PDF/DOCX magic bytes) before a registration is accepted.
+  The web form uses the direct path with upload progress and falls back to base64 for small files.
+- **Durable store** (`server/lib/blobstore.js`): private Vercel Blob store `mk-careers-intake`
+  (access: private) — records, private résumés, index markers, outcomes. Fresh reads
+  (`useCache:false`), `cacheControlMaxAge:0` for mutable JSON, ETag `ifMatch` optimistic
+  concurrency with retry (fixes a lost-update observed in testing), truncated-history cap,
+  orphan-upload cleanup, deletion helper.
+- **Operator inbox** (`/ops`, `src/pages/Ops.jsx`, `api/operator.js`): token → HttpOnly
+  session cookie (HMAC, 12 h; no token in URLs), nine status views, detail panel (all fields,
+  consent version/time, résumé via 60-second presigned link), status changes with notes,
+  quick actions (shortlist, request missing info, ready for import), import marking,
+  manual outcome tracker (12 fields), history, deletion, `noindex` + no-store headers.
+- **Remote fetch / import** (`scripts/ops/intake_remote.py`): outbound HTTPS only —
+  `list`, `show`, `fetch` (stages record + résumé 0600; never forwards the operator token to
+  the storage host), `mark --candidate MK-000X`. `candidates.py import-intake <record.json>`
+  creates the workspace with `authorization_status=pending`, `liveApplyAllowed=false`,
+  `schedule.enabled=false`, `mode=dry_run`, and is idempotent on `intakeRef`.
+- **Confirmation email** (`server/lib/email.js`): Resend-ready transactional email (first
+  name, reference, next steps, support contact, privacy link; no résumé attached). Without
+  `RESEND_API_KEY`/`EMAIL_FROM` it records `email_confirmation.status="pending"` and the
+  inbox shows it.
+- **Support address verified**: `hello@careers.mkazi.live` does not exist (Google Workspace
+  RCPT 550); the website now uses the deliverable `musharraf@mkazi.live` everywhere,
+  configurable via `VITE_SUPPORT_EMAIL` / `CAREERS_SUPPORT_EMAIL`.
+- **Prepared Supabase path**: `supabase/migrations/0001_candidate_intake.sql` (11 tables,
+  RLS with no public policies, private `candidate-documents` bucket, retention helper) and
+  `supabase/README.md` connection steps; adapter not written (no credentials available).
+- **Docs**: `docs/CAREERS-PRODUCTION.md` (architecture, API contract, env vars, operator
+  workflow, retention, costs, domain plan).
+- **Tests**: `careers-web/server/tests/api.test.mjs` (12 node tests), `tests/test_intake_remote.py`
+  (4), plus 26 live API checks and 12 browser checks run against `vercel dev` + the real
+  private Blob store (synthetic candidates only).
+
 ## [1.0.46] — 2026-12-28
 
 Conversion intelligence, answer provenance and durable application reservations

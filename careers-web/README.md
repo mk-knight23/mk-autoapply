@@ -30,6 +30,24 @@ CAREERS_INTAKE_DIR=$HOME/.mk-careers-intake \
   .venv/bin/python scripts/ops/candidates.py --data-dir $HOME/mk-autoapply-data import-intake MK-C-XXXXXX
 ```
 
+
+## Production backend (v1.0.47)
+
+The site is deployed at https://mk-careers.vercel.app as a static SPA **plus Vercel Functions**
+in `api/` (`intake/` and `operator.js`), backed by the private Vercel Blob store
+`mk-careers-intake`. Full operational notes: `../docs/CAREERS-PRODUCTION.md`.
+
+- `GET /api/intake/health` → storage/email readiness; `POST /api/intake` → registration;
+  `POST /api/intake {action:"upload-url"}` → presigned PUT for résumés > 2.5 MB (up to 5 MB).
+- Operator inbox: **https://mk-careers.vercel.app/ops** — sign in with the operator token
+  (kept in `~/.mk-careers/operator-token.txt`, 0600; also `CAREERS_OPERATOR_TOKEN` in Vercel).
+  Session is an HttpOnly cookie; the token is never put in a URL.
+- Local run against the real backend: `vercel dev --listen 8820` (uses `.env.local`), then
+  `CAREERS_API_ORIGIN=http://127.0.0.1:8820 npx vite --bypass-lock`.
+- Tests: `node --test server/tests/` (API handlers, in-memory store) · `npm run build`.
+- Env vars (Vercel, all environments): `BLOB_READ_WRITE_TOKEN` (auto), `CAREERS_OPERATOR_TOKEN`,
+  `CAREERS_SUPPORT_EMAIL`; optional `RESEND_API_KEY` + `EMAIL_FROM` for confirmation email.
+
 ## Routes
 `/` · `/how-it-works` · `/services` · `/about` · `/apply` · `/faq` · `/privacy` · `/terms` · `/contact`
 · `/registration-success` — plus two clearly labelled sample-data previews: `/candidate-preview`, `/admin-preview`.
@@ -47,8 +65,10 @@ PLAYWRIGHT_BROWSERS_PATH=$HOME/.mk-autoapply-eval/browsers \
 + how the UI UX Pro Max output was reconciled with the brief), `design-system/design-system/mk-careers/`
 (generated system + page overrides).
 
-## Deployment (prepared, not executed)
-`vercel.json` sets SPA rewrites + security headers for a static Vercel deploy of `dist/`. The intake
-API must run as a server-side endpoint with `CAREERS_ADMIN_TOKEN` and `CAREERS_DATA_DIR` set in the
-host environment (never in the browser bundle). Do **not** deploy the operator console or the local
-automation; DNS (`careers.mkazi.live`) is not changed by this repo.
+## Deployment
+
+`vercel.json` sets SPA rewrites + security headers. Project `mk-careers`
+(team `mkknights-projects`), root directory `careers-web`, production branch `main`
+(any push to `main` deploys to production — use a branch + preview for changes).
+Custom domain `careers.mkazi.live` is not connected (needs a CNAME at the DNS provider,
+see `../docs/CAREERS-PRODUCTION.md`).

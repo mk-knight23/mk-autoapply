@@ -414,3 +414,38 @@ table.data .num { text-align: right; white-space: nowrap; }
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
   .btn:hover { transform: none; }
 }
+
+/* ---- Operator intake console (/ops) ---- */
+.ref {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+  letter-spacing: 0.02em;
+  background: var(--champagne-soft);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+.ops-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 14px; }
+.chipbtn {
+  border: 1px solid var(--line-strong);
+  background: var(--pearl);
+  color: var(--ink-2);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 36px;
+}
+.chipbtn:hover { border-color: var(--gold-ink); color: var(--ink); }
+.chipbtn[aria-selected='true'] { background: var(--ink); color: var(--ivory); border-color: var(--ink); }
+.ops-grid { display: grid; grid-template-columns: 1.25fr 0.95fr; gap: 20px; align-items: start; }
+.ops-grid > * { min-width: 0; }
+.kv { display: grid; grid-template-columns: 96px 1fr; gap: 4px 12px; margin: 12px 0 0; font-size: 0.86rem; }
+.kv dt { color: var(--ink-2); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 1024px) { .ops-grid { grid-template-columns: 1fr; } }

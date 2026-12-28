@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, FileUp, ShieldCheck, X } from 'lucide-react'
 import { Link, useRouter } from '../router.jsx'
+import { SUPPORT_EMAIL, INLINE_UPLOAD_LIMIT, MAX_RESUME_BYTES } from '../config.js'
 
 const STEPS = ['Personal', 'Career', 'Profile', 'Review']
 
@@ -26,7 +27,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const URL_RE = /^https?:\/\/[^\s]+\.[^\s]+$/i
 const ALLOWED_TYPES = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']
 const ALLOWED_EXT = /\.(pdf|docx)$/i
-const MAX_BYTES = 5 * 1024 * 1024
+const MAX_BYTES = MAX_RESUME_BYTES
 
 function validateStep(step, data) {
   const errors = {}
@@ -86,6 +87,24 @@ function FieldError({ id, children }) {
   )
 }
 
+
+function putWithProgress(url, file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('PUT', url)
+    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream')
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100))
+    }
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve()
+      else reject(new Error(`Résumé upload failed (HTTP ${xhr.status}). Please try again.`))
+    }
+    xhr.onerror = () => reject(new Error('Résumé upload failed — check your connection and try again.'))
+    xhr.send(file)
+  })
+}
+
 export default function Apply() {
   const { navigate } = useRouter()
   const [step, setStep] = useState(0)
@@ -97,6 +116,7 @@ export default function Apply() {
   const [submitError, setSubmitError] = useState('')
   const [done, setDone] = useState(null)
   const [apiAvailable, setApiAvailable] = useState(null)
+  const [directUpload, setDirectUpload] = useState(false)
   const summaryRef = useRef(null)
   const firstFieldRef = useRef(null)
 
@@ -177,7 +197,7 @@ export default function Apply() {
     const timer = setTimeout(() => ctrl.abort(), 4000)
     fetch('/api/intake/health', { signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (!cancelled) setApiAvailable(Boolean(d && d.ok)) })
+      .then((d) => { if (!cancelled) { setApiAvailable(Boolean(d && d.ok)); setDirectUpload(Boolean(d && d.direct_upload)) } })
       .catch(() => { if (!cancelled) setApiAvailable(false) })
       .finally(() => clearTimeout(timer))
     return () => { cancelled = true; clearTimeout(timer); ctrl.abort() }
@@ -208,20 +228,56 @@ export default function Apply() {
     setSubmitError('')
     setProgress(5)
     try {
-      // Read the résumé into base64 with readable progress before posting.
-      const base64 = await new Promise((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onprogress = (ev) => {
-          if (ev.lengthComputable) setProgress(Math.min(60, Math.round((ev.loaded / ev.total) * 55) + 5))
+      // Résumé: direct-to-private-storage upload when the API offers it (supports files up
+      // to 5 MB, above the inline JSON limit), otherwise inline base64 for small files.
+      let resumePayload = null
+      if (directUpload) {
+        const grantRes = await fetch('/api/intake', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'upload-url', filename: data.resumeFile.name, size: data.resumeFile.size, content_type: data.resumeFile.type || '' }),
+        })
+        let grant = null
+        try {
+          grant = await grantRes.json()
+        } catch {
+          grant = null
         }
-        reader.onload = () => {
-          const s = String(reader.result || '')
-          resolve(s.includes(',') ? s.split(',')[1] : s)
+        if (grantRes.ok && grant?.ok) {
+          setProgress(10)
+          await putWithProgress(grant.upload_url, data.resumeFile, (pct) => setProgress(10 + Math.round(pct * 0.7)))
+          resumePayload = {
+            filename: data.resumeFile.name,
+            content_type: data.resumeFile.type || grant.content_type,
+            size: data.resumeFile.size,
+            pathname: grant.pathname,
+          }
+        } else if (data.resumeFile.size > INLINE_UPLOAD_LIMIT) {
+          throw new Error(grant?.error || 'Résumé upload is unavailable right now. Please try again in a moment.')
         }
-        reader.onerror = () => reject(new Error('Could not read the résumé file.'))
-        reader.readAsDataURL(data.resumeFile)
-      })
-      setProgress(65)
+      }
+      if (!resumePayload) {
+        // Read the résumé into base64 with readable progress before posting.
+        const base64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onprogress = (ev) => {
+            if (ev.lengthComputable) setProgress(Math.min(60, Math.round((ev.loaded / ev.total) * 55) + 5))
+          }
+          reader.onload = () => {
+            const s = String(reader.result || '')
+            resolve(s.includes(',') ? s.split(',')[1] : s)
+          }
+          reader.onerror = () => reject(new Error('Could not read the résumé file.'))
+          reader.readAsDataURL(data.resumeFile)
+        })
+        resumePayload = {
+          filename: data.resumeFile.name,
+          content_type: data.resumeFile.type || (ALLOWED_EXT.test(data.resumeFile.name) ? 'application/pdf' : ''),
+          size: data.resumeFile.size,
+          base64,
+        }
+      }
+      setProgress(85)
       const payload = {
         submission_id: submissionId,
         full_name: data.fullName.trim(),
@@ -239,12 +295,7 @@ export default function Apply() {
         portfolio: data.portfolio.trim(),
         consent: Boolean(data.consent),
         consent_version: 'privacy-2026-12-28',
-        resume: {
-          filename: data.resumeFile.name,
-          content_type: data.resumeFile.type || (ALLOWED_EXT.test(data.resumeFile.name) ? 'application/pdf' : ''),
-          size: data.resumeFile.size,
-          base64,
-        },
+        resume: resumePayload,
       }
       const res = await fetch('/api/intake', {
         method: 'POST',
@@ -267,7 +318,7 @@ export default function Apply() {
       if (!res.ok || !body?.ok) {
         if ([404, 405, 501, 502, 503].includes(res.status)) {
           throw new Error(
-            'Registration is not connected on this deployment yet. Please email hello@careers.mkazi.live and we will register you by hand.',
+            `Registration is not connected on this deployment yet. Please email ${SUPPORT_EMAIL} and we will register you by hand.`,
           )
         }
         throw new Error(body?.error || `The server could not accept the registration (HTTP ${res.status}).`)
@@ -363,7 +414,7 @@ export default function Apply() {
             {apiAvailable === false && (
               <div className="alert alert--info" role="status" style={{ marginBottom: 16 }}>
                 This is a preview deployment: online registration is not connected yet. Email{' '}
-                <a href="mailto:hello@careers.mkazi.live">hello@careers.mkazi.live</a> and we will add you to the waiting list by hand.
+                <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> and we will add you to the waiting list by hand.
               </div>
             )}
 

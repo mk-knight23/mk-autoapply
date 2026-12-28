@@ -5,6 +5,7 @@ import Home from './pages/Home.jsx'
 import { HowItWorks, Services, About, Faq, Privacy, Terms, Contact } from './pages/Pages.jsx'
 import Apply from './pages/Apply.jsx'
 import { RegistrationSuccess, CandidatePreview, AdminPreview, NotFound } from './pages/Dashboards.jsx'
+import Ops from './pages/Ops.jsx'
 
 const ROUTES = {
   '/': { title: 'Careers by Musharraf — personal help for your next career move', el: Home },
@@ -19,6 +20,7 @@ const ROUTES = {
   '/registration-success': { title: 'Thank you for registering — Careers by Musharraf', el: RegistrationSuccess },
   '/candidate-preview': { title: 'Candidate dashboard (preview) — Careers by Musharraf', el: CandidatePreview },
   '/admin-preview': { title: 'Operator console (preview) — Careers by Musharraf', el: AdminPreview },
+  '/ops': { title: 'Candidate intake — Careers by Musharraf', el: Ops },
 }
 
 export default function App() {

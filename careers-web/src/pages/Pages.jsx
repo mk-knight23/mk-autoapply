@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { ArrowRight, Check, Mail, ExternalLink } from 'lucide-react'
 import { Link } from '../router.jsx'
+import { SUPPORT_EMAIL } from '../config.js'
 
 export function HowItWorks() {
   const steps = [
@@ -174,7 +175,7 @@ export function About() {
             </div>
             <div className="panel" style={{ marginTop: 16 }}>
               <p className="eyebrow" style={{ marginBottom: 6 }}>Contact</p>
-              <p className="small"><Mail size={14} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-2px' }} /> hello@careers.mkazi.live</p>
+              <p className="small"><Mail size={14} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-2px' }} /> {SUPPORT_EMAIL}</p>
               <p className="small muted" style={{ marginTop: 6 }}>Replies usually within one working day.</p>
               <p style={{ marginTop: 12 }}><Link to="/contact" className="btn btn--ghost btn--sm">Send a message <ArrowRight size={14} aria-hidden="true" /></Link></p>
             </div>
@@ -193,7 +194,7 @@ const FAQS = [
   ['What if I am not selected for the pilot?', 'You will hear from me either way. If a place is not available now, I will offer the waiting list and be honest about timing.'],
   ['Can you guarantee a job or an interview?', 'No. I can promise careful work and transparent communication, not outcomes that depend on employers.'],
   ['Which countries and roles do you support?', 'Mostly technology and professional roles, remote and on-site, in India and internationally. We will confirm on the intake call whether your target market is a good fit.'],
-  ['What if I need to change or delete my data?', 'Email hello@careers.mkazi.live and it will be corrected or deleted. See the privacy notice for details.'],
+  ['What if I need to change or delete my data?', `Email ${SUPPORT_EMAIL} and it will be corrected or deleted. See the privacy notice for details.`],
 ]
 
 export function Faq() {
@@ -226,7 +227,7 @@ export function Privacy() {
         <h1>What we collect, why, and how long we keep it.</h1>
         <p className="small muted">Last updated: 28 December 2026</p>
         <h2>Who we are</h2>
-        <p>Careers by Musharraf is operated by Musharraf Kazi as an independent career assistance service. Contact: hello@careers.mkazi.live.</p>
+        <p>Careers by Musharraf is operated by Musharraf Kazi as an independent career assistance service. Contact: {SUPPORT_EMAIL}.</p>
         <h2>What we collect</h2>
         <ul>
           <li>Your name, email address, phone number, city and country.</li>
@@ -251,7 +252,7 @@ export function Privacy() {
         <h2>How long we keep it</h2>
         <p>While you are an active candidate and for up to 12 months afterwards, unless you ask us to delete it sooner. If you are not selected for the pilot, your registration is kept only while the waiting list is open.</p>
         <h2>Your rights</h2>
-        <p>You can ask for a copy of your data, ask for corrections, withdraw consent, or ask for deletion by emailing hello@careers.mkazi.live. We respond within 30 days.</p>
+        <p>You can ask for a copy of your data, ask for corrections, withdraw consent, or ask for deletion by emailing {SUPPORT_EMAIL}. We respond within 30 days.</p>
         <h2>Cookies and analytics</h2>
         <p>This website does not use advertising cookies or third-party tracking. A strictly necessary cookie may be used to keep your registration session working.</p>
       </div>
@@ -283,7 +284,7 @@ export function Terms() {
         <h2>Data</h2>
         <p>Your data is handled as described in the privacy notice. You can withdraw consent, request corrections or request deletion at any time.</p>
         <h2>Contact</h2>
-        <p>Questions about these terms: hello@careers.mkazi.live.</p>
+        <p>Questions about these terms: {SUPPORT_EMAIL}.</p>
       </div>
     </section>
   )
@@ -303,7 +304,7 @@ export function Contact() {
           </p>
           <div className="panel" style={{ marginTop: 24, maxWidth: 460 }}>
             <p className="eyebrow" style={{ marginBottom: 6 }}>Direct</p>
-            <p><Mail size={15} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-2px' }} /> hello@careers.mkazi.live</p>
+            <p><Mail size={15} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-2px' }} /> {SUPPORT_EMAIL}</p>
             <p className="small muted" style={{ marginTop: 8 }}>
               For registration, the <Link to="/apply">two-minute form</Link> is the quickest route.
             </p>
