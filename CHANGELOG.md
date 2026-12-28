@@ -1,3 +1,35 @@
+## [1.0.50] — 2026-12-29
+
+Answer-resolver correctness, ghost-tab reconciliation and a human login-window helper,
+from the first sustained multi-candidate live run.
+
+- **City fields are never answered with a country** (`core/common/form_filler.py`): when
+  the profile has no `city`, a `City` / `City*` / `Location (City)` question is now left
+  unanswered (skipped) instead of receiving `"India"`; bare `Location` / `Current location`
+  are only answered when a city exists. Regression `tests/test_city_never_country_20261228.py`.
+- **Why-this-company answer intents** (`core/common/answers.py`): a bare one-token
+  `Why <Company>?` (e.g. "Why OpenRouter?") and the phrasings `why would you like to work
+  with us`, `why do you want to work with us`, `what excites you about <X>` now map to the
+  candidate's approved why-this-company essay. Exclusion list keeps "why are you leaving",
+  "why relocate", "why salary" etc. unmatched. Tests `tests/test_answer_intents_20261228.py`.
+- **Ghost-tab reconciliation** (`scripts/ops/candidate_pool_runner.py`): between batches the
+  tidy step now closes registry records whose CDP target no longer exists (Chrome restart,
+  page closed via CDP, crash) — they permanently consumed the per-candidate tab budget and
+  made every later run fail with `tab limit reached`. `submission_pending` rows are never
+  touched; the record keeps URL and timestamps. Tidy result now reports `ghosts`.
+- **`browser_ops.py launch --login-window`**: opens the candidate's own Chrome on the Google
+  sign-in page for a human mailbox repair; hard-block findings still refuse the launch,
+  `assert_safe` is relaxed only for that window, and the registry task is marked
+  `awaiting_human_login`.
+- **Test hermeticity**: `tests/test_remediation_v1027.py` pins `MK_TAB_STATE_ROOT` to a temp
+  dir so the tab-limit assertion no longer inherits the cwd `logs/browser/tabs.json` left by
+  real runs (was failing with `limit_regular_per_candidate_3`).
+- **Live run evidence (28 Dec)**: MK-0003 live `--send` batches — 23/30 daily submissions
+  (10 during 19:44–20:31), 14 `submission_unknown` rows left pending review with no
+  evidence (never retried); queues saturated for all four candidates; MK-0002 live blocked
+  on `browser_account_mismatch`.
+- **No changes** in MK Gmail Handler this release.
+
 ## [1.0.49] — 2026-12-28
 
 Multi-candidate browser isolation, identity verification and bounded concurrency

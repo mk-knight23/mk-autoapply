@@ -32,6 +32,10 @@ class TestAuditRemediationRedGreen(unittest.TestCase):
     def test_p0_browser_get_context_honors_mk_cdp_port_env(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             os.environ["MK_CDP_PORT"] = "9231"
+            # Hermetic tab registry: without this the manager roots itself at the cwd and
+            # inherits whatever tabs.json the last real run left behind (limit flake).
+            prev_state_root = os.environ.get("MK_TAB_STATE_ROOT")
+            os.environ["MK_TAB_STATE_ROOT"] = tmp
             try:
                 fake_pw = MagicMock()
                 fake_ctx = MagicMock()
@@ -54,6 +58,10 @@ class TestAuditRemediationRedGreen(unittest.TestCase):
                 fake_pw.chromium.connect_over_cdp.assert_called_once_with("http://127.0.0.1:9231")
             finally:
                 os.environ.pop("MK_CDP_PORT", None)
+                if prev_state_root is None:
+                    os.environ.pop("MK_TAB_STATE_ROOT", None)
+                else:
+                    os.environ["MK_TAB_STATE_ROOT"] = prev_state_root
 
     def test_p0_drivers_use_candidate_csv_path_not_root_csv(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

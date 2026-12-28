@@ -49,22 +49,58 @@ def _now() -> str:
 
 
 def _tidy_tabs(data_dir: Path, candidate_id: str, port: int) -> dict:
-    """Reclaim terminal/idle tabs via TabManager policy (ownership-checked by the registry)."""
+    """Reclaim finished-batch tabs via TabManager policy (protected tabs are never closed).
+
+    Between batches the candidate's execution lock is held and no run.py is active, so an
+    unprotected ACTIVE/IDLE tab left by the previous batch cannot be in use — releasing it
+    prevents "tab limit reached" on the next batch. Protected / submission-pending /
+    manual-review tabs are left untouched.
+    """
     try:
         from core.browser.tab_manager import get_tab_manager
 
         mgr = get_tab_manager(str(data_dir), port=int(port))
-        closed = {"completed": 0, "abandoned": 0, "swept": 0}
+        closed = {"completed": 0, "abandoned": 0, "swept": 0, "reclaimed": 0}
         try:
-            closed["completed"] = int(mgr.close_completed_tabs() or 0)
+            closed["completed"] = len(mgr.close_completed_tabs() or [])
         except Exception:  # noqa: BLE001
             pass
         try:
-            closed["abandoned"] = int(mgr.close_abandoned_tabs() or 0)
+            closed["abandoned"] = len(mgr.close_abandoned_tabs() or [])
         except Exception:  # noqa: BLE001
             pass
         try:
-            closed["swept"] = int(mgr.watchdog_sweep(apply=True) or 0)
+            sweep = mgr.watchdog_sweep(apply=True) or {}
+            closed["swept"] = len(sweep.get("closed") or []) if isinstance(sweep, dict) else int(sweep or 0)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            for tab in mgr.list_tabs():
+                if str(tab.get("state") or "").upper() not in ("ACTIVE", "IDLE", "BLANK"):
+                    continue
+                if tab.get("protected") or tab.get("submission_pending") or tab.get("manual_review"):
+                    continue
+                if mgr.close_tab(str(tab.get("tab_id") or ""), reason="between_batches"):
+                    closed["reclaimed"] += 1
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            # Ghost records: the registry still counts a tab the browser no longer has a
+            # target for (Chrome restarted, page closed via CDP, crash). They permanently
+            # consume the per-candidate tab budget, so reconcile them to CLOSED. The record
+            # (URL, timestamps) is kept for audit; submission_pending rows are never touched.
+            from core.browser.tab_manager import cdp_list_targets
+
+            live_targets = {str(t.get("id")) for t in cdp_list_targets(int(port)) if isinstance(t, dict)}
+            if live_targets:
+                for tab in mgr.list_tabs():
+                    target_id = str(tab.get("target_id") or "")
+                    if not target_id or target_id in live_targets:
+                        continue
+                    if tab.get("submission_pending"):
+                        continue
+                    if mgr.close_tab(str(tab.get("tab_id") or ""), reason="ghost_target", force=True):
+                        closed["ghosts"] = int(closed.get("ghosts") or 0) + 1
         except Exception:  # noqa: BLE001
             pass
         return closed

@@ -770,11 +770,15 @@ def _resolve_field_answer(
             return f"{_state}, {_country}"
         return _state or (_country if _country and not _is_us else None)
     if low.rstrip(" *:") in {"location", "city", "location city", "current location"}:
-        return _location_full or None
+        # A city field must never be answered with just the country ("India"): when the
+        # profile has no city, leave it unanswered so the field is skipped, not mis-filled.
+        if "city" in low:
+            return _city or None
+        return (_location_full if _city else None) or None
     if any(k in low for k in ("currently live", "currently located", "city of residence", "current residence")):
-        return _location_full or None
+        return (_location_full if _city else None) or None
     if "cities are you available to work" in low or "available to work in" in low or "what cities" in low:
-        return _city or _location_full or None
+        return _city or None
     if "working location" in low or "relocate to" in low:
         return "Remote (Open to Relocation)" if _is_legacy_owner else None
     if any(k in low for k in ("what is your address", "mailing address", "home address", "street address", "street addres")) or _label_clean in {"address", "street addres"}:

@@ -105,3 +105,18 @@ cd ~/Documents/ChatGPT/MK-AutoApply/mk-autoapply-core
   benchmark therefore sets `max-age=86400`.
 - **The Playwright browser bundle lives at `~/.mk-autoapply-eval/browsers`** on this host; the
   default cache is incomplete. Set `PLAYWRIGHT_BROWSERS_PATH` for headless-ephemeral tests.
+
+## Ghost tabs and the human login window (v1.0.50)
+
+- **Ghost-tab reconciliation.** The tab registry in `logs/browser/tabs.json` can outlive the
+  pages it describes (Chrome restart, page closed via CDP, crash). Those records kept counting
+  against the per-candidate tab budget, so later runs aborted with
+  `tab limit reached (limit_regular_per_candidate_N)`. `candidate_pool_runner._tidy_tabs` now compares
+  every registry row with the live CDP target list and closes rows whose target is gone
+  (`reason="ghost_target"`, `force=True`). Rows with `submission_pending` are never touched and the
+  closed record keeps its URL and timestamps; the tidy result reports `ghosts`.
+- **Human login window.** `scripts/ops/browser_ops.py launch <MK-ID> --login-window` opens the
+  candidate's own Chrome (their port, their user-data directory) on the Google sign-in page so the
+  person can repair the mailbox session by hand. Hard-block findings (`duplicate_port`,
+  `user_data_symlink`, `cdp_owned_by_other_profile`, ...) still refuse the launch; only the
+  "not authenticated yet" check is relaxed, and the registry task is set to `awaiting_human_login`.

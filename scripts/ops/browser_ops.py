@@ -266,21 +266,35 @@ def _ownership_verified(reg: BrowserProfileRegistry, cid: str) -> tuple[int | No
     return pid, "ok"
 
 
+_HARD_BLOCK_CODES = (
+    "suspended", "duplicate_port", "duplicate_user_data_dir", "non_owner_default_port",
+    "owner_profile_conflict", "user_data_symlink", "cdp_owned_by_other_profile", "pid_process_mismatch",
+)
+
+
 def cmd_launch(args) -> int:
     from core.common.browser import ensure_chrome_open
 
     reg = _registry(args)
     cid = args.candidate_id
-    row = reg.assert_safe(cid) if cid != OWNER_CANDIDATE_ID else reg.get(cid)
+    row = reg.get(cid)
     if not row:
         print(f"unknown candidate {cid}", file=sys.stderr)
         return 2
+    hard = [f for f in reg.blocking_findings(cid) if f.code in _HARD_BLOCK_CODES]
+    if hard:
+        print(f"refusing launch for {cid}: " + ", ".join(f.code for f in hard), file=sys.stderr)
+        return 2
+    if not args.login_window:
+        reg.assert_safe(cid)
     port = int(row["cdp_port"])
-    launched = ensure_chrome_open(profile_dir=row["user_data_directory"], port=port)
-    reg.record_runtime(cid, status="running")
+    initial = "https://accounts.google.com/" if args.login_window else None
+    launched = ensure_chrome_open(profile_dir=row["user_data_directory"], port=port, initial_url=initial)
+    reg.record_runtime(cid, status="running", task="awaiting_human_login" if args.login_window else (row.get("current_task") or ""))
     if launched:
         reg.bump(cid, restart_count=1)
-    print(json.dumps({"candidate_id": cid, "port": port, "launched": bool(launched), "pid": _ownership_verified(reg, cid)[0]}))
+    print(json.dumps({"candidate_id": cid, "port": port, "launched": bool(launched),
+                      "login_window": bool(args.login_window), "pid": _ownership_verified(reg, cid)[0]}))
     return 0
 
 
@@ -508,6 +522,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("pool").set_defaults(func=cmd_pool)
     p = sub.add_parser("launch")
     p.add_argument("candidate_id")
+    p.add_argument("--login-window", action="store_true",
+                   help="open the candidate's browser on the Google sign-in page for a human to fix the mailbox session")
     p.set_defaults(func=cmd_launch)
     p = sub.add_parser("stop")
     p.add_argument("candidate_id")

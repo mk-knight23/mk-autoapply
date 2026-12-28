@@ -27,6 +27,16 @@ _FUZZY_TOPIC_GUARDS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
 # Only returns a value when the canonical key itself is present and non-empty in `answers`.
 _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
     (
+        # "Why <Company>?" — a bare one-token "why X" question (normalised: "why openrouter")
+        # is the standard why-this-company essay. Multi-word questions ("why are you leaving",
+        # "why do you want to relocate") never match, and explicitly excluded topics never do.
+        re.compile(
+            r"^why\s+(?!(?:now|this|that|do|did|is|are|would|can|could|should|not|relocat|leav|resign|"
+            r"quit|gap|chang|salary|remot|onsite|hybrid|look|interest|apply)\b)[a-z0-9][a-z0-9&.]{1,24}$"
+        ),
+        ("Why do you want to work here?",),
+    ),
+    (
         re.compile(r"\b(hourly rate|per hour|/hr|w2 rate)\b", re.I),
         ("Expected hourly rate on W2?", "Expected Hourly Rate"),
     ),
@@ -511,7 +521,7 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ("Are you excited to be in-person in New York City 5 days a week?",),
     ),
     (
-        re.compile(r"\b(what is it about .* made you apply|what made you apply|why are you applying|what about this role.*aligns|aligns with what you re looking for|what interests you about (?:working|this)|made you want to join|caught your attention|what attracted you|why do you want to join|why this role|why n8n)", re.I),
+        re.compile(r"\b(what is it about .* made you apply|what made you apply|why are you applying|what about this role.*aligns|aligns with what you re looking for|what interests you about (?:working|this)|made you want to join|caught your attention|what attracted you|why do you want to join|why this role|why n8n|why (?:would|do) you (?:like|want) to (?:work|join)|what excites you about)", re.I),
         ("What interests you about working for this company?", "Why do you want to work here?"),
     ),
     (
