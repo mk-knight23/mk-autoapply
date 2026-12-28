@@ -47,3 +47,5 @@ web/dist/
 .wxt-output/
 # runtime locks
 queue/*.lock
+careers-web/dist/
+careers-web/node_modules/

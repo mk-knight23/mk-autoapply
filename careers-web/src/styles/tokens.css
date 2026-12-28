@@ -1,0 +1,123 @@
+/* Careers by Musharraf — design tokens (Golden Glass, bright)
+   Authored 2026-12-28. Direction: Champagne editorial type + restrained glass + pearl clarity.
+   Contrast rule: brand gold #D4AF37 is never used for text on light surfaces;
+   gold-ink #896519 is the smallest text-safe gold. */
+:root {
+  /* Brand */
+  --gold: #D4AF37;
+  --gold-soft: #E4C761;
+  --gold-ink: #896519;
+  --bronze: #684A12;
+  --champagne: #F4E7BE;
+  --champagne-soft: #FBF3DA;
+
+  /* Surfaces */
+  --ivory: #FFFCF5;
+  --pearl: #FFFFFF;
+  --warm: #F8F6F0;
+  --warm-2: #F2EDE1;
+
+  /* Text */
+  --ink: #20201E;
+  --ink-2: #65635E;
+  --ink-3: #857F72;
+
+  /* Lines */
+  --line: #E9E1D0;
+  --line-strong: #D9CEB4;
+
+  /* Status */
+  --success: #167653;
+  --success-bg: #E7F4EE;
+  --warning: #93620B;
+  --warning-bg: #FBF1DC;
+  --error: #A33446;
+  --error-bg: #FBEBEE;
+  --info: #2E5A88;
+  --info-bg: #EAF1F9;
+  --disabled: #B9B2A3;
+
+  /* Glass */
+  --glass-bg: rgba(255, 253, 247, 0.62);
+  --glass-bg-strong: rgba(255, 253, 247, 0.86);
+  --glass-border: rgba(212, 175, 55, 0.30);
+  --glass-highlight: rgba(255, 255, 255, 0.65);
+  --glass-blur: 18px;
+
+  /* Elevation */
+  --shadow-1: 0 1px 2px rgba(74, 54, 12, 0.05), 0 10px 26px -16px rgba(74, 54, 12, 0.22);
+  --shadow-2: 0 2px 4px rgba(74, 54, 12, 0.05), 0 30px 60px -30px rgba(74, 54, 12, 0.30);
+  --ring: 0 0 0 2px var(--ivory), 0 0 0 4px var(--gold-ink);
+
+  /* Shape */
+  --r-s: 10px;
+  --r-m: 16px;
+  --r-l: 24px;
+  --r-pill: 999px;
+
+  /* Type */
+  --font-display: 'Instrument Serif', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-ui: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --fs-xs: 0.78rem;
+  --fs-s: 0.875rem;
+  --fs-base: 1rem;
+  --fs-m: 1.0625rem;
+  --fs-l: clamp(1.15rem, 0.6vw + 1rem, 1.3rem);
+  --fs-xl: clamp(1.45rem, 1.2vw + 1.05rem, 1.9rem);
+  --fs-2xl: clamp(1.9rem, 2.2vw + 1.2rem, 2.6rem);
+  --fs-3xl: clamp(2.3rem, 3.4vw + 1.2rem, 3.6rem);
+  --fs-hero: clamp(2.6rem, 5vw + 1rem, 4.6rem);
+
+  /* Layout */
+  --container: 1180px;
+  --gutter: clamp(16px, 4vw, 40px);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 72px;
+  --space-9: 112px;
+
+  --header-h: 68px;
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+/* Self-hosted fonts (latin subsets, downloaded 2026-12-28) — no third-party requests,
+   preloaded in index.html to avoid layout shift from font swap. */
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/plus-jakarta-sans-latin-var.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Instrument Serif';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/instrument-serif-latin-400.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Instrument Serif';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/instrument-serif-latin-400-italic.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Fallback when backdrop-filter is unsupported: opaque frosted surfaces */
+@supports not ((backdrop-filter: blur(4px)) or (-webkit-backdrop-filter: blur(4px))) {
+  :root {
+    --glass-bg: rgba(255, 252, 245, 0.96);
+    --glass-bg-strong: #FFFCF5;
+  }
+}

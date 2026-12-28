@@ -28,6 +28,183 @@ def _print_json(data: Any) -> None:
     print(json.dumps(data, indent=2, ensure_ascii=False))
 
 
+def _load_intake_record(reference: str, intake_dir: str | None) -> tuple[dict[str, Any], Path | None]:
+    """Load an intake record from a JSON file or from the intake SQLite store.
+
+    Returns (record, db_path or None).  Never modifies the database here.
+    """
+    import os
+
+    p = Path(reference).expanduser()
+    if p.is_file() and p.suffix.lower() == ".json":
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("intake JSON file must contain an object")
+        data.setdefault("reference", data.get("reference") or "")
+        return data, None
+
+    base = Path(intake_dir or os.environ.get("CAREERS_INTAKE_DIR") or (Path.home() / ".mk-careers-intake")).expanduser()
+    db = base / "intake.db"
+    if not db.is_file():
+        raise FileNotFoundError(f"intake store not found at {db}")
+    import sqlite3
+
+    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    try:
+        row = conn.execute("SELECT * FROM intake WHERE reference = ?", (reference.strip(),)).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        raise KeyError(f"intake reference {reference!r} not found")
+    return dict(row), db
+
+
+def _mark_intake_imported(db: Path, reference: str, candidate_id: str) -> None:
+    import sqlite3
+
+    from datetime import datetime, timezone
+
+    conn = sqlite3.connect(str(db), timeout=5.0)
+    try:
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        conn.execute(
+            "UPDATE intake SET status = 'imported', updated_at = ?, imported_candidate_id = ? WHERE reference = ?",
+            (now, candidate_id, reference),
+        )
+        conn.execute(
+            "INSERT INTO intake_events (reference, at, event, detail) VALUES (?, ?, 'imported', ?)",
+            (reference, now, f"workspace {candidate_id}"),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _import_intake(reg: CandidateRegistry, reference: str, intake_dir: str | None = None) -> dict[str, Any]:
+    """Import a website registration into an isolated candidate workspace.
+
+    Idempotent: a registration whose reference is already attached to a candidate
+    returns that candidate instead of creating a second one.  Authorization is
+    recorded as ``pending`` and no schedule is enabled — the operator must review
+    and approve the candidate before anything can run.
+    """
+    from datetime import datetime, timezone
+
+    record, db = _load_intake_record(reference, intake_dir)
+    ref = str(record.get("reference") or reference).strip()
+    full_name = str(record.get("full_name") or "").strip()
+    if not full_name:
+        raise ValueError("intake record has no full_name")
+    email = str(record.get("email") or "").strip()
+
+    # Idempotency: the reference is stored on the candidate profile.
+    for existing in reg.list_candidates(include_archived=True):
+        ctx = reg.get_context(existing["candidate_id"])
+        try:
+            prof = ctx.load_profile()
+        except Exception:
+            prof = {}
+        if str(prof.get("intakeRef") or "").strip() == ref and ref:
+            return {
+                "ok": True,
+                "already_imported": True,
+                "reference": ref,
+                "candidate_id": existing["candidate_id"],
+                "readiness": reg.readiness_summary(existing["candidate_id"]),
+            }
+
+    roles = [r.strip() for r in str(record.get("desired_roles") or "").split(",") if r.strip()]
+    years = record.get("years_experience")
+    profile: dict[str, Any] = {
+        "country": str(record.get("country") or ""),
+        "city": str(record.get("city") or ""),
+        "yearsOfExperience": "" if years is None else str(years),
+        "targetRoles": roles,
+        "phone": str(record.get("phone") or ""),
+        "currentRole": str(record.get("current_role") or ""),
+        "employmentStatus": str(record.get("employment_status") or ""),
+        "workArrangement": str(record.get("work_arrangement") or ""),
+        "linkedin": str(record.get("linkedin") or ""),
+        "github": str(record.get("github") or ""),
+        "website": str(record.get("portfolio") or ""),
+        "intakeRef": ref,
+        "intakeReceivedAt": str(record.get("created_at") or ""),
+        "consentVersion": str(record.get("consent_version") or ""),
+    }
+    preferences: dict[str, Any] = {"target_roles": roles, "work_arrangement": str(record.get("work_arrangement") or "")}
+    authorization = {
+        "status": "pending",
+        "liveApplyAllowed": False,
+        "source": "website-intake",
+        "intakeRef": ref,
+        "recordedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "note": "Registration consent only. Application authorisation must be granted separately by the operator.",
+    }
+    created = reg.create_candidate(
+        full_name=full_name,
+        email=email,
+        profile={k: v for k, v in profile.items() if v not in ("", [], None)},
+        preferences=preferences,
+        authorization=authorization,
+        daily_limit=int(record.get("daily_limit") or 25),
+    )
+    cid = str(created["candidate_id"])
+
+    resume_path = str(record.get("resume_path") or "").strip()
+    resume_filename = str(record.get("resume_filename") or "resume.pdf").strip()
+    resume_uploaded = False
+    resume_note = ""
+    if resume_path and Path(resume_path).is_file():
+        raw = Path(resume_path).read_bytes()
+        if raw:
+            try:
+                reg.upload_resume_bytes(cid, resume_filename, raw)
+                resume_uploaded = True
+            except Exception as exc:
+                # A file that passes type/magic checks can still be unreadable by the parser.
+                # Keep the original bytes in the workspace so the operator can review it by hand.
+                try:
+                    import os
+
+                    ctx = reg.get_context(cid)
+                    ctx.resumes_dir.mkdir(parents=True, exist_ok=True)
+                    target = ctx.resumes_dir / Path(resume_filename).name
+                    target.write_bytes(raw)
+                    try:
+                        os.chmod(target, 0o600)
+                    except OSError:
+                        pass
+                    resume_uploaded = True
+                    resume_note = f"stored without parsing ({type(exc).__name__})"
+                except Exception:
+                    resume_note = f"resume not stored ({type(exc).__name__})"
+
+    # Automation starts disabled: the candidate is imported for review only.
+    try:
+        reg.upsert_schedule(cid, enabled=False, mode="dry_run", daily_limit=int(record.get("daily_limit") or 25))
+    except Exception:
+        pass
+
+    if db is not None:
+        try:
+            _mark_intake_imported(db, ref, cid)
+        except Exception:
+            pass
+
+    return {
+        "ok": True,
+        "already_imported": False,
+        "reference": ref,
+        "candidate_id": cid,
+        "resume_uploaded": resume_uploaded,
+        "resume_note": resume_note,
+        "authorization_status": "pending",
+        "readiness": reg.readiness_summary(cid),
+    }
+
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Manage MK AutoApply multi-candidate workspaces and registry.")
     parser.add_argument("--data-dir", default=None, help="Private data directory (defaults to MK_DATA_DIR or ../mk-autoapply-data).")
@@ -86,6 +263,14 @@ def main(argv: list[str] | None = None) -> int:
     p_exp.add_argument("--dest", default=None, help="Output directory.")
 
     sub.add_parser("preview-migration", help="Preview owner migration source counts without modifying files.")
+
+    p_ii = sub.add_parser(
+        "import-intake",
+        help="Import a website registration (intake store reference or JSON file) into a candidate workspace. "
+             "Authorization stays pending, the schedule stays disabled, nothing is launched.",
+    )
+    p_ii.add_argument("reference", help="Intake registration reference (e.g. MK-C-7Q4K2M) or path to a JSON record.")
+    p_ii.add_argument("--intake-dir", default=None, help="Intake storage directory (default: CAREERS_INTAKE_DIR or ~/.mk-careers-intake).")
 
     p_mig = sub.add_parser("migrate-owner", help="Reversibly migrate existing repo-root owner data to MK-0001.")
     p_mig.add_argument("--force", action="store_true", help="Overwrite existing MK-0001 workspace snapshot.")
@@ -184,6 +369,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "export":
         out = reg.export_candidate(args.candidate_id, dest_dir=args.dest)
         _print_json({"candidate_id": args.candidate_id, "archive": str(out)})
+        return 0
+    if args.command == "import-intake":
+        _print_json(_import_intake(reg, args.reference, args.intake_dir))
         return 0
     if args.command == "preview-migration":
         _print_json(preview_owner_migration(ROOT_DIR, data_dir=reg.data_dir))
