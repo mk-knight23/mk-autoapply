@@ -15,6 +15,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from core.automation.capabilities import ENGINE_CATALOG, TASK_DISCOVER, TASK_PREPARE
@@ -185,7 +186,16 @@ class LightweightDiscoveryProviderTests(unittest.TestCase):
             self.shutdown_called = True
             return {"shutdown_sec": 0.05, "process": {"graceful": True, "survived": False}}
 
+    def test_missing_binary_remains_unavailable(self):
+        from core.discovery.providers.lightweight_browser import LightweightBrowserProvider
+
+        with mock.patch("core.discovery.providers.lightweight_browser.resolve_engine_binary", return_value=None):
+            provider = LightweightBrowserProvider(engine_name="lightpanda", qualification_fn=lambda n: (True, "promoted"))
+            self.assertEqual(provider.available(), (False, "binary_not_installed"))
+
     def test_provider_disabled_until_qualified(self):
+        self.enterContext(mock.patch("core.discovery.providers.lightweight_browser.resolve_engine_binary",
+                                     return_value="/fixture/lightpanda"))
         from core.discovery.providers.base import DiscoveryRequest
         from core.discovery.providers.lightweight_browser import LightweightBrowserProvider
 
@@ -199,6 +209,8 @@ class LightweightDiscoveryProviderTests(unittest.TestCase):
         self.assertTrue(res.errors and res.errors[0].startswith("engine_unavailable:"))
 
     def test_provider_extracts_and_normalizes_jobs(self):
+        self.enterContext(mock.patch("core.discovery.providers.lightweight_browser.resolve_engine_binary",
+                                     return_value="/fixture/lightpanda"))
         from core.discovery.providers.base import DiscoveryRequest
         from core.discovery.providers.lightweight_browser import LightweightBrowserProvider
 
@@ -220,6 +232,8 @@ class LightweightDiscoveryProviderTests(unittest.TestCase):
         self.assertTrue(res.stats["shutdown"]["graceful"])
 
     def test_provider_blocks_private_url(self):
+        self.enterContext(mock.patch("core.discovery.providers.lightweight_browser.resolve_engine_binary",
+                                     return_value="/fixture/lightpanda"))
         from core.discovery.providers.base import DiscoveryRequest
         from core.discovery.providers.lightweight_browser import LightweightBrowserProvider
 

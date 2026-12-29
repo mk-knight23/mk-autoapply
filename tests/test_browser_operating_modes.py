@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from core.automation import browser_config as bc
-from core.automation.capabilities import TASK_DISCOVER, TASK_PREPARE, TASK_SUBMIT
+from core.automation.capabilities import TASK_DISCOVER, TASK_PREPARE
 from core.automation.registry import EngineRegistry
 from core.automation.router import AutomationRouter
 

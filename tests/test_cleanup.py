@@ -92,7 +92,7 @@ class TestCleanup(unittest.TestCase):
     def test_browser_cache_pruning_skips_active_profiles_and_protects_auth_files(self) -> None:
         import tempfile
         from pathlib import Path
-        from scripts.ops.cleanup import run_cleanup, active_browser_profiles, prune_browser_caches
+        from scripts.ops.cleanup import run_cleanup, active_browser_profiles
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "live"

@@ -8,6 +8,8 @@ import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from core.common.pause import is_paused, marker_active
+
 
 def _count_submissions(
     csv_path: str,
@@ -109,7 +111,7 @@ class Throttle:
 
     def can_apply(self) -> bool:
         """Return True if STOP file is absent and daily/hourly caps have not been reached."""
-        if Path(self.stop_file).exists():
+        if is_paused() or is_paused(self.stop_file) or marker_active(Path(self.pause_file)):
             return False
         if self._today_count >= self.max_per_day:
             return False

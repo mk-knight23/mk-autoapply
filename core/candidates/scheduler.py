@@ -37,7 +37,16 @@ def _count_window_submissions(csv_path: Path, now_local: datetime) -> tuple[int,
         for row in reader:
             if (row.get("status") or "").strip().lower() != "submitted":
                 continue
-            ts = (row.get("timestamp") or "").strip()[:10]
+            raw = (row.get("timestamp") or "").strip()
+            try:
+                stamp = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+                if stamp.tzinfo is not None:
+                    stamp = stamp.astimezone(now_local.tzinfo)
+                ts = stamp.date().isoformat()
+            except (ValueError, OverflowError):
+                # Legacy dry-run display accepts date prefixes. Live dispatch separately
+                # requires a valid offset on every recorded submission.
+                ts = raw[:10]
             if ts == day_prefix:
                 today_cnt += 1
             if week_cutoff <= ts <= day_prefix:
@@ -166,6 +175,7 @@ def _run_scheduler_tick_unlocked(
             cand = registry.get_candidate(cid)
             ctx = registry.get_context(cid)
         except KeyError:
+            results.append({"candidate_id": cid, "executed": False, "reason": "unknown_candidate"})
             continue
 
         ok, reason = evaluate_schedule_eligibility(
@@ -219,6 +229,9 @@ def _run_scheduler_tick_unlocked(
                 results.append({"candidate_id": cid, "executed": False, "reason": live_reason})
                 continue
 
+        if ctx.is_stopped(registry.repo_root):
+            results.append({"candidate_id": cid, "executed": False, "reason": "stop_file_active"})
+            continue
         if executor is not None:
             try:
                 rc = executor(ctx, sched)
@@ -253,6 +266,9 @@ def _run_scheduler_tick_unlocked(
             ]
             if mode == "live":
                 cmd.append("--send")
+            if ctx.is_stopped(registry.repo_root):
+                results.append({"candidate_id": cid, "executed": False, "reason": "stop_file_active"})
+                continue
             try:
                 proc = subprocess.run(cmd, cwd=str(registry.repo_root), check=False, timeout=600)
             except subprocess.TimeoutExpired:

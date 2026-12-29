@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 
 from playwright.sync_api import Error as PlaywrightError, Locator, Page
 
+from core.common.lifecycle import paused_before_submit
 from core.common import evidence
 from core.common.answers import lookup, record_unknown
 from core.common.lifecycle import capture_submission_baseline, verify_post_submit_outcome
@@ -277,6 +278,8 @@ def apply_easy_apply(
                     }
                 baseline = capture_submission_baseline(page, page)
                 try:
+                    if paused_before_submit(page):
+                        return {"status": "skipped", "reason": "paused_before_submit", "url": page.url, "application_id": ""}
                     submit_btn.first.click()
                 except PlaywrightError as exc:
                     logger.warning("LinkedIn submit click outcome unknown (%s)", type(exc).__name__)

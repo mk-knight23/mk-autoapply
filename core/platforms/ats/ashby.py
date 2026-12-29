@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 
 from playwright.sync_api import Error as PlaywrightError, Page
 
+from core.common.lifecycle import paused_before_submit
 from core.common.browser import goto_with_retry
 from core.common import eligibility, evidence
 from core.common.form_filler import (
@@ -20,7 +21,7 @@ from core.common.form_filler import (
     is_expired_posting,
     is_visible_captcha,
 )
-from core.common.lifecycle import capture_submission_baseline, extract_visible_validation_error
+from core.common.lifecycle import capture_submission_baseline, extract_visible_validation_error, receipt_blocker
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +78,7 @@ _CONFIRM_PATH_SEGMENTS = frozenset({
     "post-apply",
     "applied",
 })
-_CONFIRM_PATH_SUFFIXES = ("-submitted", "-confirmation", "-thanks", "-thank-you", "-success")
+
 
 
 def _read_body_text(page: Any) -> str:
@@ -131,10 +132,7 @@ def _path_confirms_submission(current_url: str, old_path: str) -> bool:
     if not cur_path or cur_path == old_norm:
         return False
     segments = [seg for seg in cur_path.split("/") if seg]
-    for seg in segments[-2:]:
-        if seg in _CONFIRM_PATH_SEGMENTS or seg.endswith(_CONFIRM_PATH_SUFFIXES):
-            return True
-    return False
+    return bool(segments and segments[-1] in _CONFIRM_PATH_SEGMENTS)
 
 
 def _visible_confirmation_heading(page: Any) -> str:
@@ -160,21 +158,6 @@ def _visible_confirmation_heading(page: Any) -> str:
     return ""
 
 
-def _submit_form_gone(page: Any) -> bool:
-    """True when the Ashby form itself disappeared (submit button AND name input gone)."""
-    try:
-        if find_visible_submit_button(page, _ASHBY_SUBMIT_SELECTORS) is not None:
-            return False
-    except Exception:  # noqa: BLE001
-        return False
-    try:
-        if int(page.locator('input[name="_systemfield_name"]:visible').count() or 0):
-            return False
-    except Exception:  # noqa: BLE001 - absence of the query is not form removal
-        pass
-    return True
-
-
 def _extract_company_from_url(job_url: str) -> str:
     parts = [p for p in urlparse(job_url).path.split("/") if p]
     return parts[0].replace("-", " ").title() if parts else ""
@@ -185,41 +168,23 @@ def _select_known_city(page: Page, answers: dict[str, str], profile: dict[str, A
     field = page.locator('[data-field-path="_systemfield_location"] input[role=combobox]:visible')
     if not field.count():
         return True
-    # Prefer the curated City answer; profile.city is "Remote" which Ashby cannot pick.
-    city = str(answers.get("City") or answers.get("City*") or "").strip()
-    if not city:
-        loc = str(answers.get("Current location") or answers.get("Address") or profile.get("city") or "").strip()
-        city = loc.split(",")[0].strip()
-    if not city or city.lower() in {"remote", "anywhere"}:
-        city = "Pune"
-    country = str(profile.get("country") or "India").strip()
-    if field.count() != 1:
+    city = str(answers.get("City") or answers.get("City*") or answers.get("Current location")
+               or profile.get("city") or "").split(",")[0].strip()
+    country = str(profile.get("country") or answers.get("Country") or "").strip()
+    if not city or city.casefold() in {"remote", "anywhere", country.casefold()} or field.count() != 1:
         return False
     try:
         field.fill(city)
-        options = page.get_by_role(
-            "option",
-            name=re.compile(r"^" + re.escape(city) + r"\b", re.I),
-        )
-        try:
-            options.first.wait_for(state="visible", timeout=3500)
-        except PlaywrightError:
-            # No city match: fall back to an India/Remote option if the list offers one.
-            field.fill(country)
-            page.wait_for_timeout(1200)
-            opts2 = page.get_by_role("option", name=re.compile(r"\b(India|Remote)\b", re.I))
-            if opts2.count() >= 1:
-                opts2.first.click(timeout=2500)
-                page.wait_for_timeout(500)
-                return bool((field.input_value() or "").strip())
+        city_pattern = re.compile(r"^" + re.escape(city) + r"(?:,|$)", re.I)
+        options = page.get_by_role("option", name=city_pattern)
+        options.first.wait_for(state="visible", timeout=3500)
+        if country:
+            options = options.filter(has_text=re.compile(r"(?:^|,\s*)" + re.escape(country) + r"$", re.I))
+        if options.count() != 1:
             return False
-        if options.count() >= 1:
-            chosen = options.first.inner_text()
-            options.first.click(timeout=2500)
-            page.wait_for_timeout(550)
-            val = (field.input_value() or "").strip()
-            return bool(val) and (city.lower() in val.lower() or chosen.lower() in val.lower())
-        return False
+        options.first.click(timeout=2500)
+        page.wait_for_timeout(550)
+        return bool(city_pattern.match((field.input_value() or "").strip()))
     except PlaywrightError:
         return False
 
@@ -472,23 +437,43 @@ def _apply_to_job_impl(
     # Snapshot the pre-submit body so only NEW confirmation wording can count later.
     pre_submit_text = _read_body_text(page)
     try:
+        if paused_before_submit(page):
+            return {"status": "skipped", "reason": "paused_before_submit", "url": page.url, "application_id": ""}
         submit_btn.click()
     except PlaywrightError as exc:
         logger.warning("Ashby submit click outcome unknown (%s)", type(exc).__name__)
         return {"status": "submission_unknown", "reason": "ashby_unknown_result_after_submit", "url": job_url, "filled": filled}
 
     for _ in range(max(1, _CONFIRM_POLL_ATTEMPTS)):
-        page.wait_for_timeout(_CONFIRM_POLL_INTERVAL_MS)
+        try:
+            page.wait_for_timeout(_CONFIRM_POLL_INTERVAL_MS)
+        except PlaywrightError:
+            break
         if is_visible_captcha(page):
             return {"status": "blocked", "reason": "captcha_after_submit", "url": job_url, "filled": filled}
 
+        body_text = _read_body_text(page)
+        origin = getattr(baseline, "origin", "")
+        current = urlparse(getattr(page, "url", "") or "")
+        if origin and origin != f"{current.scheme}://{current.netloc}".lower():
+            return {"status": "submission_unknown", "reason": "ashby_redirect_requires_review", "url": job_url, "filled": filled}
+        blocker = receipt_blocker(body_text)
+        if blocker:
+            return {"status": "submission_unknown", "reason": f"ashby_{blocker}", "url": job_url, "filled": filled}
+        inline_err = extract_visible_validation_error(page)
+        if inline_err and not _CONFIRM_RE.search(inline_err):
+            if (_path_confirms_submission(getattr(page, "url", "") or "", baseline.old_path)
+                    or _new_confirmation_phrases(body_text, pre_submit_text, baseline)):
+                return {"status": "submission_unknown", "reason": "ashby_conflicting_validation", "url": job_url, "filled": filled}
+            field = _first_ashby_field_error(page)
+            return {"status": "failed", "reason": _ashby_validation_reason(inline_err, page),
+                    "validation": {"field": field, "stage": "post_submit"}, "url": job_url, "filled": filled}
         # 1) URL moved to a known confirmation route (query params/unchanged path never count).
         if _path_confirms_submission(getattr(page, "url", "") or "", baseline.old_path):
             evidence.save_submission_evidence(page, job_url, "ashby", "ashby_submitted")
             return {"status": "submitted", "reason": "ashby_submitted", "url": job_url, "filled": filled}
 
         # 2) New confirmation wording in the full visible body (not a short head slice).
-        body_text = _read_body_text(page)
         if _new_confirmation_phrases(body_text, pre_submit_text, baseline):
             evidence.save_submission_evidence(page, job_url, "ashby", "ashby_submitted")
             return {"status": "submitted", "reason": "ashby_submitted", "url": job_url, "filled": filled}
@@ -497,21 +482,6 @@ def _apply_to_job_impl(
         if heading and _new_confirmation_phrases(heading, pre_submit_text, baseline):
             evidence.save_submission_evidence(page, job_url, "ashby", "ashby_submitted")
             return {"status": "submitted", "reason": "ashby_submitted", "url": job_url, "filled": filled}
-
-        if "problem with the network connection" in body_text.lower():
-            return {"status": "blocked", "reason": "ashby_antibot_or_network_block", "url": job_url, "filled": filled}
-        # Fail fast if Ashby surfaces an inline validation banner instead of timing out as unknown.
-        inline_err = extract_visible_validation_error(page)
-        if inline_err:
-            return {"status": "failed", "reason": _ashby_validation_reason(inline_err, page), "url": job_url, "filled": filled}
-        # 3) Last resort: the whole form is gone AND confirmation wording is visible.
-        if body_text and _CONFIRM_RE.search(body_text) and _submit_form_gone(page):
-            evidence.save_submission_evidence(page, job_url, "ashby", "ashby_submitted_button_gone")
-            return {"status": "submitted", "reason": "ashby_submitted_button_gone", "url": job_url, "filled": filled}
-
-    err_text = extract_visible_validation_error(page)
-    if err_text:
-        return {"status": "failed", "reason": _ashby_validation_reason(err_text, page), "url": job_url, "filled": filled}
 
     # Submit was clicked but nothing confirmable appeared: record as submission_unknown
     # so the run-level guard excludes it from automatic retries until reconciled.

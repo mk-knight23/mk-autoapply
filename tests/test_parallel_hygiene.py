@@ -60,6 +60,10 @@ class _StubEngine:
 
 
 class ProviderCapacityTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(mock.patch("core.discovery.providers.lightweight_browser.resolve_engine_binary",
+                                     return_value="/fixture/lightpanda"))
+
     def _provider(self, capacity, max_concurrent=2):
         created = []
 
@@ -92,7 +96,8 @@ class ProviderCapacityTests(unittest.TestCase):
         self.assertTrue(ok1 and ok2)
         self.assertFalse(ok3)
         self.assertEqual(why3, "max_concurrent_reached")
-        prov._release(); prov._release()
+        prov._release()
+        prov._release()
         state["cap"] = 4
         self.assertEqual(prov.effective_cap(), 4)
 

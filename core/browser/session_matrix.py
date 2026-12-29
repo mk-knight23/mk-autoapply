@@ -368,7 +368,7 @@ def build_matrix(data_dir: Path | str, *, probe: bool = True, write: bool = True
     if not rows:
         registry.sync()
         rows = registry.rows()
-    matrix = {
+    matrix: dict[str, Any] = {
         "generated_at": _now(),
         "data_dir": str(Path(data_dir).resolve()),
         "candidates": {},

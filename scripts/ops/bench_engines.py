@@ -24,7 +24,6 @@ import http.server
 import json
 import os
 import re
-import statistics
 import sys
 import threading
 import time
@@ -152,8 +151,8 @@ def run_single_engine(name: str, base_url: str, *, repeats: int = 3, run_root: P
         t0 = time.perf_counter()
         engine.initialize()   # launch + CDP ready
         engine.connect()      # Playwright connect_over_cdp
-        result["launch_sec"] = engine._launch_seconds
-        result["connect_sec"] = engine._connect_seconds
+        result["launch_sec"] = getattr(engine, "_launch_seconds", None)
+        result["connect_sec"] = getattr(engine, "_connect_seconds", None)
         result["startup_total_sec"] = round(time.perf_counter() - t0, 3)
         result["capability"] = engine.capability.to_dict()
         time.sleep(0.4)

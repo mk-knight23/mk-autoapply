@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import random
 import re
 import time
@@ -391,4 +392,4 @@ def _main(argv: list[str]) -> int:  # pragma: no cover - tiny operator CLI
 
 
 if __name__ == "__main__":  # pragma: no cover
-    raise SystemExit(_main(os.sys.argv[1:]))
+    raise SystemExit(_main(sys.argv[1:]))

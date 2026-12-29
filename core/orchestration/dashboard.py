@@ -14,7 +14,6 @@ import json
 import os
 import socket
 import subprocess
-import sys
 import time
 from collections import Counter, defaultdict
 from datetime import date, datetime
@@ -48,7 +47,7 @@ def load_state(state_path: Path) -> dict[str, Any]:
 
 def summarize_ledger(ledger_path: str | Path, since_date: str) -> dict[str, Any]:
     """Today's ledger totals + per-provider/per-worker-key counts (streaming read)."""
-    totals = Counter()
+    totals: Counter[str] = Counter()
     per_key: dict[str, Counter] = defaultdict(Counter)
     per_provider_submitted: Counter = Counter()
     path = Path(ledger_path)

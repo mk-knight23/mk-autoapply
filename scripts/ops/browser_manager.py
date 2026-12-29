@@ -72,7 +72,7 @@ def _classify_live_target(target: dict, registry_by_target: dict[str, dict], now
     raw_url = str(target.get("url") or "")
     tid = str(target.get("id") or "")
     rec = registry_by_target.get(tid)
-    row = {
+    row: dict = {
         "targetId": tid,
         "url": redact_url(raw_url),
         "host": _host(raw_url) or "(blank)",
@@ -112,7 +112,7 @@ def collect_inventory(root: Path, candidate: str, port: int, *, all_managed: boo
         try:
             from core.orchestration.browser_hygiene import discover_browsers
 
-            ports = sorted({b.port for b in discover_browsers() if getattr(b, "port", None)} | {port})
+            ports = sorted({b.port for b in discover_browsers() if b.port} | {port})
         except Exception:
             pass
     browsers = []
@@ -289,20 +289,23 @@ def cmd_doctor(args) -> int:
 
 def cmd_repair(args) -> int:
     """Repair a corrupted tab registry (backup preserved; verifies live ``mk-tab:`` markers)."""
-    mgr = _manager(args)
+    mgr = TabManager(Path(args.root), candidate=args.candidate, port=args.port)
     recovery = mgr.registry_recovery()
-    pages = []
+    report = None
     if args.apply:
         try:
             from playwright.sync_api import sync_playwright
 
             with sync_playwright() as pw:
                 browser = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{args.port}")
-                if browser.contexts:
-                    pages = list(browser.contexts[0].pages)
-        except Exception as exc:  # noqa: BLE001 - repair without live verification is still valid
-            recovery["cdp_error"] = f"{type(exc).__name__}"
-    report = mgr.repair_registry(apply=bool(args.apply), pages=pages)
+                if not browser.contexts:
+                    raise RuntimeError("no browser context to verify")
+                # Inspect markers while Playwright is still connected.
+                report = mgr.repair_registry(apply=True, pages=list(browser.contexts[0].pages))
+        except Exception as exc:
+            recovery["cdp_error"] = type(exc).__name__
+    if report is None:
+        report = mgr.repair_registry(apply=False)
     report["recovery_before"] = recovery
     if args.json:
         print(json.dumps(report, indent=2, sort_keys=True))
@@ -311,7 +314,9 @@ def cmd_repair(args) -> int:
         print(f"verified_targets={len(report.get('verified_targets') or [])} reconstructed={report.get('reconstructed')}")
         if not args.apply:
             print("dry-run: pass --apply to rewrite the registry from verified targets")
-    return 0
+        elif not report["applied"]:
+            print("repair blocked: unable to verify live browser targets")
+    return 1 if args.apply and not report["applied"] else 0
 
 
 def main(argv: list[str] | None = None) -> int:

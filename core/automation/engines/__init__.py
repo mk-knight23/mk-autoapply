@@ -6,7 +6,6 @@ that as "engine unavailable" (the application never depends on a lightweight eng
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from core.automation.engines.base import (

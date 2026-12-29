@@ -7,6 +7,7 @@ import json
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import urllib.request
 from pathlib import Path
 
@@ -142,6 +143,10 @@ class AdaptiveRoutingTests(unittest.TestCase):
 
 
 class LightweightAdmissionTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(mock.patch("core.discovery.providers.lightweight_browser.resolve_engine_binary",
+                                     return_value="/fixture/lightpanda"))
+
     class _StubEngine:
         from core.automation.engines.base import EngineCapability as _Cap
         capability = _Cap(engine="lightpanda", version="1.0.10", supports_javascript=True)

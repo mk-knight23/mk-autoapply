@@ -184,15 +184,9 @@ class CandidateContext:
 
     def is_stopped(self, global_root: Path | str | None = None) -> bool:
         """Return True if STOP, PAUSE, or MK_PAUSE=1 is active in candidate or global root."""
-        if os.environ.get("MK_PAUSE") == "1":
-            return True
-        if self.stop_file.exists() or (self.workspace_dir / "PAUSE").exists():
-            return True
-        if global_root is not None:
-            g = Path(global_root)
-            if (g / "STOP").exists() or (g / "PAUSE").exists():
-                return True
-        return False
+        from core.common.pause import is_paused
+
+        return is_paused(self.stop_file, global_root if global_root is not None else self.workspace_dir)
 
     def load_account_holds(self, global_root: Path | str | None = None) -> set[str]:
         """Return held platform names from candidate account-holds.json (or owner global root)."""

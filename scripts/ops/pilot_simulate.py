@@ -124,7 +124,7 @@ def run_simulation(candidates: int = 5, delay: float = 0.01) -> dict:
         cids = [f"MK-{9000 + i}" for i in range(1, candidates + 1)]
 
         # ---- 1. isolation + concurrency budget (all five eligible)
-        state = {"active": 0, "peak_concurrent": 0, "executed": []}
+        state: dict = {"active": 0, "peak_concurrent": 0, "executed": []}
         res = run_scheduler_tick(reg, executor=_fake_worker(state, delay))
         ports = {e["cdp_port"] for e in state["executed"]}
         workspaces = {e["workspace"] for e in state["executed"]}
@@ -192,7 +192,7 @@ def run_simulation(candidates: int = 5, delay: float = 0.01) -> dict:
         state = {"active": 0, "peak_concurrent": 0, "executed": []}
         res = run_scheduler_tick(reg, executor=_fake_worker(state, 0.001))
         skipped = {r["candidate_id"]: r.get("reason") for r in res if not r.get("executed")}
-        result["scenarios"]["daily_limit"] = {"skipped": skipped, "limit_enforced": skipped.get("MK-9001", "").startswith("daily_limit_reached")}
+        result["scenarios"]["daily_limit"] = {"skipped": skipped, "limit_enforced": (skipped.get("MK-9001") or "").startswith("daily_limit_reached")}
 
         # ---- 6. crash recovery: a crashing worker does not abort the tick
         state = {"active": 0, "peak_concurrent": 0, "executed": []}

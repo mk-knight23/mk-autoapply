@@ -81,7 +81,7 @@ class DecisionTests(_Base):
         self.assertFalse(allowed)
         self.assertEqual(info["missing_capability"], "application_preparation")
         self.assertIn("switch mode", info["recommended_action"])
-        lines = [json.loads(l) for l in er.routing_log_path(self.root).read_text(encoding="utf-8").splitlines()]
+        lines = [json.loads(line) for line in er.routing_log_path(self.root).read_text(encoding="utf-8").splitlines()]
         self.assertEqual(lines[-1]["allowed"], False)
 
     def test_enforcement_allows_when_router_finds_engine(self):

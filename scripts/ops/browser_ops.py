@@ -36,6 +36,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
@@ -45,15 +46,12 @@ from core.browser.profile_registry import (  # noqa: E402
     BrowserProfileRegistry,
     OWNER_CANDIDATE_ID,
     cdp_pages,
-    cdp_version,
-    default_browser_executable,
     parse_ps,
     process_tree,
     tree_memory_mb,
 )
 from core.candidates import live_gate  # noqa: E402
 from core.orchestration import browser_pool  # noqa: E402
-from core.orchestration import resources as host_resources  # noqa: E402
 
 DEFAULT_DATA_DIR = str(Path.home() / "mk-autoapply-data")
 
@@ -87,7 +85,7 @@ def cmd_profiles(args) -> int:
     findings = reg.validate_all()
     out = []
     for cid, row in rows.items():
-        item = {
+        item: dict[str, Any] = {
             "candidate_id": cid,
             "candidate_name": row.get("candidate_name"),
             "engine": row.get("browser_engine"),
@@ -192,7 +190,7 @@ def cmd_memory(args) -> int:
     if args.json:
         print(json.dumps(payload, indent=2))
         return 0
-    p = payload["pressure"]
+    p = snap.to_dict()
     print(f"pressure={p['state']} avail={p['available_memory_mb']:.0f}MB ({p['available_memory_pct']:.1f}%) "
           f"load/core={p['load_per_core']} swap={p['swap_used_mb']:.0f}MB growth={p['swap_growth_mb_per_min']}MB/min")
     for t in trees:
@@ -204,7 +202,7 @@ def cmd_memory(args) -> int:
 def cmd_tabs(args) -> int:
     reg = _registry(args)
     cids = [args.candidate_id] if args.candidate_id else [r["candidate_id"] for r in reg.rows()]
-    out = {}
+    out: dict[str, dict[str, Any]] = {}
     for cid in cids:
         row = reg.get(cid)
         if not row:
@@ -457,7 +455,7 @@ def cmd_stats(args) -> int:
     for row in reg.rows():
         ws = Path(row["user_data_directory"]).parent
         ledger = ws / "applications.csv"
-        stats = {"rows": 0, "submitted": 0, "submitted_today": 0, "unknown": 0, "skipped": 0, "failed": 0,
+        stats: dict[str, Any] = {"rows": 0, "submitted": 0, "submitted_today": 0, "unknown": 0, "skipped": 0, "failed": 0,
                  "last_submitted_at": "", "companies_submitted": 0}
         companies: set[str] = set()
         if ledger.is_file():

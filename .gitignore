@@ -51,3 +51,4 @@ careers-web/dist/
 careers-web/node_modules/
 
 .ats_run*.lock
+*.csv.versions.jsonl

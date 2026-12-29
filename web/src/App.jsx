@@ -38,39 +38,34 @@ export default function App() {
   // Browser Intelligence is private-dashboard data; hide the tab on the public static snapshot.
   const visibleTabs = TABS.filter((tab) => tab.id !== 'browser-intel' || Boolean(data.browserIntelligence))
 
-  const syncFromLiveServer = useCallback(async () => {
+  const syncFromLiveServer = useCallback(async (signal) => {
     setRefreshing(true)
     try {
-      const res = await fetch('/api/overview')
-      if (res.ok) {
-        const fresh = await res.json()
-        setData(fresh)
-        setLiveMode(true)
-      }
+      const res = await fetch('/api/overview', { signal, cache: 'no-store' })
+      if (!res.ok) throw new Error('Overview unavailable')
+      const fresh = await res.json()
+      if (!fresh?.totals || !Number.isFinite(fresh.totals.loggedEvents)) throw new Error('Invalid overview')
+      if (signal?.aborted) return
+      setData(fresh)
+      setLiveMode(true)
     } catch {
+      if (signal?.aborted) return
+      setData(staticSnapshot)
       setLiveMode(false)
+      setActiveTab((tab) => tab === 'browser-intel' ? 'session' : tab)
     } finally {
-      setRefreshing(false)
+      if (!signal?.aborted) setRefreshing(false)
     }
   }, [])
 
   useEffect(() => {
-    let cancelled = false
-    fetch('/api/overview')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((fresh) => {
-        if (!cancelled && fresh) {
-          setData(fresh)
-          setLiveMode(true)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setLiveMode(false)
-      })
+    const controller = new AbortController()
+    const timer = setTimeout(() => syncFromLiveServer(controller.signal), 0)
     return () => {
-      cancelled = true
+      clearTimeout(timer)
+      controller.abort()
     }
-  }, [])
+  }, [syncFromLiveServer])
 
   return (
     <div className="min-h-screen bg-[#060B18] bg-console-grid text-slate-100">
@@ -130,7 +125,7 @@ export default function App() {
             </span>
             <button
               type="button"
-              onClick={syncFromLiveServer}
+              onClick={() => syncFromLiveServer()}
               disabled={refreshing}
               aria-label="Refresh telemetry from local API"
               className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-[11px] text-slate-200 transition hover:border-amber-400 hover:text-white disabled:opacity-50"
@@ -144,6 +139,11 @@ export default function App() {
 
       {/* Main Content */}
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <p role="status" className="mb-4 text-sm text-amber-300">
+          {liveMode ? 'Local workspace' : 'Archived snapshot · No live connection'}
+          {' · '}Unknown outcomes {data.totals.submissionUnknown ?? 'unavailable'}
+          {' · '}Needs review {data.totals.needsReview ?? 'unavailable'}
+        </p>
         {activeTab === 'session' && <SessionSection report={data.sessionReport} />}
         {activeTab === 'overview' && <OverviewSection data={data} onNavigate={setActiveTab} />}
         {activeTab === 'platforms' && (
@@ -177,9 +177,7 @@ export default function App() {
           <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
             <div>
               MK AutoApply v{data.version || '1.0.0'} — AI-Powered Job Application Automation ·
-              built from live repository logs (<code className="font-mono text-slate-400">applications.csv</code>,{' '}
-              <code className="font-mono text-slate-400">answers.json</code>,{' '}
-              <code className="font-mono text-slate-400">queue/</code>).
+              {liveMode ? 'Local workspace' : 'Archived snapshot'} · {data.generatedAt || 'Date unavailable'}
             </div>
             <div className="flex items-center gap-4 font-mono">
               {data.repositoryUrl && (

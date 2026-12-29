@@ -20,7 +20,6 @@ to dispatch and report the exact reason so the operator can fix the cause.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 

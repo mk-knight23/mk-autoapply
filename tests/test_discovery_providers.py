@@ -21,7 +21,7 @@ from core.discovery.dispatcher import (
 from core.discovery.manager import DiscoveryManager
 from core.discovery.providers.base import DiscoveryRequest, is_public_http_url
 from core.discovery.providers.crawl4ai_provider import Crawl4AIProvider
-from core.discovery.providers.firecrawl_provider import FirecrawlProvider, career_url_filter
+from core.discovery.providers.firecrawl_provider import FirecrawlProvider
 from core.discovery.providers.httpx_provider import HttpxProvider
 from core.discovery.providers.official_ats import OfficialAtsProvider
 from core.discovery.providers.registry import ProviderRegistry

@@ -266,11 +266,9 @@ def apply_from_queue(
     # skipped in microseconds without re-reading the CSV or opening pages. The authoritative
     # check is still claim_for_application() right before the API call.
     applied_ids: set[str] = set()
-    attempted_ids: set[str] = set()
     try:
         _idx = company_guard._applied_index(csv_path)
         applied_ids = set(_idx["by_company_id"])
-        attempted_ids = set(_idx["by_company_attempted"])
     except Exception:
         pass
 

@@ -17,7 +17,6 @@ from typing import Any, Callable
 
 from core.automation.engines.base import (
     BrowserEngine,
-    CapabilityError,
     EngineCapability,
     PageSnapshot,
 )

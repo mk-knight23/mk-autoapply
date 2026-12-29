@@ -86,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
     approved_intents = {d["intent"] for d in summary["by_intent"] if d["has_approved_answer"]}
     gap_intents = [(i, n) for i, n in intent_occurrences.most_common() if i not in approved_intents]
     summary["ledger_gap_intents"] = [
-        {"intent": i, "ledger_skip_rows": n, "distinct_labels": sum(1 for l in ledger if ap.intent_for(l) == i)}
+        {"intent": i, "ledger_skip_rows": n, "distinct_labels": sum(1 for label in ledger if ap.intent_for(label) == i)}
         for i, n in gap_intents[: args.top]
     ]
 

@@ -21,11 +21,13 @@ if str(ROOT_DIR) not in sys.path:
 from core.candidates import CandidateContext, resolve_candidate_context
 from core.candidates.context import apply_candidate_preferences
 from core.common import company_guard
+from core.common.pause import is_paused
 from core.direct.ats import is_supported_ats
 from core.platforms import indeed, wellfound, ziprecruiter
 from core.platforms.ats import overflow
 from core.common.browser import ensure_chrome_open, get_context, session_is_alive
 from core.common.lifecycle import is_ambiguous_outcome
+from core.common.outcome_log import record_direct_result
 from core.common.locks import acquire_ats_lock as _acquire_ats_lock, ats_lock_path as _ats_lock_path, pid_alive as _pid_alive  # noqa: F401
 from core.common.retry_policy import build_ats_exclusion_set
 from core.platforms.wellfound.external_client import WellfoundExternalClient
@@ -75,9 +77,9 @@ def run_wellfound(
     counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
     _stop = Path(stop_file) if stop_file else None
 
-    if Path("STOP").exists() or (_stop and _stop.exists()):
-        logger.warning("STOP file detected — halting Wellfound runner.")
-        print("STOP file detected — halting")
+    if is_paused(_stop):
+        logger.warning("STOP/PAUSE active — halting Wellfound runner.")
+        print("STOP/PAUSE active — halting")
         return counts
 
     if not throttle.can_apply():
@@ -179,9 +181,9 @@ def run_wellfound(
                 logger.info("Reached target_sent=%d; stopping batch.", target_sent)
                 break
 
-            if Path("STOP").exists():
-                log_health("wellfound", "stopped", "STOP file detected")
-                print("STOP file detected — halting")
+            if is_paused(_stop):
+                log_health("wellfound", "stopped", "STOP/PAUSE active")
+                print("STOP/PAUSE active — halting")
                 break
 
             if not throttle.can_apply():
@@ -247,6 +249,9 @@ def run_wellfound(
             cover = _resolve_cover_letter(wf_cfg, company=company, title=title)
             started_at = time.monotonic()
 
+            if is_paused(_stop):
+                company_guard.release_company(_claim_company, csv_path=csv_path, title=title, url=url, job_id=job_id)
+                break
             result = wellfound.apply_to_job(
                 page=page,
                 job_id=job_id,
@@ -344,23 +349,13 @@ def run_wellfound(
                                 str(dres.get("status") or "") == "skipped"
                                 and str(dres.get("reason") or "").startswith(("unsupported_ats_", "career_target_"))
                             ):
-                                dst = str(dres.get("status") or "skipped")
-                                reason_d = str(dres.get("reason") or "")
-                                if dst != "submitted":
-                                    company_guard.release_company(company, csv_path=csv_path, title=title, url=offsite_url, job_id=job_id)
-                                log_status_wf = "failed" if dst == "failed" else ("submitted" if dst == "submitted" else "skipped")
-                                log_application(
-                                    platform="wellfound", job_id=job_id, title=title, company=company,
-                                    url=url, status=log_status_wf, reason=reason_d,
-                                    application_id=str(dres.get("application_id") or ""), csv_path=csv_path,
-                                )
-                                counts[log_status_wf] = counts.get(log_status_wf, 0) + 1
-                                if dst == "submitted":
-                                    state.mark_completed("wellfound", job_id)
-                                    throttle.record_apply()
                                 print(
-                                    f"[WF direct] {dst}: {title} @ {company} ats={dres.get('ats')} "
-                                    f"{('(' + reason_d + ')') if reason_d else ''}",
+                                    record_direct_result(
+                                        dres, platform="wellfound", job_id=job_id, title=title,
+                                        company=company, listing_url=url, target_url=offsite_url,
+                                        csv_path=csv_path, counts=counts, state=state,
+                                        throttle=throttle, log_application=log_application, tag="WF",
+                                    ),
                                     flush=True,
                                 )
                                 continue
@@ -486,8 +481,8 @@ def run_ziprecruiter(
 ) -> dict[str, int]:
     """Search ZipRecruiter and run split-pane 1-Click Apply with throttle, QueueState, and CSV logging."""
     counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
-    if Path("STOP").exists():
-        print("STOP file detected — halting")
+    if is_paused():
+        print("STOP/PAUSE active — halting")
         return counts
     if not throttle.can_apply():
         print("daily cap reached")
@@ -574,7 +569,7 @@ def run_ziprecruiter(
             already_ids=already,
             limit=limit,
             target_sent=target_sent,
-            stop_check=lambda: Path("STOP").exists() or not throttle.can_apply(),
+            stop_check=lambda: is_paused() or not throttle.can_apply(),
             on_result=_on_result,
             wait_fn=throttle.wait,
             csv_path=csv_path,
@@ -611,8 +606,8 @@ def run_ats(
     _lock_path = _ats_lock_path(ats_family, candidate_id)
     if not _acquire_ats_lock(_lock_path):
         return counts
-    if Path("STOP").exists():
-        print("STOP file detected — halting")
+    if is_paused():
+        print("STOP/PAUSE active — halting")
         return counts
     if not throttle.can_apply():
         print("daily cap reached")
@@ -679,8 +674,8 @@ def run_ats(
     with get_context(profile_dir=profile_dir, headless=False, port=cdp_port, keep_open=True, new_tab=True) as (_ctx, ats_page):
         processed = 0
         for item in pending:
-            if Path("STOP").exists():
-                print("STOP file detected — halting")
+            if is_paused():
+                print("STOP/PAUSE active — halting")
                 break
             if limit is not None and processed >= limit:
                 break
@@ -716,6 +711,9 @@ def run_ats(
                 continue
 
             throttle.wait()
+            if is_paused():
+                company_guard.release_company(company, csv_path=csv_path, title=title, url=url, job_id=job_id)
+                break
             started_at = time.monotonic()
             try:
                 res = overflow.apply_overflow_item(
@@ -803,8 +801,8 @@ def run_indeed(
 ) -> dict[str, int]:
     """Search Indeed and run split-pane SmartApply with throttle, QueueState, and CSV logging."""
     counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
-    if Path("STOP").exists():
-        print("STOP file detected — halting")
+    if is_paused():
+        print("STOP/PAUSE active — halting")
         return counts
     if not throttle.can_apply():
         print("daily cap reached")
@@ -883,7 +881,7 @@ def run_indeed(
             )
 
         for loc_item in locations:
-            if Path("STOP").exists() or not throttle.can_apply():
+            if is_paused() or not throttle.can_apply():
                 break
             rem_limit = (max(0, int(limit) - sum(counts.values()))) if limit is not None else None
             rem_target = (max(0, int(target_sent) - counts["submitted"])) if target_sent is not None else None
@@ -906,7 +904,7 @@ def run_indeed(
                 limit=rem_limit,
                 target_sent=rem_target,
                 title_keywords=title_keywords if isinstance(title_keywords, list) else None,
-                stop_check=lambda: Path("STOP").exists() or not throttle.can_apply(),
+                stop_check=lambda: is_paused() or not throttle.can_apply(),
                 on_result=_on_result,
                 wait_fn=throttle.wait,
                 csv_path=csv_path,
@@ -1024,6 +1022,7 @@ def main() -> int:
         repo_root=base_root,
         data_dir=getattr(args, "data_dir", None),
     )
+    os.environ["MK_CANDIDATE_STOP_FILE"] = str(ctx.stop_file)
     os.environ["MK_EVIDENCE_DIR"] = str(ctx.evidence_dir)
     if ctx.cdp_port:
         os.environ["MK_CDP_PORT"] = str(ctx.cdp_port)
@@ -1384,6 +1383,8 @@ def main() -> int:
         "linkedin": _run_li,
         "ats": _run_ats,
     }
+    if ctx.is_stopped(base_root):
+        return 0
     if len(selected) == 1:
         dispatch[selected[0]]()
     else:
@@ -1421,6 +1422,8 @@ def main() -> int:
                 cmd.extend(["--ats-family", args.ats_family])  # per-family lock/filter
             if getattr(args, "skip_profile_check", False):
                 cmd.append("--skip-profile-check")
+            if ctx.is_stopped(base_root):
+                break
             proc = subprocess.Popen(cmd, stdout=None, stderr=None, text=True)
             procs.append((name, proc))
         for _name, proc in procs:

@@ -410,6 +410,8 @@ def build_overview_payload(root: Path = ROOT_DIR, max_recent_rows: int = 350) ->
             "failed": totals["failed"],
             "dryRun": totals["dry_run"],
             "blocked": totals["blocked"],
+            "submissionUnknown": totals["submission_unknown"],
+            "needsReview": totals["needs_review"],
             "overallConversionPct": _calc_conv(totals),
             "uniqueCompaniesSubmitted": len(submitted_companies),
             "answersCount": len(clean_answers),
@@ -637,7 +639,7 @@ def query_applications(
 def public_snapshot(payload: dict[str, Any]) -> dict[str, Any]:
     """Expose only approved aggregate telemetry in the public build."""
     allowed = ("generatedAt", "projectName", "version", "repositoryUrl", "siteUrl")
-    totals_allowed = ("loggedEvents", "submitted", "skipped", "failed", "dryRun", "blocked")
+    totals_allowed = ("loggedEvents", "submitted", "skipped", "failed", "dryRun", "blocked", "submissionUnknown", "needsReview")
     result = {key: payload[key] for key in allowed if key in payload}
     totals = payload.get("totals")
     if isinstance(totals, dict):

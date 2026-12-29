@@ -35,8 +35,8 @@ import json
 import os
 import time
 import urllib.request
-from dataclasses import asdict, dataclass, field
-from datetime import datetime, date
+from dataclasses import asdict, dataclass
+from datetime import date
 from enum import Enum
 from pathlib import Path
 from typing import Any, Callable
@@ -980,7 +980,6 @@ class TabManager:
     def _close_matching(self, states: set[str], *, reason: str) -> list[str]:
         closed: list[str] = []
         try:
-            now = self.clock()
             targets: list[str] = []
 
             def _pick(data: dict[str, Any]) -> None:
@@ -1079,7 +1078,11 @@ class TabManager:
             self._pages[tid] = page
             self._page_ids[id(page)] = tid
             try:
-                self._mutate(lambda d: self._bump(d, "reused_today") or self._bump(d, "reused_total"))
+                def count_reuse(data: dict) -> None:
+                    self._bump(data, "reused_today")
+                    self._bump(data, "reused_total")
+
+                self._mutate(count_reuse)
             except Exception:
                 pass
             return page, tid

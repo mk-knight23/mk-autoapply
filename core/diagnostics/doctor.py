@@ -10,7 +10,6 @@ Design rules adopted from Agent Reach's diagnostic lessons:
 
 from __future__ import annotations
 
-import json
 import subprocess
 import threading
 import time
@@ -169,7 +168,7 @@ def check_candidates() -> CheckResult:
     reg = CandidateRegistry(data_dir=data_root, repo_root=Path(__file__).resolve().parents[2])
     rows = []
     for rec in reg.list_candidates(include_archived=True):
-        cid = rec.get("candidate_id")
+        cid = rec["candidate_id"]
         ctx = reg.get_context(cid)
         rows.append({
             "candidate_id": cid,
@@ -269,7 +268,7 @@ def check_git_state() -> CheckResult:
         proc = subprocess.run(["git", "-C", str(root), "status", "--porcelain"], capture_output=True, text=True, timeout=5)
     except Exception as exc:  # noqa: BLE001
         return CheckResult("git_state", "warn", f"git unavailable: {exc}")
-    lines = [l for l in proc.stdout.splitlines() if l.strip()]
+    lines = [line for line in proc.stdout.splitlines() if line.strip()]
     try:
         head = subprocess.run(["git", "-C", str(root), "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=5).stdout.strip()
     except Exception:

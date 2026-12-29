@@ -164,14 +164,20 @@ def main() -> int:
             if not title_matches(title, target_roles):
                 log_application(platform="hiringcafe", job_id=job_id, title=title, company=company,
                                 url=url, status="skipped", reason="outside_target_roles", csv_path=csv_path)
-                seen.add(job_id); seen.add(url); _count("skipped"); handled += 1
+                seen.add(job_id)
+                seen.add(url)
+                _count("skipped")
+                handled += 1
                 continue
             elig = evaluate_posting_eligibility(title, "", profile=profile, min_description_chars=0)
             if elig.get("decision") == "ineligible":
                 log_application(platform="hiringcafe", job_id=job_id, title=title, company=company,
                                 url=url, status="skipped", reason=f"ineligible_eligibility: {elig.get('reason','')}",
                                 csv_path=csv_path)
-                seen.add(job_id); seen.add(url); _count("skipped"); handled += 1
+                seen.add(job_id)
+                seen.add(url)
+                _count("skipped")
+                handled += 1
                 continue
             gate = company_guard.claim_for_application(
                 company, csv_path=csv_path, owner="hiringcafe-direct", title=title, url=url,
@@ -180,7 +186,10 @@ def main() -> int:
             if gate:
                 log_application(platform="hiringcafe", job_id=job_id, title=title, company=company,
                                 url=url, status="skipped", reason=gate, csv_path=csv_path)
-                seen.add(job_id); seen.add(url); _count("skipped"); handled += 1
+                seen.add(job_id)
+                seen.add(url)
+                _count("skipped")
+                handled += 1
                 continue
 
             popup = None
@@ -255,7 +264,10 @@ def main() -> int:
             ambiguous = status in ("submission_unknown", "needs_review", "captcha_after_submit")
             if status != "submitted" and not ambiguous:
                 company_guard.release_company(company, csv_path=csv_path, title=title, url=url, job_id=job_id)
-            seen.add(job_id); seen.add(url); _count(status); handled += 1
+            seen.add(job_id)
+            seen.add(url)
+            _count(status)
+            handled += 1
             print(f"[direct-pass {handled}/{args.limit}] {status}: {title[:50]} @ {company[:30]} "
                   f"{(reason[:60] + ' ') if reason else ''}-> {employer_url[:70]}", flush=True)
             time.sleep(max(0.0, args.sleep))

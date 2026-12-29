@@ -105,7 +105,9 @@ def run_family_worker(
 
     if scrape_fn is None:
         sys.path.insert(0, str(root_path))
-        from scripts.scrape.scrape_ats_boards import scrape_ats_boards as scrape_fn
+        from scripts.scrape.scrape_ats_boards import scrape_ats_boards
+
+        scrape_fn = scrape_ats_boards
 
     stop = stop_fn or (lambda: (root_path / "STOP").exists())
     pause = pause_fn or (lambda: (root_path / "PAUSE").exists())
@@ -149,7 +151,7 @@ def run_family_worker(
         except Exception:
             _queue_has_rows = False
         if _queue_has_rows and (_now - _last) < 600:
-            stats = {"skipped": "fresh_queue", "seconds_since_scrape": int(_now - _last)}
+            stats: dict[str, Any] = {"skipped": "fresh_queue", "seconds_since_scrape": int(_now - _last)}
             echo(f"[ats-{family}] scrape skipped — queue fresh ({int(_now - _last)}s since last scrape)")
         else:
             stats = scrape_fn(

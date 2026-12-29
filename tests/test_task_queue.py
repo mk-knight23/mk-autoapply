@@ -40,7 +40,7 @@ class TaskQueueTests(unittest.TestCase):
 
     def test_retry_on_failure_and_exhaustion(self):
         tid = self.q.enqueue("OPEN_APPLICATION", candidate_id="MK-0002", max_attempts=2)
-        t = self.q.claim("w1")
+        self.assertIsNotNone(self.q.claim("w1"))
         self.assertEqual(self.q.fail(tid, "w1", error_category="NETWORK_TIMEOUT", retry_eligible=True, backoff_seconds=0), "RETRY_WAIT")
         # due immediately
         t2 = self.q.claim("w2")
@@ -65,7 +65,7 @@ class TaskQueueTests(unittest.TestCase):
 
     def test_submission_intent_lease_expiry_is_never_retried(self):
         tid = self.q.enqueue("SUBMIT_APPLICATION", candidate_id="MK-0003", job_id="j1", idempotency_key="MK-0003:j1")
-        t = self.q.claim("w1", lease_seconds=-1)
+        self.assertIsNotNone(self.q.claim("w1", lease_seconds=-1))
         self.assertTrue(self.q.mark_submission_intent(tid, "w1", evidence_ref="intent.json"))
         self.assertEqual(self.q.get(tid)["status"], "SUBMISSION_INTENT")
         res = self.q.reclaim_expired()
@@ -90,7 +90,7 @@ class TaskQueueTests(unittest.TestCase):
         self.q.claim("w1")
         # failed while RUNNING (before intent) with retry eligible -> RETRY_WAIT
         self.assertEqual(self.q.fail(tid, "w1", error_category="FORM_CHANGED", retry_eligible=True, backoff_seconds=0), "RETRY_WAIT")
-        t2 = self.q.claim("w2")
+        self.assertIsNotNone(self.q.claim("w2"))
         self.q.mark_submission_intent(tid, "w2")
         self.assertEqual(self.q.fail(tid, "w2", error_category="BROWSER_CRASH"), "SUBMISSION_UNKNOWN")
 

@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 
 from playwright.sync_api import Page
 
+from core.common.lifecycle import paused_before_submit
 from core.common.answers import lookup, record_unknown
 from core.common.company_guard import guard_reason as company_guard_reason
 from core.common.cover_letters import generate as generate_cover_letter
@@ -713,6 +714,8 @@ def apply_to_job(
         }
 
     try:
+        if paused_before_submit(page):
+            return {"status": "skipped", "reason": "paused_before_submit", "url": getattr(page, "url", ""), "application_id": ""}
         submit_res = submit_application(
             page=page,
             job_id=job_id,

@@ -1205,8 +1205,8 @@ def _fallback_option_text(options: list[str], question: str, profile: dict[str, 
     if any(x in ("yes", "no", "i agree", "agree", "no, i do not agree", "disagree", "yes, i consent to be recorded") for x in lows):
         g = _guess_binary_answer(question)
         if g == "Yes":
-            want = ("yes", "i agree", "agree", "consent", "authorize", "acknowledge")
-            neg = ("no", "do not", "opt out", "decline", "disagree", "not agree")
+            want: tuple[str, ...] = ("yes", "i agree", "agree", "consent", "authorize", "acknowledge")
+            neg: tuple[str, ...] = ("no", "do not", "opt out", "decline", "disagree", "not agree")
         else:
             want = ("no", "do not", "opt out", "decline", "disagree")
             neg = ()
@@ -2100,7 +2100,7 @@ def _fill_form_fields_impl(
                 _fb_clicked = False
         if _fb_clicked:
             filled += 1
-            logger.info("[fallback-radio] %r -> %r", q_text[:80], _fb_txt[:50])
+            logger.info("[fallback-radio] %r -> %r", q_text[:80], (_fb_txt or "")[:50])
             continue
         record_unknown(q_text, answer_bank, path=answers_path)
         if require_all_required:
@@ -2222,7 +2222,7 @@ def _fill_form_fields_impl(
                         break
                 if hit is None:
                     atoks = {w for w in re.findall(r"[a-z0-9]+", chunk) if len(w) > 3}
-                    best = (-1, None)
+                    best: tuple[int, int | None] = (-1, None)
                     for it in items:
                         ltoks = {w for w in re.findall(r"[a-z0-9]+", str(it.get("label") or "").lower()) if len(w) > 3}
                         score = len(atoks & ltoks)

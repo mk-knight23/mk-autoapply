@@ -115,7 +115,7 @@ class LateReadyPage(ClockAdvancingPage):
 class GreenhouseReadinessTests(unittest.TestCase):
     def test_readiness_selectors_include_react_input_and_form_container(self):
         self.assertIn('input[name="job_application[first_name]"]', greenhouse._GREENHOUSE_READY_SELECTORS)
-        self.assertIn("form#application-form", greenhouse._GREENHOUSE_READY_SELECTORS)
+        self.assertIn("form#application-form input:visible", greenhouse._GREENHOUSE_READY_SELECTORS)
 
     def test_legacy_readiness_selectors_preserved(self):
         for sel in ("#first_name", 'input[name="first_name"]', 'input[type="file"]', 'input[role="combobox"]'):
@@ -131,9 +131,9 @@ class GreenhouseReadinessTests(unittest.TestCase):
     def _react():
         return 'input[name="job_application[first_name]"]'
 
-    def test_application_form_presence_is_ready_even_if_zero_size(self):
+    def test_empty_hidden_application_shell_is_not_ready(self):
         page = FakePage({"form#application-form": [FakeElement(visible=False)]})
-        self.assertTrue(greenhouse._greenhouse_form_ready(page))
+        self.assertFalse(greenhouse._greenhouse_form_ready(page))
 
     def test_hidden_legacy_field_is_not_ready(self):
         page = FakePage({"#first_name": [FakeElement(visible=False)]})

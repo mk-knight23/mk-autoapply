@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -37,6 +35,16 @@ class ClassificationTests(unittest.TestCase):
 
 
 class CleanupCommandTests(unittest.TestCase):
+    def test_repair_dry_run_and_unavailable_browser_preserve_registry(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch("playwright.sync_api.sync_playwright") as playwright:
+            args = ["repair", "--root", tmp, "--json"]
+            self.assertEqual(bm.main(args), 0)
+            playwright.assert_not_called()
+            playwright.side_effect = RuntimeError("offline")
+            with mock.patch.object(bm.TabManager, "repair_registry", return_value={"applied": False}) as repair:
+                self.assertEqual(bm.main([*args, "--apply"]), 1)
+                repair.assert_called_once_with(apply=False)
+
     def test_cleanup_dry_run_reports_without_closing(self):
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.object(bm, "cdp_list_targets", return_value=[]), \

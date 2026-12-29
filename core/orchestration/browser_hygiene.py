@@ -67,7 +67,6 @@ def candidate_for_profile(profile: str) -> str:
     """Map a managed Chrome profile path to its candidate id (or owner)."""
 
     p = Path(profile)
-    parts = [x for x in p.parts]
     if "MK-" in str(p):
         m = re.search(r"(MK-\d{4})", str(p))
         if m:

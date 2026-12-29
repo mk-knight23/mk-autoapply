@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import json
 import os
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -299,7 +299,7 @@ class DriverTabRegistrationTests(_Base):
         from core.common.tab_registration import adopt_new_pages, tab_id_for_page
 
         m = self._manager()
-        parent_page = m_ctx_parent = FakeContext()
+        parent_page = FakeContext()
         parent = m.register_tab(FakePage(url="https://indeed.com/viewjob?jk=1"), kind="application")
         before = list(parent_page.pages)
         popup = parent_page.new_page()
@@ -408,11 +408,19 @@ class LeaseHeartbeatTests(unittest.TestCase):
 
         mgr = _Mgr()
         stop = _start_lease_heartbeat(mgr, "tab-abcdef", interval=0.02)
-        time.sleep(0.13)
+        # Wait on observed heartbeat progress instead of sleeping a fixed span; a loaded
+        # machine can delay the worker thread past any hard-coded sleep.
+        deadline = time.monotonic() + 10.0
+        while mgr.calls < 2 and time.monotonic() < deadline:
+            time.sleep(0.005)
+        self.assertGreaterEqual(mgr.calls, 2)
         stop.set()
+        beat = next((t for t in threading.enumerate() if t.name == "mk-tab-hb-abcdef"), None)
+        if beat is not None:
+            beat.join(timeout=10.0)
+            self.assertFalse(beat.is_alive(), "heartbeat thread ignored the stop event")
         calls_at_stop = mgr.calls
         time.sleep(0.08)
-        self.assertGreaterEqual(calls_at_stop, 2)
         self.assertEqual(mgr.calls, calls_at_stop)
 
     def test_heartbeat_keeps_tab_leased_past_initial_lease(self):

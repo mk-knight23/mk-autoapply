@@ -15,7 +15,6 @@ import http.server
 import json
 import re
 import resource
-import statistics
 import sys
 import tempfile
 import threading

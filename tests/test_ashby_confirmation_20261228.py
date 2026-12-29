@@ -223,12 +223,12 @@ class ConfirmTextSignalTests(unittest.TestCase):
         self.assertEqual(result["reason"], "ashby_unknown_result_after_submit")
         self.assertEqual(len(page.waits), 1 + ashby._CONFIRM_POLL_ATTEMPTS)
 
-    def test_form_gone_with_preexisting_wording_uses_button_gone_signal(self):
+    def test_form_gone_with_preexisting_wording_is_unknown(self):
         wording = "Thank you for applying — see FAQ above the form."
         page = FakeAshbyPage(body_text=PRE_FORM_TEXT + "\n" + wording)
         result = _run(page, form_gone=True)
-        self.assertEqual(result["status"], "submitted")
-        self.assertEqual(result["reason"], "ashby_submitted_button_gone")
+        self.assertEqual(result["status"], "submission_unknown")
+        self.assertEqual(result["reason"], "ashby_unknown_result_after_submit")
 
     def test_form_gone_without_confirmation_wording_stays_unknown(self):
         page = FakeAshbyPage(body_text=PRE_FORM_TEXT)

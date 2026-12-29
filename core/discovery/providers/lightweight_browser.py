@@ -30,7 +30,7 @@ from core.discovery.providers.base import (
     ProviderCapabilities,
     is_public_http_url,
 )
-from core.discovery.schema import NormalizedJob, normalize_job
+from core.discovery.schema import normalize_job
 
 ENGINE_NAMES = ("lightpanda", "obscura", "moli")
 

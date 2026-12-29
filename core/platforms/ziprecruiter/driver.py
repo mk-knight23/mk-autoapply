@@ -14,6 +14,7 @@ from urllib.parse import urlencode
 
 from playwright.sync_api import Error as PlaywrightError, Locator, Page
 
+from core.common.lifecycle import paused_before_submit
 from core.common import evidence
 from core.common.answers import lookup, record_unknown
 from core.common.company_guard import claim_for_application as company_claim, guard_reason as company_guard_reason
@@ -1348,10 +1349,10 @@ def _submit_opened_modal_or_verify(
         except Exception:
             pass
 
-        # Post-submit upsell modal means the application already succeeded.
+        # Upsells and message prompts alone do not establish submission.
         if page.locator('[data-testid="bsf-main-entrypoint-skip"]:visible, button:visible:has-text("Skip for Now")').count() > 0:
             _close_any_modal(page)
-            return {"status": "submitted", "reason": "", "application_id": job_id, "url": job_url}
+            return {"status": "submission_unknown", "reason": "ziprecruiter_intermediate", "application_id": "", "url": job_url}
 
         modal = page.locator(
             '[role="dialog"]:visible:has-text("Applying to"), '
@@ -1367,7 +1368,7 @@ def _submit_opened_modal_or_verify(
         lowered_txt = modal_txt.lower()
         if "send a message to this employer" in lowered_txt:
             _close_any_modal(page)
-            return {"status": "submitted", "reason": "", "application_id": job_id, "url": job_url}
+            return {"status": "submission_unknown", "reason": "ziprecruiter_intermediate", "application_id": "", "url": job_url}
 
         ok, skip_reason = _fill_container_questions(
             modal, answer_bank, profile, answers_path, job_title=job_title, company=company
@@ -1382,6 +1383,8 @@ def _submit_opened_modal_or_verify(
         if submit_btn.count() > 0 and submit_btn.is_visible():
             try:
                 submit_btn.scroll_into_view_if_needed()
+                if paused_before_submit(page):
+                    return {"status": "skipped", "reason": "paused_before_submit", "url": page.url, "application_id": ""}
                 submit_btn.click(timeout=4000)
                 submitted_clicked = True
                 page.wait_for_timeout(1300)
@@ -1394,10 +1397,6 @@ def _submit_opened_modal_or_verify(
                     "application_id": "",
                     "url": job_url,
                 }
-            if page.locator('[data-testid="bsf-main-entrypoint-skip"]:visible, button:visible:has-text("Skip for Now")').count() > 0:
-                evidence.save_submission_evidence(page, job_url, "ziprecruiter", "ziprecruiter_submitted")
-                _close_any_modal(page)
-                return {"status": "submitted", "reason": "", "application_id": job_id, "url": job_url}
             modal_err = extract_visible_validation_error(modal)
             if modal_err:
                 _close_any_modal(page)
@@ -1526,7 +1525,7 @@ def _submit_opened_modal_or_verify(
     btn_label = ""
     if apply_now.count() > 0:
         btn_label = f"{apply_now.inner_text() or ''} {apply_now.get_attribute('aria-label') or ''}".lower()
-    if "applied" in btn_label:
+    if submitted_clicked and re.match(r"^applied\b", btn_label.strip()):
         evidence.save_submission_evidence(page, job_url, "ziprecruiter", "ziprecruiter_submitted")
         return {"status": "submitted", "reason": "", "application_id": job_id, "url": job_url}
 

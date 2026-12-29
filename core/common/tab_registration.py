@@ -87,7 +87,7 @@ def managed_new_page(
     page = None
     try:
         page = context.new_page()
-        tid = mgr.register_tab(
+        mgr.register_tab(
             page, kind=kind, purpose=kind, platform=platform, job_id=job_id,
             parent_tab_id=parent_tab_id, origin=origin, reusable=reusable, reservation=token,
         )

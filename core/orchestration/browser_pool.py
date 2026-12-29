@@ -29,7 +29,7 @@ import os
 import subprocess
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
@@ -386,13 +386,13 @@ class BrowserSlotPool:
         if budget <= 0:
             return None
         leases = self.active_leases()
-        if any(str(l.get("candidate_id") or "").upper() == cid for l in leases):
+        if any(str(lease.get("candidate_id") or "").upper() == cid for lease in leases):
             return None  # one heavy slot per candidate — no duplicate workers for one identity
         if len(leases) >= budget:
             return None
         for index in range(1, budget + 1):
             path = self._slot_file(index)
-            payload = {
+            payload: dict[str, Any] = {
                 "candidate_id": cid,
                 "purpose": str(purpose),
                 "pid": os.getpid(),
@@ -450,8 +450,8 @@ class BrowserSlotPool:
             cid = lease.candidate_id
         else:
             path = Path(str(lease.get("path") or ""))
-            owner_pid = lease.get("pid")
-            cid = lease.get("candidate_id")
+            owner_pid = int(lease.get("pid") or 0)
+            cid = str(lease.get("candidate_id") or "")
         if candidate_id and str(candidate_id).upper() != str(cid or "").upper():
             return False
         data = self._read_lease(path) if path.exists() else None

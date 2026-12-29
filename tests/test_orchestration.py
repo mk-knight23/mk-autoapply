@@ -20,7 +20,6 @@ from core.orchestration.workers import build_workers, ordered_apply_workers
 from core.orchestration.supervisor import Supervisor
 from core.orchestration import ats_family as atsf
 from core.orchestration import dashboard as dash
-from core.common import eligibility
 from scripts.scrape import scrape_ats_boards as sab
 from scripts.ops import reconcile_worker as rw
 

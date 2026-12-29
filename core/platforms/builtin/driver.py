@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 
 from playwright.sync_api import Error as PlaywrightError, Page
 
+from core.common.lifecycle import paused_before_submit
 from core.common import evidence
 from core.common.form_filler import fill_form_fields, is_visible_captcha
 from core.common.lifecycle import capture_submission_baseline, verify_post_submit_outcome
@@ -181,6 +182,8 @@ def apply_to_job(
     if not baseline.baseline_available:
         return {"status": "failed", "reason": "confirmation_baseline_unavailable", "url": job_url, "filled": filled}
     try:
+        if paused_before_submit(page):
+            return {"status": "skipped", "reason": "paused_before_submit", "url": page.url, "application_id": ""}
         submit_btn.click()
     except PlaywrightError as exc:
         logger.warning("BuiltIn submit click outcome unknown (%s)", type(exc).__name__)

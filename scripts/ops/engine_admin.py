@@ -32,9 +32,8 @@ if str(ROOT_DIR) not in sys.path:
 from core.automation.engines.process_manager import (  # noqa: E402
     BrowserProcessManager,
     engine_dir,
-    resolve_engine_binary,
 )
-from core.automation.registry import EngineRegistry, engine_qualification  # noqa: E402
+from core.automation.registry import EngineRegistry  # noqa: E402
 
 PINNED = {"lightpanda": "1.0.10", "obscura": "0.2.9", "moli": "1.1.35", "firefox": "playwright", "webkit": "playwright",
           "playwright_chromium": "playwright-chromium"}
@@ -121,7 +120,7 @@ def cmd_cleanup(args: argparse.Namespace) -> int:
     return 0
 
 
-def _write_qualification(updates: dict[str, dict]) -> None:
+def _write_qualification(updates: dict[str, dict | None]) -> None:
     path = qualification_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     try:

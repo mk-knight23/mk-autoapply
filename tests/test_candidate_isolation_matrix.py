@@ -7,7 +7,6 @@ and wrong Gmail account authentication.
 """
 from __future__ import annotations
 
-import json
 import sys
 import tempfile
 import threading

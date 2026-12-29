@@ -20,7 +20,6 @@ from typing import Any
 
 from core.automation.engines.base import (
     BrowserEngine,
-    CapabilityError,
     EngineCapability,
     PageSnapshot,
 )

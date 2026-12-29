@@ -85,6 +85,17 @@ DEFAULT_VERIFICATION_RE = re.compile(
 )
 
 
+def receipt_blocker(text: str) -> str:
+    """A conflicting post-click response requires reconciliation, never automatic replay."""
+    if re.search(r"already applied|already submitted an application|duplicate application\b", text, re.I):
+        return "duplicate_response"
+    if re.search(r"(?:job|position|posting) (?:is |has been )?(?:no longer available|closed|filled)|no longer accepting applications", text, re.I):
+        return "posting_closed"
+    if re.search(r"problem with the network connection|network error|connection (?:lost|interrupted)", text, re.I):
+        return "network_interruption"
+    return ""
+
+
 @dataclass
 class SubmissionBaseline:
     """Pre-submit page snapshot used to distinguish new confirmation evidence from stale text."""
@@ -93,6 +104,7 @@ class SubmissionBaseline:
     previous_matches: set[str] = field(default_factory=set)
     baseline_available: bool = True
     attempt_id: str = ""  # verification-ledger intent id when MK_VERIFICATION_LEDGER=1
+    origin: str = ""
 
 
 def _tab_manager_for_page(page: Any):
@@ -146,6 +158,16 @@ def resolve_submission_tab(page: Any, *, status: str, reason: str = "") -> None:
             mgr.resolve_submission(tid, status=status, reason=reason)
     except Exception:  # noqa: BLE001
         pass
+
+
+def paused_before_submit(page: Any) -> bool:
+    """Recheck the live hold after filling, scrolling, and capturing the baseline."""
+    from core.common.pause import is_paused
+
+    if not is_paused():
+        return False
+    resolve_submission_tab(page, status="skipped", reason="paused_before_submit")
+    return True
 
 
 def _record_verification_intent(url: str) -> str:
@@ -209,9 +231,12 @@ def capture_submission_baseline(
 ) -> SubmissionBaseline:
     """Capture pre-submit URL path and confirmation phrases before clicking Submit."""
     try:
-        old_path = urlsplit(str(getattr(page, "url", "") or "")).path.rstrip("/").lower()
+        old_url = urlsplit(str(getattr(page, "url", "") or ""))
+        old_path = old_url.path.rstrip("/").lower()
+        origin = f"{old_url.scheme}://{old_url.netloc}".lower()
     except Exception:
         old_path = ""
+        origin = ""
 
     body_text = ""
     available = True
@@ -224,7 +249,7 @@ def capture_submission_baseline(
             available = False
 
     previous = {m.casefold() for m in confirm_re.findall(body_text)} if body_text else set()
-    baseline = SubmissionBaseline(old_path=old_path, previous_matches=previous, baseline_available=available)
+    baseline = SubmissionBaseline(old_path=old_path, previous_matches=previous, baseline_available=available, origin=origin)
     baseline.attempt_id = _record_verification_intent(str(getattr(page, "url", "") or ""))
     # Submission protection: mark the tab (and its popups) submission-pending so no watchdog,
     # cleanup or worker shutdown can close it while the Submit click is in flight.
@@ -321,17 +346,26 @@ def _verify_post_submit_outcome_impl(
             return "skipped", f"{platform}_email_verification_required"
 
         try:
-            cur_path = urlsplit(str(getattr(page, "url", "") or "")).path.rstrip("/").lower()
+            current = urlsplit(str(getattr(page, "url", "") or ""))
+            if baseline.origin and baseline.origin != f"{current.scheme}://{current.netloc}".lower():
+                return "submission_unknown", f"{platform}_redirect_requires_review"
+            cur_path = current.path.rstrip("/").lower()
         except Exception:
             cur_path = ""
 
         path_confirmed = bool(
             cur_path
             and cur_path != baseline.old_path
-            and any(cur_path.endswith(sfx) or sfx in cur_path for sfx in confirm_path_suffixes)
+            and cur_path.endswith(confirm_path_suffixes)
         )
         new_receipt = {m.casefold() for m in confirm_re.findall(body_text)} - baseline.previous_matches
+        blocker = receipt_blocker(body_text)
+        if blocker:
+            return "submission_unknown", f"{platform}_{blocker}"
         if new_receipt or path_confirmed:
+            error = extract_visible_validation_error(root, page)
+            if error and not confirm_re.search(error):
+                return "submission_unknown", f"{platform}_conflicting_validation"
             return "submitted", f"{platform}_submitted"
 
     err_text = extract_visible_validation_error(root, page)

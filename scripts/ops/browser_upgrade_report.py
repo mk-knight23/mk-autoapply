@@ -18,6 +18,7 @@ import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
@@ -38,7 +39,7 @@ def now() -> str:
 
 
 def ledger_stats(ws: Path) -> dict:
-    stats = {"rows": 0, "submitted": 0, "today": 0, "unknown": 0, "skipped": 0, "failed": 0, "last_submitted": ""}
+    stats: dict[str, Any] = {"rows": 0, "submitted": 0, "today": 0, "unknown": 0, "skipped": 0, "failed": 0, "last_submitted": ""}
     path = ws / "applications.csv"
     if not path.is_file():
         return stats
@@ -119,9 +120,9 @@ def main() -> int:
     for cid in candidates:
         r = rows[cid]
         m = (matrix.get("candidates") or {}).get(cid) or {}
-        l = ledgers[cid]
+        ledger = ledgers[cid]
         lines.append(f"| {cid} {r['candidate_name']} | {r['cdp_port']} | {r['browser_status']} | {r['memory_usage_mb']:.0f} | {r['open_tabs']} | "
-                     f"{r['authentication_status']} | {m.get('overall', 'n/a')} | {l['submitted']} | {l['today']} |")
+                     f"{r['authentication_status']} | {m.get('overall', 'n/a')} | {ledger['submitted']} | {ledger['today']} |")
     lines += ["", "MK-0001 (owner) is **excluded and suspended** in the registry (`suspended=1`), its legacy root is untouched and STOP remains in place.", ""]
     write("current-state.md", "\n".join(lines))
 
@@ -411,8 +412,8 @@ Benchmark errors recorded (honest): {json.dumps(bench.get('errors', {}), indent=
              "| Candidate | Rows | Submitted (all-time) | Submitted today | submission_unknown | Skipped | Failed | Last submitted |",
              "|---|---|---|---|---|---|---|---|"]
     for cid in candidates:
-        l = ledgers[cid]
-        lines.append(f"| {cid} | {l['rows']} | {l['submitted']} | {l['today']} | {l['unknown']} | {l['skipped']} | {l['failed']} | {l['last_submitted'] or '-'} |")
+        ledger = ledgers[cid]
+        lines.append(f"| {cid} | {ledger['rows']} | {ledger['submitted']} | {ledger['today']} | {ledger['unknown']} | {ledger['skipped']} | {ledger['failed']} | {ledger['last_submitted'] or '-'} |")
     lines += ["", "## Today's live batches (before/after the isolation gate)",
               "- MK-0003: batch `run_round_170210` → submitted=2, skipped=12, unknown=1 (Greenhouse/Lever/Ashby direct boards).",
               "- MK-0002: batch started 17:08 with 0 submissions (required-field skips) — now blocked by the identity gate.",

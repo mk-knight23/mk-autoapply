@@ -18,7 +18,6 @@ import os
 import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
-from urllib.parse import urlparse
 
 from core.discovery.providers.base import (
     DiscoveryProvider,
@@ -166,7 +165,7 @@ class FirecrawlProvider(DiscoveryProvider):
                 return result
             data = payload.get("data") if isinstance(payload, dict) else None
             links = (data or {}).get("links") if isinstance(data, dict) else None
-            urls = [str(l.get("url") or l) if isinstance(l, dict) else str(l) for l in (links or [])]
+            urls = [str(link.get("url") or link) if isinstance(link, dict) else str(link) for link in (links or [])]
             result.urls = [u for u in urls if u]
             result.career_urls = career_url_filter(result.urls)
             result.credits_used = int(payload.get("creditsUsed") or payload.get("credits_used") or (data or {}).get("creditsUsed") or 0) if isinstance(payload, dict) else 0

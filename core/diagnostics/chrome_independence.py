@@ -22,7 +22,6 @@ from typing import Any
 from core.automation import engine_metrics
 from core.automation.browser_config import (
     CHROMIUM_FAMILY,
-    ENGINE_META,
     GOOGLE_CHROME,
     WORKFLOW_APPLICATION_PREP,
     WORKFLOW_AUTHENTICATED,
@@ -32,10 +31,8 @@ from core.automation.browser_config import (
     WORKFLOW_SUBMISSION,
     engine_family,
     load_browser_config,
-    mode_allows_family,
 )
 from core.automation.engine_inventory import engine_rows
-from core.automation.registry import ENGINE_CATALOG
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 
@@ -111,7 +108,6 @@ def _scope_covers(scope: str, workflow: str) -> bool:
 def _supports_screenshot(engine: str) -> bool:
     """Screenshot capability from the engine adapter's declared capability flags."""
     try:
-        from core.automation import engines as eng_pkg
 
         mods = {
             "lightpanda": ("core.automation.engines.lightpanda", "LIGHTPANDA_CAPABILITY"),

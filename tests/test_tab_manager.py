@@ -14,7 +14,6 @@ from core.browser.tab_manager import (
     TabLimits,
     TabManager,
     TabState,
-    redact_url,
 )
 
 

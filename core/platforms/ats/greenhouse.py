@@ -11,6 +11,7 @@ from typing import Any
 
 from playwright.sync_api import Error as PlaywrightError, FrameLocator, Page
 
+from core.common.lifecycle import paused_before_submit
 from core.common.browser import goto_with_retry
 from core.common import eligibility, evidence
 from core.common.form_filler import (
@@ -28,7 +29,7 @@ from core.common.resumes import select_resume_for_job
 logger = logging.getLogger(__name__)
 
 _CONFIRM_RE = re.compile(
-    r"(thank you for applying|application has been received|your application was submitted|thanks for applying|we have received your application)",
+    r"(thank you for applying|application has been received|your application (?:was|has been) submitted|thanks for applying|we have received your application)",
     re.I,
 )
 _GH_SUBMIT_SELECTORS = (
@@ -60,12 +61,10 @@ _GREENHOUSE_READY_SELECTORS = (
     "#first_name",
     'input[name="first_name"]',
     'input[name="job_application[first_name]"]',
-    "form#application-form",
+    "form#application-form input:visible",
     'input[type="file"]',
     'input[role="combobox"]',
 )
-# Presence alone is enough for these (the form container may report zero size mid-render).
-_GREENHOUSE_PRESENCE_ONLY_SELECTORS = frozenset({"form#application-form"})
 # Slow React renders / embed iframes can appear after the first poll window; allow one
 # extra bounded wait instead of failing with form_not_ready immediately.
 _SECOND_WAIT_TIMEOUT_S = 18.0
@@ -78,13 +77,11 @@ def _greenhouse_form_ready(root: Page | FrameLocator) -> bool:
             loc = root.locator(sel)
             if loc.count() <= 0:
                 continue
-            if sel in _GREENHOUSE_PRESENCE_ONLY_SELECTORS:
-                return True
             try:
                 if loc.first.is_visible():
                     return True
             except Exception:
-                return True
+                continue
         except Exception:
             continue
     return False
@@ -312,6 +309,8 @@ def apply_to_job(
     if not baseline.baseline_available:
         return {"status": "failed", "reason": "confirmation_baseline_unavailable", "url": job_url, "filled": filled}
     try:
+        if paused_before_submit(page):
+            return {"status": "skipped", "reason": "paused_before_submit", "url": page.url, "application_id": ""}
         submit_btn.click()
     except PlaywrightError as exc:
         logger.warning("Greenhouse submit click outcome unknown (%s)", type(exc).__name__)

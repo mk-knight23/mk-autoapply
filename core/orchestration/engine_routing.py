@@ -44,7 +44,7 @@ def route_for_worker(root: str | os.PathLike[str], *, worker_kind: str, platform
     from core.automation.capabilities import TASK_DISCOVER, TASK_PREPARE
     from core.automation.router import AutomationRouter
 
-    router = AutomationRouter(config_root=root)
+    router = AutomationRouter(config_root=Path(root))
     if worker_kind == "discovery":
         ctx: dict[str, Any] = {"platform": platform or "browserless", "browser_allowed": True,
                                "platform_api_available": True, "platform_driver_available": True}

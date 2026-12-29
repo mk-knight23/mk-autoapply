@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 from playwright.sync_api import Error as PlaywrightError, FrameLocator, Locator, Page
 
+from core.common.lifecycle import paused_before_submit
 from core.common import evidence
 from core.common.answers import record_unknown
 from core.common.company_guard import claim_for_application as company_claim, guard_reason as company_guard_reason
@@ -1456,24 +1457,15 @@ def _apply_to_job_impl(
                 dismiss_cookie_consent(page)
                 submit_baseline = capture_submission_baseline(root, page)
                 submit_pages = set(page.context.pages)
-                clicked = False
+                if not submit_baseline.baseline_available:
+                    return {"status": "failed", "reason": "confirmation_baseline_unavailable", "url": page.url}
                 try:
                     submit_btn.scroll_into_view_if_needed(timeout=2500)
+                    if paused_before_submit(page):
+                        return {"status": "skipped", "reason": "paused_before_submit", "url": page.url}
                     submit_btn.click(timeout=6000)
-                    clicked = True
                 except PlaywrightError:
-                    try:
-                        submit_btn.evaluate("el => el.click()")
-                        clicked = True
-                    except PlaywrightError:
-                        clicked = False
-                if not clicked:
-                    return {
-                        "status": "failed",
-                        "reason": "submit_click_intercepted",
-                        "url": page.url,
-                        "company": company,
-                    }
+                    return {"status": "submission_unknown", "reason": "indeed_click_interrupted", "url": page.url}
                 submit_clicked = True
                 if _wait_for_submission_confirmation(page, submit_baseline, submit_pages):
                     evidence.save_submission_evidence(page, market_url, "indeed", "indeed_submitted")
@@ -1483,7 +1475,7 @@ def _apply_to_job_impl(
                 err_text = extract_visible_validation_error(root, page)
                 if err_text:
                     return {"status": "failed", "reason": f"indeed_validation: {err_text}", "url": page.url, "company": company}
-                continue
+                return {"status": "submission_unknown", "reason": "indeed_no_confirmation", "url": page.url}
 
             next_btn = None
             for cand in root.locator(

@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 from core.common.filelock import locked_path
+from core.version import __version__
 
 CSV_HEADERS = [
     "timestamp",
@@ -155,11 +156,26 @@ def log_application(
     with _CSV_LOCK, locked_path(target):
         target.parent.mkdir(parents=True, exist_ok=True)
         needs_header = not target.exists() or target.stat().st_size == 0
+        offset = target.stat().st_size if not needs_header else 0
         with target.open("a", newline="", encoding="utf-8") as handle:
             writer = csv.writer(handle)
             if needs_header:
                 writer.writerow(CSV_HEADERS)
             writer.writerow(row)
+
+        # Preserve the legacy CSV schema. Byte ranges include the header on first write.
+        # A provenance failure must never turn a recorded submission into a retry.
+        try:
+            record = {
+                "version": __version__,
+                "offset": offset,
+                "end": target.stat().st_size,
+                "timestamp": timestamp,
+            }
+            with target.with_suffix(target.suffix + ".versions.jsonl").open("a", encoding="utf-8") as versions:
+                versions.write(json.dumps(record) + "\n")
+        except OSError:
+            logging.getLogger(__name__).warning("Application recorded without version metadata")
 
     # Persistent platform cooldowns (rate limit / account cap / security challenge):
     # a recorded result may start or extend a cooldown that scripts/run.py honours on the

@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 
 from playwright.sync_api import Error as PlaywrightError, Page
 
+from core.common.lifecycle import paused_before_submit
 from core.common import eligibility, evidence
 from core.common.answers import record_unknown
 from core.common.browser import goto_with_retry
@@ -225,6 +226,8 @@ def apply_to_job(
         return {"status": "failed", "reason": "confirmation_baseline_unavailable", "url": job_url, "filled": filled}
 
     try:
+        if paused_before_submit(page):
+            return {"status": "skipped", "reason": "paused_before_submit", "url": page.url, "application_id": ""}
         submit_btn.click()
     except PlaywrightError as exc:
         logger.warning("Teamtailor submit click outcome unknown (%s)", type(exc).__name__)

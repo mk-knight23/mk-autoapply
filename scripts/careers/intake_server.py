@@ -145,7 +145,7 @@ def validate_submission(payload: dict[str, Any]) -> tuple[dict[str, Any], dict[s
         errors["employment_status"] = "current situation is required"
 
     try:
-        years = float(payload.get("years_experience"))
+        years = float(payload.get("years_experience", ""))
     except (TypeError, ValueError):
         years = -1
         errors["years_experience"] = "years of experience must be a number"

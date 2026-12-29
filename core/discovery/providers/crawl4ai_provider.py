@@ -16,7 +16,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import time
-from typing import Any, Callable
+from typing import Callable
 
 from core.discovery.dispatcher import AdaptiveDispatcher, DiscoveryProviderError, RetryableError
 from core.discovery.providers.base import (

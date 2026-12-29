@@ -23,9 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
-import signal
 import subprocess
 import sys
 import tempfile
@@ -173,7 +171,11 @@ def run_soak(engine_name: str, base_url: str, *, seconds: float = 30.0) -> dict:
         manager = BrowserProcessManager(root=run_root)
         kwargs = {"manager": manager, "profile_dir": run_root / "profile", "log_path": run_root / "engine.log",
                   "allow_local": True}
+        from core.automation.engines.cdp_engine import CdpBrowserEngine
+
         engine = create_engine(engine_name, **kwargs)
+        if not isinstance(engine, CdpBrowserEngine):
+            raise ValueError("soak requires a managed CDP engine")
         pid = 0
         try:
             engine.initialize()
@@ -249,12 +251,19 @@ def run_failure_recovery(base_url: str) -> dict:
         manager = BrowserProcessManager(root=run_root)
         kwargs = {"manager": manager, "profile_dir": run_root / "profile", "log_path": run_root / "engine.log",
                   "allow_local": True}
+        from core.automation.engines.cdp_engine import CdpBrowserEngine
+
         engine = create_engine("lightpanda", **kwargs)
+        if not isinstance(engine, CdpBrowserEngine):
+            raise ValueError("crash recovery requires a managed CDP engine")
         try:
             engine.initialize()
             engine.connect()
             pid = engine.managed.pid if engine.managed else 0
-            os.kill(pid, signal.SIGKILL)
+            proc = engine._proc
+            if pid <= 1 or proc is None or proc.pid != pid or proc.poll() is not None:
+                raise RuntimeError("no verified live child for crash recovery")
+            proc.kill()
             try:
                 if engine._proc is not None:
                     engine._proc.wait(timeout=3.0)

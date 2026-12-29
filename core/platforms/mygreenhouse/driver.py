@@ -14,6 +14,7 @@ from urllib.parse import urlencode
 
 from playwright.sync_api import Error as PlaywrightError, Locator, Page
 
+from core.common.lifecycle import paused_before_submit
 from core.common import evidence
 from core.common.cover_letters import generate as generate_cover_letter
 from core.common.company_guard import guard_reason as company_guard_reason
@@ -142,7 +143,7 @@ def email_verification_skip_active(
     if not isinstance(entry, dict):
         return False
     try:
-        recorded_at = float(entry.get("recorded_at"))
+        recorded_at = float(entry.get("recorded_at", ""))
     except (TypeError, ValueError):
         return False
     now_ts = time.time() if now is None else float(now)
@@ -886,6 +887,8 @@ def _apply_to_job_impl(
 
     submit_btn.scroll_into_view_if_needed()
     try:
+        if paused_before_submit(page):
+            return {"status": "skipped", "reason": "paused_before_submit", "url": page.url, "application_id": ""}
         submit_btn.click(timeout=5000)
     except PlaywrightError as exc:
         logger.warning("MyGreenhouse submit click outcome unknown (%s)", type(exc).__name__)

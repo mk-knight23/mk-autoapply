@@ -36,13 +36,16 @@ export default function LedgerSection({ recentApplications = [], liveMode = fals
           limit: '120',
         })
         const res = await fetch(`/api/applications?${params.toString()}`)
-        if (res.ok && !cancelled) {
+        if (!res.ok) throw new Error()
+        if (!cancelled) {
           const body = await res.json()
-          setLiveRows(body.rows || [])
+          if (cancelled) return
+          if (!Array.isArray(body.rows)) throw new Error()
+          setLiveRows(body.rows)
           setLiveTotal(body.total || 0)
         }
       } catch {
-        // Silent fallback to embedded recentApplications
+        if (!cancelled) setLiveRows(null)
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -90,7 +93,7 @@ export default function LedgerSection({ recentApplications = [], liveMode = fals
           <h2 className="text-2xl font-bold text-white">Applications Telemetry Ledger</h2>
           <p className="mt-1 text-sm text-slate-400">
             {liveMode
-              ? 'Connected directly to live applications.csv via local Python API (real-time full-history search).'
+              ? (liveRows === null ? 'Full query unavailable. Showing recent workspace rows.' : 'Local workspace ledger')
               : 'Showing recent representative sample from compiled snapshot. Run scripts/web/web_server.py for full ledger query.'}
           </p>
         </div>

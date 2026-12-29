@@ -12,3 +12,12 @@ class SchedulerWindowSafetyTests(unittest.TestCase):
             path = Path(tmp) / 'applications.csv'
             path.write_text('timestamp,status\n2026-12-11T10:00:00,submitted\n2026-12-12T10:00:00,submitted\n2026-12-18T10:00:00,submitted\n2026-12-19T10:00:00,submitted\n', encoding='utf-8')
             self.assertEqual(_count_window_submissions(path, datetime(2026, 12, 18, 12, tzinfo=timezone.utc)), (1, 2))
+
+    def test_utc_evening_counts_towards_next_india_day(self):
+        from zoneinfo import ZoneInfo
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "applications.csv"
+            path.write_text("timestamp,status\n2026-12-29T20:00:00Z,submitted\n", encoding="utf-8")
+            now = datetime(2026, 12, 30, 2, tzinfo=ZoneInfo("Asia/Kolkata"))
+            self.assertEqual(_count_window_submissions(path, now), (1, 1))

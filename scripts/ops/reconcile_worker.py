@@ -48,7 +48,7 @@ def reconcile_rows(
                 if file_path and Path(file_path).is_file():
                     proof[str(event.get("url") or "")] = file_path
 
-    confirmed: dict[tuple[str, str], dict[str, str]] = {}
+    confirmed: dict[tuple[str, str], tuple[str, str, str, str]] = {}
     held: list[tuple[str, str, str, str]] = []
     assisted: list[tuple[str, str, str]] = []
     extra_evidence = extra_evidence or {}

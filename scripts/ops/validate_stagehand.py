@@ -20,6 +20,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
@@ -29,7 +30,7 @@ from core.automation import stagehand_assistant as sa  # noqa: E402
 
 # Synthetic form snapshot: labels/types only. A value-bearing attribute is included to prove
 # redaction strips it before anything can be sent to a model.
-SYNTHETIC_FORM = [
+SYNTHETIC_FORM: list[dict[str, Any]] = [
     {"ref": "@f0", "label": "Full name", "tag": "input", "type": "text", "required": True,
      "value": "CANARY-VALUE-MUST-NOT-LEAVE"},
     {"ref": "@f1", "label": "Portfolio or personal website", "tag": "input", "type": "url"},

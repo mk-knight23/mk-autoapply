@@ -20,7 +20,6 @@ import argparse
 import hashlib
 import json
 import os
-import re
 import shutil
 import sqlite3
 import subprocess
@@ -187,6 +186,7 @@ def apply_migration(
     manifest_dir: Path | None = None,
     ps_output: str | None = None,
 ) -> dict[str, Any]:
+    raw_root = Path(source_root).expanduser().absolute()
     plan = plan_migration(source_root, target_root, candidate_id, ps_output=ps_output)
     if plan.get("already_migrated"):
         plan["applied"] = False
@@ -227,7 +227,6 @@ def apply_migration(
     manifest["copied"] = True
 
     # rewrite absolute paths inside the copy (include /var vs /private/var symlink variants)
-    raw_root = Path(source_root).expanduser()
     raw_ws = raw_root / "candidates" / candidate_id
 
     def _variants(values: tuple[Path, ...]) -> list[str]:
@@ -235,8 +234,8 @@ def apply_migration(
         for value in values:
             raw = str(value)
             found.add(raw)
-            found.add(raw.replace("/private/var/", "/var/"))
-            found.add(raw.replace("/var/", "/private/var/"))
+            if raw.startswith(("/private/var/", "/private/tmp/")):
+                found.add(raw.removeprefix("/private"))
         return sorted((v for v in found if v), key=len, reverse=True)
 
     # Workspace paths must be rewritten to the target WORKSPACE (not merely target root),
