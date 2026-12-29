@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-29T20:08:40",
+  "generatedAt": "2026-12-30T02:00:45",
   "projectName": "MK AutoApply",
-  "version": "1.0.51",
+  "version": "1.0.52",
   "repositoryUrl": "https://github.com/mk-knight23/mk-autoapply",
   "siteUrl": "https://mk-knight23.github.io/mk-autoapply/",
   "totals": {
@@ -10,6 +10,8 @@
     "skipped": 75761,
     "failed": 5289,
     "dryRun": 1308,
-    "blocked": 5
+    "blocked": 5,
+    "submissionUnknown": 53,
+    "needsReview": 11
   }
 }

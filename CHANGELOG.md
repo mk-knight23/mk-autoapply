@@ -1,3 +1,40 @@
+## [1.0.52] — 2026-12-30
+
+Recovery release — static analysis clean, hold controls centralized and re-checked at
+every irreversible step, ambiguous submission evidence no longer promoted. No live
+campaign was run.
+
+- **Static analysis**: all 77 ruff findings (`F401`,`F841`,`E401`,`E702`,`E741`) fixed;
+  `ruff check core scripts tests --select F401,F841,E401,E702,E741` passes, mypy
+  (258 files) passes, `pip-audit` reports no known vulnerabilities.
+- **Hold controls** (`core/common/pause.py`): one `is_paused()` / `marker_active()`
+  contract reads `MK_PAUSE`, global `STOP`/`PAUSE` markers and the candidate stop file
+  (`MK_CANDIDATE_STOP_FILE`), never caching a marker and failing closed on unreadable or
+  dangling markers. `scripts/run.py` now uses it everywhere a bare `Path("STOP").exists()`
+  was checked, re-checks before dispatch and before each apply, and releases the
+  unattempted company claim on a mid-batch hold.
+- **Scheduler** (`core/candidates/scheduler.py`): an unknown candidate id is reported as
+  `unknown_candidate` instead of raising; the candidate stop file is checked before the
+  executor call and before each worker subprocess; window counting parses full ISO
+  timestamps with offsets and converts to local time.
+- **Scheduler dispatch hold + lifecycle**: `paused_before_submit()` re-checks the hold
+  after filling, scrolling and baseline capture in every platform driver that submits.
+- **Submission evidence** (`core/common/lifecycle.py`): `receipt_blocker()` demotes
+  duplicate-application wording, closed/filled posting text and network-interruption text
+  to `submission_unknown`; a cross-origin redirect resolves to
+  `*_redirect_requires_review`; confirmation path matching uses suffix semantics; a visible
+  validation error alongside confirmation wording resolves to
+  `*_conflicting_validation`. Ambiguous outcomes are never auto-replayed.
+- **Runner modularization**: direct-apply outcome recording extracted to
+  `core/common/outcome_log.py`; `scripts/run.py` is 1444 lines (budget < 1450).
+- **Dashboard**: `/api/overview` sync is abortable and validates the payload, falling back
+  to the static snapshot on error.
+- **Tests**: new `test_pause_recovery.py`, `test_scheduler_dispatch_hold.py`,
+  `test_ats_receipt_safety.py`, `test_ledger_version.py`; the lease-heartbeat test now waits
+  on observed progress and joins the heartbeat thread instead of sleeping a fixed span.
+- **Verification**: full suite 1,066 tests, 29 skipped, 0 failures; Playwright browser
+  integration (`MK_BROWSER_TESTS=1`, 20 tests) OK; website lint/audit/build OK.
+
 ## [1.0.51] — 2026-12-29
 
 Per-candidate ATS run lock: two candidates can now apply concurrently in the bounded
