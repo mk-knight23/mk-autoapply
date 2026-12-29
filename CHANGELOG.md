@@ -39,8 +39,15 @@ campaign was run.
   cities; Ashby confirmation again accepts route suffixes (`...-submitted`, `/thank-you`);
   the dashboard keeps the last good live data and shows `STALE` when a refresh fails instead
   of discarding it; remaining pre-existing ruff findings cleared (default rule set clean).
-- **Verification**: full suite 1,066 tests, 29 skipped, 0 failures; Playwright browser
-  integration (`MK_BROWSER_TESTS=1`, 20 tests) OK; website lint/audit/build OK.
+- **Linux/CI parity**: `process_manager` reads a PID's command line via psutil, else
+  `/proc/<pid>/cmdline`, else `ps -o command=` and treats an unreadable command line as
+  unverifiable (never signals); liveness detection is zombie-aware without psutil.
+  `psutil==7.1.3` is now a declared runtime dependency and `scrapling==0.5.4` a dev
+  dependency (the discovery-provider tests require it); the sibling-repo Gmail
+  isolation test skips with a reason when `gmail_handler` is not installed.
+- **Verification**: full suite 1,073 tests, 30 skipped, 0 failures (also in a clean CI-like
+  venv); Playwright browser integration (`MK_BROWSER_TESTS=1`, 21 tests) OK; website
+  lint/audit/build OK.
 
 ## [1.0.51] — 2026-12-29
 

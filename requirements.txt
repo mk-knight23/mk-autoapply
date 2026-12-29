@@ -8,3 +8,4 @@ python-dotenv==1.2.4
 PyYAML==6.0.4
 
 pypdf==7.4.2
+psutil==7.1.3

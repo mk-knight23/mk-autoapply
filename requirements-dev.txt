@@ -6,3 +6,4 @@ pip-audit==2.10.1
 radon==6.0.1
 ruff==0.17.8
 vulture==2.16
+scrapling==0.5.4

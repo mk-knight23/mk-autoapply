@@ -94,6 +94,57 @@ def _proc_start_token(pid: int) -> str:
             return ""
 
 
+def _process_cmdline(pid: int) -> str:
+    """Best-effort command line for a PID; '' when it cannot be read.
+
+    psutil is optional (not in requirements). Without it, fall back to
+    ``/proc/<pid>/cmdline`` (Linux) and then ``ps`` (macOS/Linux). Callers must
+    treat an empty result as "cannot verify ownership" and refuse to signal.
+    """
+    try:
+        import psutil
+
+        return " ".join(psutil.Process(pid).cmdline())
+    except Exception:
+        pass
+    try:
+        raw = Path(f"/proc/{pid}/cmdline").read_bytes()
+        if raw:
+            return raw.replace(b"\0", b" ").decode("utf-8", "replace").strip()
+    except OSError:
+        pass
+    for flag in ("command=", "args="):
+        try:
+            out = subprocess.run(["ps", "-o", flag, "-p", str(pid)],
+                                 capture_output=True, text=True, timeout=3, check=False)
+            if out.returncode == 0 and out.stdout.strip():
+                return out.stdout.strip()
+        except Exception:
+            continue
+    return ""
+
+
+def _proc_state(pid: int) -> str:
+    """Single-letter process state (e.g. 'S', 'Z') or '' when it cannot be read.
+
+    Works without psutil: ``/proc/<pid>/stat`` on Linux, ``ps -o stat=`` elsewhere.
+    """
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(errors="replace")
+        fields = stat.rsplit(")", 1)[1].split()
+        return fields[0] if fields else ""
+    except OSError:
+        pass
+    try:
+        out = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)],
+                             capture_output=True, text=True, timeout=3, check=False)
+        if out.returncode == 0 and out.stdout.strip():
+            return out.stdout.strip().split()[0]
+    except Exception:
+        pass
+    return ""
+
+
 def _pid_alive(pid: int, start_token: str = "") -> bool:
     try:
         import psutil
@@ -109,6 +160,9 @@ def _pid_alive(pid: int, start_token: str = "") -> bool:
                 return False
         return True
     except Exception:
+        # No psutil: a zombie (already exited, not yet reaped) is NOT alive.
+        if _proc_state(pid).startswith("Z"):
+            return False
         try:
             os.kill(pid, 0)
             return True
@@ -389,17 +443,17 @@ class BrowserProcessManager:
         if not _pid_alive(pid, managed.start_token):
             self.unregister(pid)
             return result
-        # Verify it's still the same binary before signaling.
-        try:
-            import psutil
-
-            cmdline = " ".join(psutil.Process(pid).cmdline())
-            if Path(managed.exe).name not in cmdline:
-                self.unregister(pid)
-                result["reason"] = "exe_mismatch_not_signaled"
-                return result
-        except Exception:
-            pass
+        # Verify it's still the same binary before signaling. Fail CLOSED: if the
+        # command line cannot be read at all, an unverified PID is never signalled.
+        cmdline = _process_cmdline(pid)
+        if not cmdline:
+            self.unregister(pid)
+            result["reason"] = "exe_unverifiable_not_signaled"
+            return result
+        if Path(managed.exe).name not in cmdline:
+            self.unregister(pid)
+            result["reason"] = "exe_mismatch_not_signaled"
+            return result
         try:
             os.kill(pid, 15)
             deadline = time.time() + grace

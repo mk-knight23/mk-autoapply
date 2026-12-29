@@ -299,6 +299,27 @@ class ProcessManagerTests(unittest.TestCase):
             proc.kill()
             proc.wait(timeout=5)
 
+    def test_unverifiable_cmdline_is_never_signalled(self):
+        from core.automation.engines import process_manager as pm
+
+        proc = subprocess.Popen(["sleep", "30"])
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                mgr = pm.BrowserProcessManager(root=tmp)
+                managed = pm.ManagedProcess(name="fake", pid=proc.pid, port=9397, exe="/nonexistent/other-binary")
+                with mock.patch.object(pm, "_process_cmdline", return_value=""):
+                    result = mgr.shutdown(managed)
+                self.assertEqual(result.get("reason"), "exe_unverifiable_not_signaled")
+                self.assertIsNone(proc.poll(), "unknown ownership must never signal the pid")
+        finally:
+            proc.kill()
+            proc.wait(timeout=5)
+
+    def test_process_cmdline_reads_current_process(self):
+        from core.automation.engines.process_manager import _process_cmdline
+
+        self.assertTrue(_process_cmdline(os.getpid()))
+
     def test_register_prunes_dead_pids(self):
         with tempfile.TemporaryDirectory() as tmp:
             mgr = BrowserProcessManager(root=tmp)
