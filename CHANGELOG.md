@@ -1,3 +1,23 @@
+## [1.0.53] — 2026-12-30
+
+Review follow-ups and documentation corrections. No behaviour change to hold controls or
+submission outcomes beyond the redirect scope described below.
+
+- **Same-site redirect scope** (`core/common/lifecycle.py`): a parent/subdomain hop
+  (`jobs.acme.com` -> `acme.com`, in addition to `www.`/scheme hops) is no longer treated as
+  cross-origin; a genuinely different host still resolves to `*_redirect_requires_review`.
+- **Ashby country labels** (`core/platforms/ats/ashby.py`): common aliases (United States/US/USA,
+  United Kingdom/UK, UAE) now match the option suffix instead of falling back to the city-only
+  rule; the unique-city fallback remains for other mismatches.
+- **Direct-pass hold binding** (`scripts/ops/direct_apply_pass.py`): exports
+  `MK_CANDIDATE_STOP_FILE` so `paused_before_submit()` sees the candidate hold on that entry point.
+- **`migrate_roots.py`**: restores both `/var` <-> `/private/var` path variants.
+- **Docs**: README platform table corrected (Dice/Built In = implemented, untested; Lever/Ashby =
+  differential confirmation; Wellfound gaps stated; dry-run return contract noted); README version
+  text refreshed; `docs/PLATFORM_STATUS.md` Dice/BuiltIn class fixed; HiringCafe docstring no longer
+  implies `get_job_details` is wired. New `docs/TESTING.md` documents every skip gate.
+- **Tests**: subdomain same-site, Ashby country alias, release-claim arguments, ledger CSV header
+  contract, click-interrupted reason — 1,075 tests (31 skipped: optional browser/engine gates).
 ## [1.0.52] — 2026-12-30
 
 Recovery release — static analysis clean, hold controls centralized and re-checked at

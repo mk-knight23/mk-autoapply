@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from core.common.logger import log_application
+from core.common.logger import CSV_HEADERS, log_application
 from core.version import __version__
 
 
@@ -24,4 +24,6 @@ class LedgerVersionTest(unittest.TestCase):
             with self.assertLogs("core.common.logger", level="WARNING"):
                 log_application("ats", "c", "", "", "", "submitted", csv_path=str(ledger))
             with ledger.open() as stream:
-                self.assertEqual([row["job_id"] for row in csv.DictReader(stream)], ["a", "b", "c"])
+                reader = csv.DictReader(stream)
+                self.assertEqual(reader.fieldnames, CSV_HEADERS)
+                self.assertEqual([row["job_id"] for row in reader], ["a", "b", "c"])

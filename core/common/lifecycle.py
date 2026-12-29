@@ -94,6 +94,15 @@ def _site_key(origin: str) -> str:
     return host[4:] if host.startswith("www.") else host
 
 
+def _same_site(a: str, b: str) -> bool:
+    """True for the same host or a parent/subdomain hop (jobs.acme.com -> acme.com)."""
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    return a.endswith("." + b) or b.endswith("." + a)
+
+
 def receipt_blocker(text: str) -> str:
     """A conflicting post-click response requires reconciliation, never automatic replay."""
     if re.search(r"already applied|already submitted an application|duplicate application\b", text, re.I):
@@ -360,7 +369,7 @@ def _verify_post_submit_outcome_impl(
             # A scheme or ``www.`` hop is the same site; any other host change is not
             # treated as a confirmation (the page could be a partner/ad/SSO hop).
             if baseline.origin and baseline.origin != current_origin \
-                    and _site_key(baseline.origin) != _site_key(current_origin):
+                    and not _same_site(_site_key(baseline.origin), _site_key(current_origin)):
                 return "submission_unknown", f"{platform}_redirect_requires_review"
             cur_path = current.path.rstrip("/").lower()
         except Exception:

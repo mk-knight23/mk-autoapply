@@ -10,7 +10,7 @@ records proof — across job boards and employer ATS platforms.
 [![Playwright](https://img.shields.io/badge/Playwright-CDP-2EAD33?logo=playwright&logoColor=white)](https://playwright.dev/)
 [![Tests](https://img.shields.io/badge/tests-unittest-informational)](tests/)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.0.52-success)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.0.53-success)](CHANGELOG.md)
 
 > Reference deployment: **3,200+ confirmed submissions**, 502-rule answer bank, 309-test
 > suite (including 18 Playwright Chromium integration tests), mandatory one-company = one-application
@@ -18,9 +18,9 @@ records proof — across job boards and employer ATS platforms.
 > Every number comes from an append-only ledger, not a marketing page.
 
 **Live showcase:** https://mk-knight23.github.io/mk-autoapply/ — gold & sky-blue telemetry
-console built straight from `applications.csv` (snapshot refreshed 2026-12-21).
+console built straight from `applications.csv` (snapshot refreshed 2026-12-30).
 
-**Version:** `v1.0.39` — NaukriGulf API-first applier (spapply/v2), fast ledger prefilter, tab resilience (2026-12-21). Authoritative source:
+**Version:** `v1.0.52` — recovery release: ruff/mypy clean, centralized hold controls re-checked before submit, stricter submission evidence (see CHANGELOG). Authoritative source:
 the repo-root [`VERSION`](VERSION); parity checked by
 `scripts/ops/version_sync.py --check`. Release history: [`CHANGELOG.md`](CHANGELOG.md) ·
 process: [`docs/RELEASE_PROCESS.md`](docs/RELEASE_PROCESS.md).
@@ -133,7 +133,9 @@ python scripts/run.py --platform ziprecruiter --limit 3                    # dry
 python scripts/ops/supervise.py --platform ziprecruiter --target 25        # live, supervised
 ```
 
-Everything is dry-run unless `--send` is passed. **Profile first — continuously:** every run verifies the platform profile and, whenever `profile.json` / `answers.json` changed since the last sync, upgrades the profile on each platform before any application runs. A platform whose profile is not ready is skipped unless you pass `--skip-profile-check`. Details: **[docs/PROFILE_FIRST.md](docs/PROFILE_FIRST.md)**.
+Everything is dry-run unless `--send` is passed. Batch runs report the dry-run status `dry_run`;
+a direct `apply_to_job(..., send=False)` call on Indeed/LinkedIn returns `ready` instead (the
+runner normalises it). **Profile first — continuously:** every run verifies the platform profile and, whenever `profile.json` / `answers.json` changed since the last sync, upgrades the profile on each platform before any application runs. A platform whose profile is not ready is skipped unless you pass `--skip-profile-check`. Details: **[docs/PROFILE_FIRST.md](docs/PROFILE_FIRST.md)**.
 Full guide: **[docs/SETUP_AND_CONFIG.md](docs/SETUP_AND_CONFIG.md)** · Runbook: **[docs/OPERATIONS.md](docs/OPERATIONS.md)** · Architecture: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** · Roadmap: **[docs/ROADMAP.md](docs/ROADMAP.md)** · Release process: **[docs/RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md)** · ATS specs: **[docs/ATS_SPECS.md](docs/ATS_SPECS.md)** · Product boundaries: **[docs/PRODUCT_BOUNDARIES.md](docs/PRODUCT_BOUNDARIES.md)**
 
 ---
@@ -147,11 +149,11 @@ Full guide: **[docs/SETUP_AND_CONFIG.md](docs/SETUP_AND_CONFIG.md)** · Runbook:
 | Greenhouse (direct) | ✅ Production | validation errors name every missing answer |
 | Glassdoor | ✅ Production | 24 of 25 in GB, zero failures — ten markets configured |
 | Indeed | ✅ Production | wizard fully drivable; **on-platform inventory exhausted** (offsite-only) |
-| Lever / Ashby | ⚠️ Partial | submits, confirmation text inconsistent |
+| Lever / Ashby | ✅ Production | differential confirmation (fresh wording or confirmation path); Ashby has 14 confirmation tests, 24 live submits observed |
 | Workable / Teamtailor / SmartRecruiters | ⚠️ Partial | form prep, validation & confirmation baseline wired (Chromium fixtures); live portals pending |
-| Wellfound | ⛔ Capped | 275 active applications per account |
+| Wellfound | ⛔ Capped | 275 active applications per account; no résumé upload, no screenshot evidence (GraphQL state only) |
 | SimplyHired | ⚠️ Duplicate | listings resolve to Indeed jobs already submitted |
-| Dice / Built In | ⛔ Not started | login required |
+| Dice / Built In | ⚠️ Implemented, unverified | drivers exist (Easy Apply fill/submit/confirm); no tests, no live evidence yet |
 
 **Indeed, Glassdoor and SimplyHired are one engine.** Glassdoor Easy Apply runs Indeed's
 wizard in a nested tab; SimplyHired's One Touch Apply hands off during the click. They are

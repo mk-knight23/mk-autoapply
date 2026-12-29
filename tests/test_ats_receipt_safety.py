@@ -29,6 +29,10 @@ class ReceiptSafety(unittest.TestCase):
             res = self.check_result("confirmation", body="Thank you for applying", host=host)
             self.assertEqual(res[0], "submitted", (host, res))
 
+    def test_subdomain_hop_is_same_site(self):
+        res = self.check_result("confirmation", body="Thank you for applying", host="jobs.fixture.invalid")
+        self.assertEqual(res[0], "submitted", res)
+
     def test_cross_origin_with_fresh_receipt_stays_unknown(self):
         res = self.check_result("confirmation", body="Thank you for applying", host="partner.invalid")
         self.assertEqual(res[0], "submission_unknown")

@@ -14,7 +14,7 @@ Nothing here is estimated. All-time totals at 2026-12-15 12:09 IST (ledger 21,59
 | Indeed | 49 | 279 | 27 | 362 | `FULL_AUTO` | flow solved, on-platform inventory exhausted |
 | Glassdoor | 24 | 143 | 6 | 177 | `FULL_AUTO` | routed through the Indeed engine |
 | SimplyHired | 0 | 5 | 2 | 7 | `ASSISTED` | duplicates of Indeed |
-| Dice / BuiltIn | 0 | 2 | 0 | 2 | `DISCOVERY_ONLY` | not driven |
+| Dice / BuiltIn | 0 | 2 | 0 | 2 | `IMPLEMENTED_UNTESTED` | full drivers exist (`dice/driver.py`, `builtin/driver.py`); no tests, no live evidence |
 | **Total** | **2,802** | **16,956** | **1,792** | **21,595** | | + 41 dry-run, 4 blocked |
 
 Recent days (submitted): 12-11 **522** · 12-12 **67** · 12-13 **21** · 12-14 **23** ·

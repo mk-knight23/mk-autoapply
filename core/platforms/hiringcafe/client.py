@@ -9,7 +9,9 @@ markdown for search results and job details.
 Verified 2026-12-15:
   * ``tools/list`` → ``search_jobs`` (search, location, workplace_types,
     employment_types, seniority_levels, posted_within_days, limit, …) and
-    ``get_job_details`` (job_id).
+    ``get_job_details`` (job_id). Only ``search_jobs`` is wired in this client;
+    ``get_job_details`` is not implemented yet. The client is a standalone
+    discovery script — it is not connected to the runner.
   * A plain ``urllib`` request gets HTTP 403; ``curl_cffi`` with
     ``impersonate="chrome124"`` gets 200 — the endpoint is TLS-fingerprint gated
     exactly like SimplyHired's.

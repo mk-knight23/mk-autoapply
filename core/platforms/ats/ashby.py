@@ -82,6 +82,25 @@ _CONFIRM_PATH_SEGMENTS = frozenset({
 # older Ashby boards; matched only within the last two path segments.
 _CONFIRM_PATH_SUFFIXES = ("-submitted", "-confirmation", "-thanks", "-thank-you", "-success")
 
+# Common country label variants used by Ashby location options ("USA" vs "United States").
+_COUNTRY_ALIASES = {
+    "united states": ("united states", "united states of america", "usa", "us"),
+    "usa": ("united states", "united states of america", "usa", "us"),
+    "us": ("united states", "united states of america", "usa", "us"),
+    "united kingdom": ("united kingdom", "uk", "great britain"),
+    "uk": ("united kingdom", "uk", "great britain"),
+    "united arab emirates": ("united arab emirates", "uae"),
+    "uae": ("united arab emirates", "uae"),
+}
+
+
+def _country_filter(country: str) -> re.Pattern[str]:
+    """Match a dropdown option ending in the country label or a known alias."""
+    key = country.strip().casefold()
+    aliases = _COUNTRY_ALIASES.get(key, (country.strip(),))
+    body = "|".join(re.escape(a) for a in aliases)
+    return re.compile(r"(?:^|,\s*)(?:" + body + r")$", re.I)
+
 
 
 def _read_body_text(page: Any) -> str:
@@ -187,8 +206,7 @@ def _select_known_city(page: Page, answers: dict[str, str], profile: dict[str, A
         options = page.get_by_role("option", name=city_pattern)
         options.first.wait_for(state="visible", timeout=3500)
         if country:
-            filtered = options.filter(
-                has_text=re.compile(r"(?:^|,\s*)" + re.escape(country) + r"$", re.I))
+            filtered = options.filter(has_text=_country_filter(country))
             if filtered.count() == 1:
                 options = filtered
             elif options.count() == 1:

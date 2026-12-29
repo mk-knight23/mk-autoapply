@@ -21,6 +21,7 @@ admission limits.  Dry-run unless ``--send``.
 from __future__ import annotations
 
 import argparse
+import os
 import csv
 import json
 import sys
@@ -121,6 +122,7 @@ def main() -> int:
 
     config = yaml.safe_load(Path(args.config).read_text(encoding="utf-8")) or {}
     stop_file = ROOT / "STOP"
+    os.environ["MK_CANDIDATE_STOP_FILE"] = str(stop_file)  # pre-submit hold check
     if stop_file.exists():
         print("[direct-pass] STOP present — exiting before opening any browser", flush=True)
         return 0

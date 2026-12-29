@@ -50,6 +50,9 @@ class PauseTests(unittest.TestCase):
             result = run.run_ats({}, {}, {}, throttle, True, 1)
         throttle.wait.assert_called_once()
         release.assert_called_once()
+        kwargs = release.call_args.kwargs
+        self.assertEqual(kwargs.get("job_id"), "fixture")
+        self.assertEqual(kwargs.get("url"), "https://example.invalid/job")
         apply.assert_not_called()
         self.assertEqual(result["submitted"], 0)
 

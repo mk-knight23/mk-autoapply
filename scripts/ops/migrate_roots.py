@@ -236,6 +236,8 @@ def apply_migration(
             found.add(raw)
             if raw.startswith(("/private/var/", "/private/tmp/")):
                 found.add(raw.removeprefix("/private"))
+            if raw.startswith(("/var/", "/tmp/")):
+                found.add("/private" + raw)
         return sorted((v for v in found if v), key=len, reverse=True)
 
     # Workspace paths must be rewritten to the target WORKSPACE (not merely target root),
