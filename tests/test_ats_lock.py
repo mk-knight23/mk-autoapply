@@ -52,5 +52,19 @@ class TestAtsLock(unittest.TestCase):
         self.assertEqual(Path(".ats_run.lock").read_text(encoding="utf-8").strip(), str(os.getppid()))
 
 
+class TestPerCandidateLockPath(unittest.TestCase):
+    def test_lock_path_is_scoped_per_candidate(self) -> None:
+        self.assertEqual(mk_run._ats_lock_path("ats", "MK-0002"), ".ats_run_MK-0002_ats.lock")
+        self.assertNotEqual(
+            mk_run._ats_lock_path("ats", "MK-0002"),
+            mk_run._ats_lock_path("ats", "MK-0003"),
+        )
+
+    def test_lock_path_falls_back_to_family_and_default(self) -> None:
+        self.assertEqual(mk_run._ats_lock_path("ats", None), ".ats_run_ats.lock")
+        self.assertEqual(mk_run._ats_lock_path(None, None), ".ats_run.lock")
+        self.assertEqual(mk_run._ats_lock_path(None, "mk-0002"), ".ats_run_MK-0002.lock")
+
+
 if __name__ == "__main__":
     unittest.main()

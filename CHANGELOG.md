@@ -1,3 +1,21 @@
+## [1.0.51] — 2026-12-29
+
+Per-candidate ATS run lock: two candidates can now apply concurrently in the bounded
+browser-slot pool, plus repository hygiene.
+
+- **Per-candidate ATS lock** (`core/common/locks.py`): new `ats_lock_path(ats_family, candidate_id)`
+  → `.ats_run_<CANDIDATE>_<family>.lock` (falls back to `.ats_run_<family>.lock` / `.ats_run.lock`).
+  `scripts/run.py` passes `candidate_id=ctx.candidate_id` into `run_ats()`, so the previous
+  *host-wide* family lock no longer serialises different candidates. Verified live: the slot
+  pool reported `active=2` with MK-0003 and MK-0002 running at the same time.
+- **Tests** (`tests/test_ats_lock.py`): lock path is per-candidate, families/defaults still
+  resolve. `tests.test_ats_lock` + `tests.test_orchestration` + `tests.test_v1028_upgrades` → 31 OK.
+- **Repo hygiene**: `.gitignore` covers `.ats_run*.lock`; runtime scratch (`logs/*`, `queue/*`,
+  caches, `web`/`careers-web` dist) cleared from the working tree.
+- **Full suite**: 1,050 tests, 26 skipped; one pre-existing timing-sensitive failure
+  (`test_tab_lifecycle_p0.LeaseHeartbeatTests.test_heartbeat_keeps_refreshing_and_stops`) that
+  passes in isolation (21 tests OK) under load — same flake as in 1.0.49.
+
 ## [1.0.50] — 2026-12-29
 
 Answer-resolver correctness, ghost-tab reconciliation and a human login-window helper,

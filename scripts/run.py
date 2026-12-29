@@ -26,7 +26,7 @@ from core.platforms import indeed, wellfound, ziprecruiter
 from core.platforms.ats import overflow
 from core.common.browser import ensure_chrome_open, get_context, session_is_alive
 from core.common.lifecycle import is_ambiguous_outcome
-from core.common.locks import acquire_ats_lock as _acquire_ats_lock, pid_alive as _pid_alive  # noqa: F401
+from core.common.locks import acquire_ats_lock as _acquire_ats_lock, ats_lock_path as _ats_lock_path, pid_alive as _pid_alive  # noqa: F401
 from core.common.retry_policy import build_ats_exclusion_set
 from core.platforms.wellfound.external_client import WellfoundExternalClient
 from core.common.logger import get_logger, get_submitted_job_ids, log_application, log_event, log_health, new_run_id
@@ -601,12 +601,14 @@ def run_ats(
     target_sent: int | None = None,
     cdp_port: int | None = None,
     ats_family: str | None = None,
+    candidate_id: str | None = None,
 ) -> dict[str, int]:
     """Process queued offsite Greenhouse/Lever/Ashby ATS URLs with throttle and CSV logging."""
     counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0, "submission_unknown": 0}
     run_id = new_run_id()
     _family = str(ats_family or "").strip().lower() or None
-    _lock_path = f".ats_run_{_family}.lock" if _family else ".ats_run.lock"
+    # per-candidate lock: .ats_run_<CANDIDATE>_<family>.lock (two candidates may run at once)
+    _lock_path = _ats_lock_path(ats_family, candidate_id)
     if not _acquire_ats_lock(_lock_path):
         return counts
     if Path("STOP").exists():
@@ -1277,6 +1279,7 @@ def main() -> int:
                 target_sent=args.target_sent,
                 cdp_port=_port,
                 ats_family=getattr(args, "ats_family", None),
+                candidate_id=ctx.candidate_id,
             )
         )
 

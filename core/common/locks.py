@@ -84,3 +84,15 @@ def acquire_ats_lock(lock_path: str | Path = ".ats_run.lock", max_age_sec: float
         return True
     print("Another ATS run claimed the lock first. Refusing to start.")
     return False
+
+def ats_lock_path(ats_family: str | None, candidate_id: str | None = None) -> str:
+    """Per-candidate (and per-family) ATS run lock so two candidates can run concurrently."""
+    family = str(ats_family or "").strip().lower() or None
+    cid = str(candidate_id or "").strip().upper() or None
+    if cid and family:
+        return f".ats_run_{cid}_{family}.lock"
+    if cid:
+        return f".ats_run_{cid}.lock"
+    if family:
+        return f".ats_run_{family}.lock"
+    return ".ats_run.lock"
