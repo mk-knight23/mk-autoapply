@@ -52,3 +52,29 @@ class PauseTests(unittest.TestCase):
         release.assert_called_once()
         apply.assert_not_called()
         self.assertEqual(result["submitted"], 0)
+
+    def test_candidate_pause_marker_is_honored_with_global_root(self):
+        """A PAUSE file in the candidate workspace must still block dispatch."""
+        from core.candidates.context import CandidateContext
+
+        ws = self.root / "candidate"
+        live = self.root / "live"
+        live.mkdir()
+        ctx = CandidateContext(
+            candidate_id="MK-0002", workspace_dir=ws, is_owner=False, display_name="x",
+            authorization_status="approved", live_apply_allowed=True, cdp_port=9223,
+            profile_path=ws / "profile.json", preferences_path=ws / "prefs.yaml",
+            answers_path=ws / "answers.json", authorization_path=ws / "authorization.json",
+            resumes_dir=ws / "resumes", cover_letters_dir=ws / "cl", browser_data_dir=ws / "bd",
+            queues_dir=ws / "q", queue_state_path=ws / "qs.json", csv_path=ws / "applications.csv",
+            logs_dir=ws / "logs", unknown_questions_path=ws / "logs/u.json",
+            claims_dir=ws / "logs/c", evidence_dir=ws / "logs/e", reports_dir=ws / "logs/r",
+            stop_file=ws / "STOP", default_resume_path=ws / "r.pdf",
+        )
+        with patch.dict(os.environ, {"MK_CANDIDATE_STOP_FILE": "", "MK_PAUSE": "0"}):
+            self.assertFalse(ctx.is_stopped(live))
+            (ws / "PAUSE").touch()
+            self.assertTrue(ctx.is_stopped(live))
+            (ws / "PAUSE").unlink()
+            (ws / "STOP").touch()
+            self.assertTrue(ctx.is_stopped(live))

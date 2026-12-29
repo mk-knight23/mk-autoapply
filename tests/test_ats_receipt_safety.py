@@ -23,6 +23,26 @@ class ReceiptSafety(unittest.TestCase):
     def test_cross_origin_redirect(self):
         self.assertEqual(self.check_result("confirmation", host="elsewhere.invalid")[0], "submission_unknown")
 
+    def test_www_and_scheme_hop_is_same_site(self):
+        # A www./https hop on the same host is not a cross-origin redirect.
+        for host in ("www.fixture.invalid", "fixture.invalid"):
+            res = self.check_result("confirmation", body="Thank you for applying", host=host)
+            self.assertEqual(res[0], "submitted", (host, res))
+
+    def test_cross_origin_with_fresh_receipt_stays_unknown(self):
+        res = self.check_result("confirmation", body="Thank you for applying", host="partner.invalid")
+        self.assertEqual(res[0], "submission_unknown")
+        self.assertTrue(res[1].endswith("redirect_requires_review"))
+
+    def test_click_interrupted_reason(self):
+        page = MagicMock()
+        page.wait_for_timeout.side_effect = Error("connection closed")
+        with patch.object(lifecycle, "extract_visible_validation_error", return_value=""):
+            result = lifecycle._verify_post_submit_outcome_impl(
+                page, page, lifecycle.SubmissionBaseline("/application", origin="https://fixture.invalid"), platform="greenhouse")
+        self.assertEqual(result[0], "submission_unknown")
+        self.assertTrue(result[1].endswith("no_confirmation"), result[1])
+
     def test_intermediate(self):
         for path in ("confirmation-pending", "confirmation/verify", "review"):
             self.assertEqual(self.check_result(path)[0], "submission_unknown")

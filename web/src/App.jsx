@@ -35,10 +35,11 @@ export default function App() {
   const [data, setData] = useState(staticSnapshot)
   const [liveMode, setLiveMode] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  const [stale, setStale] = useState(false)
   // Browser Intelligence is private-dashboard data; hide the tab on the public static snapshot.
   const visibleTabs = TABS.filter((tab) => tab.id !== 'browser-intel' || Boolean(data.browserIntelligence))
 
-  const syncFromLiveServer = useCallback(async (signal) => {
+  const syncFromLiveServer = useCallback(async (signal, { initial = false } = {}) => {
     setRefreshing(true)
     try {
       const res = await fetch('/api/overview', { signal, cache: 'no-store' })
@@ -48,11 +49,18 @@ export default function App() {
       if (signal?.aborted) return
       setData(fresh)
       setLiveMode(true)
+      setStale(false)
     } catch {
       if (signal?.aborted) return
-      setData(staticSnapshot)
-      setLiveMode(false)
-      setActiveTab((tab) => tab === 'browser-intel' ? 'session' : tab)
+      if (initial) {
+        // First load with no live data yet: fall back to the bundled snapshot.
+        setData(staticSnapshot)
+        setLiveMode(false)
+        setActiveTab((tab) => (tab === 'browser-intel' ? 'session' : tab))
+      } else {
+        // A failed refresh must not throw away good live data — keep it and flag it stale.
+        setStale(true)
+      }
     } finally {
       if (!signal?.aborted) setRefreshing(false)
     }
@@ -60,7 +68,7 @@ export default function App() {
 
   useEffect(() => {
     const controller = new AbortController()
-    const timer = setTimeout(() => syncFromLiveServer(controller.signal), 0)
+    const timer = setTimeout(() => syncFromLiveServer(controller.signal, { initial: true }), 0)
     return () => {
       clearTimeout(timer)
       controller.abort()
@@ -114,14 +122,22 @@ export default function App() {
           <div className="flex items-center gap-2">
             <span
               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] ${
-                liveMode
-                  ? 'border-sky-400/30 bg-sky-400/10 text-sky-300'
-                  : 'border-slate-700 bg-slate-900 text-slate-400'
+                stale
+                  ? 'border-amber-400/40 bg-amber-400/10 text-amber-300'
+                  : liveMode
+                    ? 'border-sky-400/30 bg-sky-400/10 text-sky-300'
+                    : 'border-slate-700 bg-slate-900 text-slate-400'
               }`}
-              title={liveMode ? 'Reading directly from applications.csv via API' : 'Viewing compiled JSON snapshot'}
+              title={
+                stale
+                  ? 'Last refresh failed — showing the most recent live data'
+                  : liveMode
+                    ? 'Reading directly from applications.csv via API'
+                    : 'Viewing compiled JSON snapshot'
+              }
             >
               <Radio className="h-3 w-3" aria-hidden="true" />
-              {liveMode ? 'LIVE CSV API' : 'SNAPSHOT'}
+              {stale ? 'STALE' : liveMode ? 'LIVE CSV API' : 'SNAPSHOT'}
             </span>
             <button
               type="button"
@@ -140,7 +156,11 @@ export default function App() {
       {/* Main Content */}
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <p role="status" className="mb-4 text-sm text-amber-300">
-          {liveMode ? 'Local workspace' : 'Archived snapshot · No live connection'}
+          {stale
+            ? 'Last refresh failed · showing the most recent live data'
+            : liveMode
+              ? 'Local workspace'
+              : 'Archived snapshot · No live connection'}
           {' · '}Unknown outcomes {data.totals.submissionUnknown ?? 'unavailable'}
           {' · '}Needs review {data.totals.needsReview ?? 'unavailable'}
         </p>

@@ -78,6 +78,9 @@ _CONFIRM_PATH_SEGMENTS = frozenset({
     "post-apply",
     "applied",
 })
+# Route suffixes ("/application/thank-you-confirmation", "...-submitted") used by
+# older Ashby boards; matched only within the last two path segments.
+_CONFIRM_PATH_SUFFIXES = ("-submitted", "-confirmation", "-thanks", "-thank-you", "-success")
 
 
 
@@ -132,7 +135,12 @@ def _path_confirms_submission(current_url: str, old_path: str) -> bool:
     if not cur_path or cur_path == old_norm:
         return False
     segments = [seg for seg in cur_path.split("/") if seg]
-    return bool(segments and segments[-1] in _CONFIRM_PATH_SEGMENTS)
+    if not segments:
+        return False
+    # The path must have changed (checked above); accept the last two segments so
+    # "/application/thank-you" and "...-submitted" still confirm.
+    return any(seg in _CONFIRM_PATH_SEGMENTS or seg.endswith(_CONFIRM_PATH_SUFFIXES)
+               for seg in segments[-2:])
 
 
 def _visible_confirmation_heading(page: Any) -> str:
@@ -179,7 +187,17 @@ def _select_known_city(page: Page, answers: dict[str, str], profile: dict[str, A
         options = page.get_by_role("option", name=city_pattern)
         options.first.wait_for(state="visible", timeout=3500)
         if country:
-            options = options.filter(has_text=re.compile(r"(?:^|,\s*)" + re.escape(country) + r"$", re.I))
+            filtered = options.filter(
+                has_text=re.compile(r"(?:^|,\s*)" + re.escape(country) + r"$", re.I))
+            if filtered.count() == 1:
+                options = filtered
+            elif options.count() == 1:
+                # Country labels rarely match textually ("United States" vs
+                # "Portland, Oregon, USA"). A single unambiguous city match wins;
+                # never substitute a country for a city or guess between options.
+                logger.info("ashby: country label mismatch for %r; using unique city match", country)
+            else:
+                return False
         if options.count() != 1:
             return False
         options.first.click(timeout=2500)

@@ -92,7 +92,7 @@ def main() -> int:
 
     # ---------------------------------------------------------------- current-state
     lines = [
-        f"# MK AutoApply — browser & multi-candidate upgrade: current state",
+        "# MK AutoApply — browser & multi-candidate upgrade: current state",
         "",
         f"Generated {now()} · repo version **v{VERSION}** · data root `{DATA_DIR}`",
         "",
@@ -127,7 +127,7 @@ def main() -> int:
     write("current-state.md", "\n".join(lines))
 
     # ---------------------------------------------------------------- architecture
-    write("architecture.md", f"""
+    write("architecture.md", """
 # Browser architecture (implemented)
 
 ```

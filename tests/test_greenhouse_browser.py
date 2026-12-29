@@ -77,3 +77,15 @@ class GreenhouseBrowserTests(unittest.TestCase):
         self.assertFalse(ashby._select_known_city(page, {"City": "Portland"}, {}))
         self.assertTrue(ashby._select_known_city(page, {"City": "Portland"}, {"country": "Australia"}))
         self.assertEqual(page.input_value("input"), "Portland, Victoria, Australia")
+
+    def test_ashby_city_country_label_mismatch_uses_unique_city(self):
+        """'United States' vs 'Portland, Oregon, USA': a unique city match must win."""
+        page = self.engine.new_page()
+        self.addCleanup(page.close)
+        page.set_content("""
+            <div data-field-path="_systemfield_location"><input role="combobox"></div>
+            <div role="option" onclick="document.querySelector('input').value=this.innerText">
+              Portland, Oregon, USA</div>""")
+        self.assertTrue(ashby._select_known_city(page, {"City": "Portland"},
+                                                {"country": "United States"}))
+        self.assertEqual(page.input_value("input"), "Portland, Oregon, USA")

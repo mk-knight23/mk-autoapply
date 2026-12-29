@@ -85,6 +85,15 @@ DEFAULT_VERIFICATION_RE = re.compile(
 )
 
 
+def _site_key(origin: str) -> str:
+    """Host identity for redirect comparison: case-insensitive, port-less, ``www.`` ignored."""
+    try:
+        host = (urlsplit(origin).hostname or "").lower()
+    except Exception:  # noqa: BLE001
+        return ""
+    return host[4:] if host.startswith("www.") else host
+
+
 def receipt_blocker(text: str) -> str:
     """A conflicting post-click response requires reconciliation, never automatic replay."""
     if re.search(r"already applied|already submitted an application|duplicate application\b", text, re.I):
@@ -347,7 +356,11 @@ def _verify_post_submit_outcome_impl(
 
         try:
             current = urlsplit(str(getattr(page, "url", "") or ""))
-            if baseline.origin and baseline.origin != f"{current.scheme}://{current.netloc}".lower():
+            current_origin = f"{current.scheme}://{current.netloc}".lower()
+            # A scheme or ``www.`` hop is the same site; any other host change is not
+            # treated as a confirmation (the page could be a partner/ad/SSO hop).
+            if baseline.origin and baseline.origin != current_origin \
+                    and _site_key(baseline.origin) != _site_key(current_origin):
                 return "submission_unknown", f"{platform}_redirect_requires_review"
             cur_path = current.path.rstrip("/").lower()
         except Exception:

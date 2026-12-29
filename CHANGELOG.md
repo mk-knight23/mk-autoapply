@@ -32,6 +32,13 @@ campaign was run.
 - **Tests**: new `test_pause_recovery.py`, `test_scheduler_dispatch_hold.py`,
   `test_ats_receipt_safety.py`, `test_ledger_version.py`; the lease-heartbeat test now waits
   on observed progress and joins the heartbeat thread instead of sleeping a fixed span.
+- **Review follow-ups**: a `www.`/scheme hop on the same host is no longer treated as a
+  cross-origin redirect (a different host still resolves to `*_redirect_requires_review`);
+  Ashby accepts a unique city match when the profile country label does not textually match
+  the option (`"United States"` vs `"Portland, Oregon, USA"`) and still refuses remote/ambiguous
+  cities; Ashby confirmation again accepts route suffixes (`...-submitted`, `/thank-you`);
+  the dashboard keeps the last good live data and shows `STALE` when a refresh fails instead
+  of discarding it; remaining pre-existing ruff findings cleared (default rule set clean).
 - **Verification**: full suite 1,066 tests, 29 skipped, 0 failures; Playwright browser
   integration (`MK_BROWSER_TESTS=1`, 20 tests) OK; website lint/audit/build OK.
 

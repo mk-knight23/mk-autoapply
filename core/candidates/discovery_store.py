@@ -136,7 +136,7 @@ def _existing_queue_keys(queue_path: Path) -> set[str]:
     return keys
 
 
-from core.candidates.allowlist import load_allowlist
+from core.candidates.allowlist import load_allowlist  # noqa: E402
 
 
 def distribute_shared_jobs(
