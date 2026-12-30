@@ -761,6 +761,10 @@ def run_ats(
                 company_guard.release_company(company, csv_path=csv_path, title=title, url=url, job_id=job_id)
             if status == "blocked":
                 log_health("ats", reason, f"Blocked on {url}")
+                if "captcha" in reason.lower():
+                    # A CAPTCHA gate cannot be automated (policy); mark the job done so the
+                    # run doesn't loop on it every round.
+                    state.mark_completed("ats", job_id)
             if status == "submitted":
                 state.mark_completed("ats", job_id)
                 throttle.record_apply()

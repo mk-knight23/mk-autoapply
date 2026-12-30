@@ -1,3 +1,9 @@
+## [1.0.56] — 2026-12-30
+
+- `scripts/run.py` (`run_ats`): a `blocked` result with a CAPTCHA reason (`captcha_challenge`) now
+  marks the job completed in `QueueState`, so jobs behind a CAPTCHA are not retried every round
+  (they cannot be automated and were stalling the run). Other blocked reasons stay retryable.
+
 ## [1.0.55] — 2026-12-30
 
 Greenhouse adapter: handle Career/Contact-Form-7 "Easy apply" career sites (N-iX style) and

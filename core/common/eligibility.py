@@ -208,8 +208,8 @@ def evaluate_posting_eligibility(
             for r in (list(prof.get("targetRoles") or []) + list(prefs.get("target_roles") or []))
             if str(r).strip()
         ]
-        title_low = t.lower()
-        if any(w in title_low for w in target_words) or _SIMPLE_TECH_RE.search(t):
+        title_low = " ".join(_SIMPLE_NORM_RE.sub(" ", t.lower()).split())
+        if any(_simple_phrase_hit(w, title_low) for w in target_words) or _SIMPLE_TECH_RE.search(t):
             return {"decision": "eligible", "reason": "eligible", "signals": ["simple_match"]}
         return {"decision": "ineligible", "reason": "outside_target_roles", "signals": [t]}
 

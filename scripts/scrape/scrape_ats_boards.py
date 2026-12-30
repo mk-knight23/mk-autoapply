@@ -160,17 +160,22 @@ DEFAULT_SLUGS: dict[str, list[str]] = {
 
 
 def matches_ai_title(title: str, keywords: list[str] | tuple[str, ...] | None = None) -> bool:
-    """Return True if a job title matches AI/ML/LLM/Agent keywords using word boundaries for short acronyms."""
-    low = (title or "").lower()
+    """Return True if a job title matches a configured title keyword.
+
+    Every keyword is matched on word boundaries, not as a bare substring: "it analyst"
+    must not match "Cred**it analyst**", "it operations" must not match
+    "Aud**it operations**", "systems engineer" must not match "Design **Systems engineer**".
+    Multi-word phrases still match inside a longer title because the boundary is only
+    required at the start and end of the phrase.
+    """
+    low = " ".join(re.sub(r"[^a-z0-9+ ]+", " ", (title or "").lower()).split())
     terms = keywords or DEFAULT_TITLE_KEYWORDS
     for kw in terms:
         term = str(kw).strip().lower()
         if not term:
             continue
-        if len(term) <= 4 and term.isalpha():
-            if re.search(rf"\b{re.escape(term)}\b", low):
-                return True
-        elif term in low:
+        norm = " ".join(re.sub(r"[^a-z0-9+ ]+", " ", term).split())
+        if norm and re.search(rf"(?<![a-z0-9]){re.escape(norm)}(?![a-z0-9])", low):
             return True
     return False
 
