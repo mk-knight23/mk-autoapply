@@ -288,7 +288,9 @@ def build_roster(data_dir: Path | str | None = None, legacy_root: Path | str | N
         "email_route": owner_route_view,
         "completeness": _completeness(owner_profile_for_completeness, owner_answers, owner_resumes, True, owner_route_view),
         "resume": {"count": len(owner_resumes), "files": owner_resumes, "status": "present" if owner_resumes else "missing"},
-        "authorization": {"status": "owner (implicit; no authorization.json in legacy root)", "live_apply_allowed": True, "consent": "owner"},
+        "authorization": {"status": "owner (implicit; no authorization.json in legacy root)",
+                          "authorization_mode": "owner_default", "candidate_signature_on_file": False,
+                          "live_apply_allowed": True, "consent": "owner"},
         "schedule": None,
         "applications": {k: owner_ledger[k] for k in ("events", "submitted", "skipped", "failed", "unknown")}
         | {"platforms_submitted": owner_ledger["platforms_submitted"]},
@@ -346,7 +348,10 @@ def build_roster(data_dir: Path | str | None = None, legacy_root: Path | str | N
             "completeness": _completeness(profile, answers, resumes, authorized, route_view, ctx.load_preferences()),
             "resume": {"count": len(resumes), "files": resumes, "status": "present" if resumes else "missing"},
             "authorization": {"status": rec["authorization_status"], "authorization_valid": authorized,
-                              "reason": auth_reason, "live_apply_allowed": bool(rec.get("live_apply_allowed")),
+                              "reason": auth_reason,
+                              "authorization_mode": readiness.get("authorization_mode"),
+                              "candidate_signature_on_file": bool(readiness.get("candidate_signature_on_file")),
+                              "live_apply_allowed": bool(rec.get("live_apply_allowed")),
                               "consent": (ctx.load_authorization().get("candidateConsent") if isinstance(ctx.load_authorization().get("candidateConsent"), str) else
                                           (ctx.load_authorization().get("candidateConsent") or {}).get("status", "none"))},
             "schedule": ({"enabled": bool(sched.get("enabled")), "mode": sched.get("mode"), "daily_limit": sched.get("daily_limit"),

@@ -76,6 +76,68 @@ class SharedQuestionTaxonomyTests(unittest.TestCase):
         # Candidate isolation: calling without profile returns None
         self.assertIsNone(answers_lookup("Which city do you currently live in?", {}))
 
+    def test_phase6_guards_fuzzy_corruption_placeholder_shadow_and_reconciliation(self) -> None:
+        # Reproduces the Phase 5 MK-0004/MK-0005 corruption: generic YoE / title MUST NOT
+        # bleed into SQL/AWS/IAM YoE or city prompts.
+        prof = {
+            "candidateId": "MK-9004",
+            "fullName": "Test Infra",
+            "country": "India",
+            "city": "",
+            "currentTitle": "AI & Automation Engineer",
+            "yearsOfExperience": "5",
+            "skillsFromTeamPortfolio": [
+                {"group": "Scripting", "items": ["Python", "PowerShell"]},
+                {"group": "ITSM", "items": ["ServiceNow"]},
+            ],
+        }
+        ans = {
+            "Which role are you applying for?": "AI & Automation Engineer",
+            "How many years of experience do you have?": "5",
+            "Country": "United States",  # conflicts with profile.country="India"
+            "What is your official notice period with your current employer?": "TBD",
+        }
+        records, summary = build_candidate_catalog(prof, ans)
+        self.assertTrue(summary["reconciliation_ok"])
+        self.assertEqual(sum(summary["counts_by_status"].values()), summary["total_question_records"])
+        self.assertEqual(sum(summary["unresolved_by_dependency"].values()), summary["unresolved_total"])
+        self.assertEqual(
+            summary["usable_supported_answers"] + summary["unresolved_total"],
+            summary["total_question_records"],
+        )
+
+        by_id = {r["question_id"]: r for r in records}
+        # City MUST stay empty (not title)
+        self.assertIsNone(by_id["location.city"]["answer"])
+        # SQL/AWS/IAM YoE MUST stay None (not "5" from generic YoE)
+        self.assertIsNone(by_id["experience.years_sql"]["answer"])
+        self.assertIsNone(by_id["experience.years_aws"]["answer"])
+        # Country conflict MUST be flagged CONFLICTING and blocked from autofill
+        self.assertEqual(by_id["location.country"]["answer_status"], "CONFLICTING")
+        self.assertFalse(by_id["location.country"]["allowed_for_autofill"])
+        # Team-portfolio skills MUST be indexed and resolve matching tools/tech questions
+        self.assertGreaterEqual(summary["skills_indexed"], 3)
+        self.assertEqual(by_id["tools.python_general"]["answer_status"], "GROUNDED_GENERATED")
+        self.assertIn("Python", by_id["tools.python_general"]["answer"] or "")
+        self.assertIn("pending candidate confirmation", (by_id["tools.python_general"]["answer"] or "").lower())
+        # Non-sensitive optional unanswered gets OPTIONAL_UNANSWERED (not MISSING_CANDIDATE_FACT)
+        self.assertEqual(by_id["identity.middle_name"]["answer_status"], "OPTIONAL_UNANSWERED")
+        self.assertEqual(by_id["identity.middle_name"]["dependency_type"], "OPTIONAL_NON_SENSITIVE")
+
+    def test_phase6_placeholder_does_not_shadow_profile_fact(self) -> None:
+        prof = {
+            "candidateId": "MK-9005",
+            "fullName": "Test User",
+            "country": "India",
+            "city": "Pune",
+        }
+        ans = {"Which city do you currently live in?": "TBD"}
+        records, summary = build_candidate_catalog(prof, ans)
+        self.assertTrue(summary["reconciliation_ok"])
+        by_id = {r["question_id"]: r for r in records}
+        self.assertEqual(by_id["location.city"]["answer"], "Pune")
+        self.assertEqual(by_id["location.city"]["answer_status"], "VERIFIED_FACT")
+
 
 if __name__ == "__main__":
     unittest.main()

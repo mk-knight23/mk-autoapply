@@ -460,12 +460,35 @@ class CandidateRegistry:
         authorization_status: str | None = None,
         live_apply_allowed: bool | None = None,
         daily_limit: int | None = None,
+        force_reset: bool = False,
     ) -> dict[str, Any]:
         """Update candidate metadata and isolated workspace files atomically."""
         rec = self.get_candidate(candidate_id)
         cid = rec["candidate_id"]
         ctx = self.get_context(cid)
         ctx.ensure_directories()
+
+        existing_auth = ctx.load_authorization()
+        existing_auth_status = str(existing_auth.get("status") or "").strip().lower()
+        currently_revoked = (
+            str(rec.get("authorization_status") or "").strip().lower() == "revoked"
+            or existing_auth_status == "revoked"
+            or bool(str(existing_auth.get("revokedAt") or "").strip())
+        )
+        requested_auth_status = (
+            str(authorization_status).strip().lower()
+            if authorization_status is not None
+            else (
+                str(authorization.get("status")).strip().lower()
+                if authorization is not None and authorization.get("status") is not None
+                else None
+            )
+        )
+        if currently_revoked and not force_reset and requested_auth_status in {"approved", "owner_attested"}:
+            raise ValueError(
+                f"Candidate {cid} authorization is revoked; refusing to overwrite with "
+                f"{requested_auth_status!r} without force_reset=True."
+            )
 
         if profile is not None:
             if "lastParsedResume" in profile:
@@ -489,14 +512,30 @@ class CandidateRegistry:
             merged_ans.update({str(k): "" if v is None else str(v) for k, v in answers.items()})
             atomic_write_json(ctx.answers_path, merged_ans)
 
+        revoking = requested_auth_status == "revoked"
         if authorization is not None:
-            merged_auth = ctx.load_authorization()
+            merged_auth = dict(existing_auth)
             merged_auth.update(authorization)
             merged_auth["candidateId"] = cid
             merged_auth["updatedAt"] = _utc_now_iso()
+            if revoking:
+                merged_auth["status"] = "revoked"
+                merged_auth["liveApplyAllowed"] = False
+                merged_auth["ownerVerifiedLive"] = False
             atomic_write_json(ctx.authorization_path, merged_auth)
             if authorization_status is None and authorization.get("status"):
                 authorization_status = str(authorization["status"]).strip().lower()
+        elif revoking and ctx.authorization_path.exists():
+            merged_auth = dict(existing_auth)
+            merged_auth["candidateId"] = cid
+            merged_auth["status"] = "revoked"
+            merged_auth["liveApplyAllowed"] = False
+            merged_auth["ownerVerifiedLive"] = False
+            merged_auth["updatedAt"] = _utc_now_iso()
+            atomic_write_json(ctx.authorization_path, merged_auth)
+
+        if revoking:
+            live_apply_allowed = False
 
         new_roles = (
             preferences.get("target_roles")
@@ -840,6 +879,16 @@ class CandidateRegistry:
         if not resumes:
             missing.append("resume")
 
+        auth = ctx.load_authorization()
+        auth_mode = str(auth.get("authorizationMode") or "").strip().lower()
+        if not auth_mode:
+            auth_mode = "owner_default" if (ctx.is_owner and not ctx.authorization_path.exists()) else "unspecified"
+        consent = auth.get("candidateConsent")
+        candidate_signed_conf = (
+            isinstance(consent, dict) and consent.get("candidateSignedConfirmation") is True
+        )
+        candidate_signature_on_file = auth_mode == "candidate_signed" or candidate_signed_conf
+
         auth_ok, auth_reason = ctx.authorization_is_valid()
         live_ok, live_reason = ctx.can_submit(send=True)
         submitted = 0
@@ -881,6 +930,8 @@ class CandidateRegistry:
             "authorization_status": rec["authorization_status"],
             "authorization_valid": auth_ok,
             "authorization_reason": auth_reason,
+            "authorization_mode": auth_mode,
+            "candidate_signature_on_file": candidate_signature_on_file,
             "live_apply_allowed": rec["live_apply_allowed"],
             "execution_mode": "live_capable" if live_ok else "dry_run_only",
             "live_block_reason": None if live_ok else live_reason,

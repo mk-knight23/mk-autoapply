@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 
 OWNER_CANDIDATE_ID = "MK-0001"
+HARD_BLOCK_STATUSES = frozenset({"revoked", "suspended", "archived"})
+VALID_AUTH_MODES = frozenset({"candidate_signed", "owner_attested"})
 _CANDIDATE_ID_RE = re.compile(r"^MK-\d{4,6}$")
 
 
@@ -209,15 +211,29 @@ class CandidateContext:
         return _read_json_dict(self.authorization_path)
 
     def authorization_is_valid(self) -> tuple[bool, str]:
-        """Check candidate authorization status and optional expiration timestamp."""
-        if self.authorization_status in {"revoked", "suspended", "archived"}:
+        """Check candidate authorization status, revocation markers, mode, and optional expiration."""
+        if self.authorization_status in HARD_BLOCK_STATUSES:
             return False, f"authorization_{self.authorization_status}"
         if self.is_owner and not self.authorization_path.exists():
             return True, "owner_default"
         auth = self.load_authorization()
-        status = str(auth.get("status") or self.authorization_status or "pending").strip().lower()
+        auth_status = str(auth.get("status") or "").strip().lower()
+        if auth_status in HARD_BLOCK_STATUSES:
+            return False, f"authorization_{auth_status}"
+        if str(auth.get("revokedAt") or "").strip():
+            return False, "authorization_revoked"
+        consent = auth.get("candidateConsent")
+        if isinstance(consent, dict) and str(consent.get("status") or "").strip().lower() == "revoked":
+            return False, "authorization_revoked"
+        status = auth_status or self.authorization_status or "pending"
         if status != "approved":
             return False, f"authorization_{status}"
+        raw_mode = auth.get("authorizationMode")
+        mode = ""
+        if raw_mode is not None and str(raw_mode).strip() != "":
+            mode = str(raw_mode).strip().lower()
+            if mode not in VALID_AUTH_MODES:
+                return False, "authorization_invalid_mode"
         expires_at = str(auth.get("expiresAt") or "").strip()
         if expires_at:
             try:
@@ -228,9 +244,9 @@ class CandidateContext:
                     return False, "authorization_expired"
             except ValueError:
                 return False, "authorization_invalid_expiry"
-        return True, "approved"
+        return True, ("owner_attested" if mode == "owner_attested" else "approved")
 
-    def can_submit(self, *, send: bool = False) -> tuple[bool, str]:
+    def can_submit(self, *, send: bool = False, global_root: Path | str | None = None) -> tuple[bool, str]:
         """Verify whether live submission (--send) is permitted for this candidate."""
         if not send:
             return True, "dry_run"
@@ -239,7 +255,7 @@ class CandidateContext:
         ok, reason = self.authorization_is_valid()
         if not ok:
             return False, reason
-        if self.is_stopped():
+        if self.is_stopped(global_root):
             return False, "candidate_stopped"
         # Approval alone does not yet establish the required identity, browser,
         # resume, scope and per-submission limit checks for another person. A
@@ -252,6 +268,21 @@ class CandidateContext:
             auth_cid = str(auth.get("candidateId") or "").strip().upper()
             if auth_cid != self.candidate_id or not bool(auth.get("ownerVerifiedLive")):
                 return False, "non_owner_submission_not_verified"
+            mode = str(auth.get("authorizationMode") or "").strip().lower()
+            if mode == "owner_attested":
+                att = auth.get("ownerAttestation")
+                if not isinstance(att, dict):
+                    return False, "owner_attestation_missing"
+                attested_by = str(att.get("attestedBy") or "").strip()
+                attested_at = str(att.get("attestedAt") or "").strip()
+                if not attested_by or not attested_at:
+                    return False, "owner_attestation_incomplete"
+                try:
+                    att_dt = datetime.fromisoformat(attested_at.replace("Z", "+00:00"))
+                    if att_dt.tzinfo is None:
+                        att_dt = att_dt.replace(tzinfo=timezone.utc)
+                except ValueError:
+                    return False, "owner_attestation_invalid_timestamp"
         return True, "approved"
 
     def load_profile(self) -> dict[str, Any]:
