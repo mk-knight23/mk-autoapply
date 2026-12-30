@@ -165,7 +165,7 @@ class CdpBrowserEngine(BrowserEngine):
                 current = page.evaluate("document.querySelectorAll('.job-card').length")
             except Exception:
                 current = None
-            if current is not None and current == previous:
+            if current is not None and current == previous and current > 0:
                 stable += 1
                 if stable >= 2:
                     return True

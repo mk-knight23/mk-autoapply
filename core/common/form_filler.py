@@ -308,8 +308,7 @@ def _resolve_field_answer(
     # curated entry or a deterministic policy rule — never a fuzzy bank match or
     # generated prose. See core/common/guards.py.
     _guard_category = guards.classify_question(label_text)
-    _cid = str(profile.get("candidateId") or "").strip().upper()
-    _is_legacy_owner = (not _cid) or (_cid == "MK-0001")
+    _is_legacy_owner = _is_legacy_owner_profile(profile)
     _country = str(profile.get("country") or "").strip()
     _country_low = _country.lower()
     _is_us = _country_low in {"united states", "united states of america", "usa", "us", "u.s."}
@@ -805,9 +804,24 @@ def _resolve_field_answer(
     if "office" in low and ("days per week" in low or "days/week" in low):
         if _is_india or (_city and _city.lower() == "remote"):
             return "No"
+    # A "describe/explain…" work-authorisation prompt is free text, not a yes/no question.
+    # Answering it with "Yes" because its trailing sentence says "if you would require
+    # sponsorship" is a wrong-kind answer (MK-0002, 3 attempts 2026-12-29). Return the
+    # grounded statement from the candidate's own work-authorisation facts instead.
+    if re.match(r"^(?:please\s+)?(?:describe|explain|tell (?:us|me)|provide|specify|elaborate|list)\b", low) and any(
+        k in low
+        for k in ("right to work", "authorized to work", "authorised to work", "work authorization",
+                  "work authorisation", "eligible to work", "permitted to work")
+    ):
+        if _country:
+            tail = f"; I would require visa sponsorship for roles based outside {_country}" if _requires_sponsorship else ""
+            return f"Authorized to work in {_country}{tail}."
+        return None
     if "authorized to work in the country" in low:
         return "Yes" if _work_auth_in_role else ("No" if _requires_sponsorship is True else None)
-    if "require sponsorship" in low or re.search(r"require\w*.*?\bsponsor\w*", low):
+    if ("require sponsorship" in low or re.search(r"require\w*.*?\bsponsor\w*", low)) and not re.match(
+        r"^(?:please\s+)?(?:describe|explain|tell (?:us|me)|provide|specify|elaborate|list)\b", low
+    ):
         if _requires_sponsorship is True:
             return "Yes"
         if _requires_sponsorship is False:
@@ -1168,18 +1182,45 @@ _EMPTY_REQUIRED_JS = """() => {
 }"""
 
 
-def _guess_binary_answer(question: str) -> str:
+def _is_legacy_owner_profile(profile: dict[str, Any] | None) -> bool:
+    """True only for MK-0001 or legacy single-owner fixtures without a candidateId."""
+    cid = str((profile or {}).get("candidateId") or "").strip().upper()
+    return (not cid) or (cid == "MK-0001")
+
+
+def _guess_binary_answer(question: str, profile: dict[str, Any] | None = None) -> str | None:
     """Best-effort Yes/No for a required binary choice the answer bank does not cover.
 
-    Used only as a fallback for required radio/toggle/select groups so forms are not
-    abandoned mid-application; the question is still recorded via record_unknown().
+    For non-owner candidates, work-authorization and sponsorship questions are derived
+    strictly from ``profile`` rather than assuming India/sponsorship defaults, and return
+    ``None`` when the required fact is missing.
     """
     q = (question or "").lower()
+    is_owner = _is_legacy_owner_profile(profile)
+    home_country = str((profile or {}).get("country") or "").strip().lower()
+    req_spons = (profile or {}).get("requiresSponsorship") if profile else None
     if re.search(r"(authori[sz]ed to work|legally (?:allowed|authori[sz]ed) to work|eligible to work|right to work|permitted to work)", q) and "sponsor" not in q:
+        if not is_owner:
+            if not home_country:
+                return None
+            asks_reside = bool(re.search(r"\b(country you reside|country in which you reside)\b", q))
+            asks_us = bool(re.search(r"\b(united states|u\.?s\.?a?|u s|u s a)\b", q))
+            home_is_us = home_country in {"united states", "united states of america", "usa", "us", "u.s."}
+            if asks_reside and not asks_us:
+                return "Yes"
+            if asks_us:
+                return "Yes" if home_is_us else "No"
+            if home_country in q:
+                return "Yes"
+            return "No"
         if re.search(r"\b(india|indian|country you reside|country in which you reside)\b", q) and not re.search(r"(united states|u s|usa|u s a)", q):
             return "Yes"
         return "No"
     if re.search(r"without (?:visa )?sponsorship", q):
+        if not is_owner:
+            if isinstance(req_spons, bool):
+                return "No" if req_spons else "Yes"
+            return None
         return "No"
     if re.search(r"\b(us citizenship|u s citizen|citizen of the united states|federal government contract|require.*citizens?)\b", q):
         return "No"
@@ -1190,6 +1231,10 @@ def _guess_binary_answer(question: str) -> str:
     if re.search(r"\b(currently employed|previously employed|previously been employed|worked for|employee of|employee at|current or former employee|family member|family members|relatives?|relative)\b", q):
         return "No"
     if re.search(r"\b(sponsorship|sponsor|work visa|immigration|work permit)\b", q):
+        if not is_owner:
+            if isinstance(req_spons, bool):
+                return "Yes" if req_spons else "No"
+            return None
         return "Yes"
     if re.search(r"\b(agree|consent|acknowledge|permission|drug screen|drug screening|relocat|comfortable|willing|open to|authorize the company to text|contact me via text)\b", q):
         return "Yes"
@@ -1210,26 +1255,29 @@ def _fallback_option_text(options: list[str], question: str, profile: dict[str, 
         return None
     lows = [o.lower() for o in non_ph]
     if any(x in ("yes", "no", "i agree", "agree", "no, i do not agree", "disagree", "yes, i consent to be recorded") for x in lows):
-        g = _guess_binary_answer(question)
-        if g == "Yes":
-            want: tuple[str, ...] = ("yes", "i agree", "agree", "consent", "authorize", "acknowledge")
-            neg: tuple[str, ...] = ("no", "do not", "opt out", "decline", "disagree", "not agree")
-        else:
-            want = ("no", "do not", "opt out", "decline", "disagree")
-            neg = ()
-        # exact / prefix matches first so "No, I do not agree" never satisfies a Yes intent
-        for o, lw in zip(non_ph, lows):
-            if any(lw == w or lw.startswith(w + " ") or lw.startswith(w + ",") for w in want):
-                return o
-        for o, lw in zip(non_ph, lows):
-            if any(w in lw for w in want) and not (neg and any(n in lw for n in neg)):
-                return o
+        g = _guess_binary_answer(question, profile)
+        if g is not None:
+            if g == "Yes":
+                want: tuple[str, ...] = ("yes", "i agree", "agree", "consent", "authorize", "acknowledge")
+                neg: tuple[str, ...] = ("no", "do not", "opt out", "decline", "disagree", "not agree")
+            else:
+                want = ("no", "do not", "opt out", "decline", "disagree")
+                neg = ()
+            # exact / prefix matches first so "No, I do not agree" never satisfies a Yes intent
+            for o, lw in zip(non_ph, lows):
+                if any(lw == w or lw.startswith(w + " ") or lw.startswith(w + ",") for w in want):
+                    return o
+            for o, lw in zip(non_ph, lows):
+                if any(w in lw for w in want) and not (neg and any(n in lw for n in neg)):
+                    return o
     prefs = []
-    for key in ("city", "country"):
+    for key in ("city", "state", "region", "country"):
         v = str(profile.get(key) or "").strip().lower()
         if v and v != "remote":
             prefs.append(v)
-    prefs += ["remote", "india", "pune", "maharashtra", "bengaluru", "bangalore", "hyderabad"]
+    prefs.append("remote")
+    if _is_legacy_owner_profile(profile):
+        prefs += ["india", "pune", "maharashtra", "bengaluru", "bangalore", "hyderabad"]
     for pref in prefs:
         for o, lw in zip(non_ph, lows):
             if pref in lw:
@@ -1239,6 +1287,12 @@ def _fallback_option_text(options: list[str], question: str, profile: dict[str, 
             if lw.startswith(token) or token in lw:
                 return o
     if guards.is_protected(question):
+        return None
+    if not _is_legacy_owner_profile(profile) and re.search(
+        r"\b(location|city|state|province|country|office|reside|residence|based in|region)\b",
+        question or "",
+        re.I,
+    ):
         return None
     return non_ph[0]
 
@@ -2169,7 +2223,9 @@ def _fill_form_fields_impl(
             record_unknown(q_lbl, answer_bank, path=answers_path)
         # Fallback for a required Ashby-style Yes/No toggle whose wording the bank missed.
         try:
-            _g = _guess_binary_answer(q_lbl)
+            _g = _guess_binary_answer(q_lbl, profile)
+            if _g is None:
+                continue
             _btn = yes_btn if _g == "Yes" else no_btn
             if _btn.count() and _btn.is_visible() and _btn.get_attribute("aria-pressed") != "true":
                 _btn.click(timeout=1500)

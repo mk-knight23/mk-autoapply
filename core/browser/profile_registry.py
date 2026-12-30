@@ -306,11 +306,15 @@ class BrowserProfileRegistry:
 
     # -- reads --------------------------------------------------------------
     def rows(self) -> list[dict[str, Any]]:
+        if not self.db_path.is_file():
+            return []
         with self._connect() as conn:
             rows = conn.execute("SELECT * FROM browser_profiles ORDER BY candidate_id").fetchall()
         return [dict(r) for r in rows]
 
     def get(self, candidate_id: str) -> dict[str, Any] | None:
+        if not self.db_path.is_file():
+            return None
         with self._connect() as conn:
             row = conn.execute(
                 "SELECT * FROM browser_profiles WHERE candidate_id = ?", (str(candidate_id).upper(),)

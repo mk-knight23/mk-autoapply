@@ -231,9 +231,11 @@ def _next_action(cid: str, candidate_view: dict) -> str:
 
 
 def build_roster(data_dir: Path | str | None = None, legacy_root: Path | str | None = None) -> dict[str, Any]:
-    data_dir = Path(data_dir) if data_dir else (REPO_ROOT.parent / "mk-autoapply-data")
+    from core.candidates.storage import default_data_dir
+
+    data_dir = Path(data_dir) if data_dir else default_data_dir(REPO_ROOT)
     legacy_root = Path(legacy_root) if legacy_root else (Path.home() / ".mk-autoapply-live")
-    reg = CandidateRegistry(data_dir=data_dir, repo_root=REPO_ROOT)
+    reg = CandidateRegistry(data_dir=data_dir, repo_root=REPO_ROOT, create=False)
 
     pilot_dir = data_dir / "pilot"
     routing_cfg = _load_json(pilot_dir / "email_routing.json", {}) or {}

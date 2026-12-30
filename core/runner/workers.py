@@ -737,15 +737,47 @@ def build_throttles(config: dict[str, Any], csv_path: str | Path) -> dict[str, T
         "builtin": ("builtin", "builtin", 2.0, 0.25, 200, None),
         "mygreenhouse": ("mygreenhouse", "mygreenhouse", 1.5, 0.25, 300, None),
     }
+    global_cfg = config.get("throttle") or {}
+    global_raw = global_cfg.get("max_per_day")
+    global_cap: int | None = None
+    global_explicit_unlimited = False
+    if global_raw is not None:
+        try:
+            g = max(0, int(global_raw))
+            if g > 0:
+                global_cap = g
+            else:
+                global_explicit_unlimited = True
+        except (TypeError, ValueError):
+            pass
+
     out: dict[str, Throttle] = {}
     for key, (cfg_key, plat, def_delay, def_jitter, def_day, def_hour) in specs.items():
         sec_cfg = config.get(cfg_key) or {}
+        plat_raw = sec_cfg.get("max_per_day")
+        finite_caps: list[int] = []
+        if global_cap is not None:
+            finite_caps.append(global_cap)
+        if plat_raw is not None:
+            try:
+                p = max(0, int(plat_raw))
+                if p > 0:
+                    finite_caps.append(p)
+            except (TypeError, ValueError):
+                pass
+        if finite_caps:
+            eff_day = min(finite_caps)
+        elif global_explicit_unlimited and plat_raw is None:
+            eff_day = 0
+        else:
+            # Missing config never silently becomes unlimited (0).
+            eff_day = int(def_day)
         delay_key = "min_delay_between_applies_sec" if key == "linkedin" else "min_delay_sec"
         max_hr = int(sec_cfg.get("max_per_hour", def_hour)) if def_hour is not None else None
         out[key] = Throttle(
             min_delay_sec=float(sec_cfg.get(delay_key, def_delay)),
             jitter_pct=float(sec_cfg.get("jitter_pct", def_jitter)),
-            max_per_day=int(sec_cfg.get("max_per_day", def_day)),
+            max_per_day=eff_day,
             max_per_hour=max_hr,
             csv_path=str(csv_path),
             platform=plat,

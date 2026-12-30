@@ -1,3 +1,37 @@
+## [1.0.58] — 2026-12-30
+
+Stabilization, candidate isolation, shared question taxonomy, and static-analysis release.
+
+- **Non-owner geography & work-auth isolation** (`core/common/form_filler.py`): added
+  `_is_legacy_owner_profile()`, made `_guess_binary_answer(question, profile)` profile-derived
+  (returns `None` when missing), scoped owner region fallback tokens (`india/pune/maharashtra/
+  bengaluru/bangalore/hyderabad`) strictly to legacy owner, and refused `non_ph[0]` fallthrough
+  on unmatched non-owner location prompts. Includes descriptive work-auth prompt fix
+  (`tests/test_describe_work_auth_answer.py`).
+- **Scheduler / throttle cap alignment** (`core/runner/workers.py`, `core/candidates/context.py`):
+  `build_throttles()` now resolves the most restrictive finite cap between `throttle.max_per_day`
+  and per-platform `max_per_day` (explicit `0` only when platform has no finite cap; missing
+  config never silently becomes unlimited). Added `linkedin` to `context.py` finite-cap loop.
+- **Read-only diagnostics & lazy logger** (`core/diagnostics/doctor.py`,
+  `core/orchestration/resources.py`, `core/common/logger.py`, `core/browser/profile_registry.py`,
+  `core/candidates/storage.py`, `scripts/ops/pilot_roster.py`): `mk_doctor.py` no longer writes
+  `logs/browser/resource_history.jsonl` or `logs/runner-YYYYMMDD.log` in cwd; `BrowserProfileRegistry`
+  and `CandidateRegistry(..., create=False)` refuse to create empty fallback `registry.sqlite` DBs.
+- **Direct-pass pause guard** (`scripts/ops/direct_apply_pass.py`): uses `is_paused()` instead of
+  bare `stop_file.exists()`.
+- **Relative resume resolution** (`core/common/resumes.py`): resolves relative `resumePath`
+  against `Path(resumesDir).parent` when present.
+- **Lightpanda hydration wait** (`core/automation/engines/cdp_engine.py`): `wait_for_ready()` now
+  requires `current > 0` before counting stability, fixing the premature-exit race in
+  `tests/test_lightweight_discovery_activation.py`.
+- **Shared PII-free 770-question taxonomy** (`core/knowledge/question_taxonomy.json`,
+  `core/knowledge/resolver.py`, `scripts/ops/build_question_taxonomy.py`): 25 categories, strict
+  per-candidate isolation, honest classification, no private data.
+- **Static analysis & hygiene** (`pyproject.toml`, `.gitignore`): added `[tool.mypy]` matching CI
+  (`explicit_package_bases = true`, `ignore_missing_imports = true`) and `.pytest_cache/`.
+- **Tests**: added `test_no_silent_empty_registry.py`, `test_doctor_is_read_only.py`,
+  `test_phase3_fixes.py`, `test_question_taxonomy.py`, `test_describe_work_auth_answer.py`.
+
 ## [1.0.57] — 2026-12-30
 
 - `core/common/eligibility.py`: restore the `_simple_phrase_hit` word-boundary helper (and its

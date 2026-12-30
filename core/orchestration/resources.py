@@ -288,7 +288,13 @@ class ResourceGovernor:
         self._stable_samples = 0
         return "green"
 
-    def sample(self, collector: Callable[[], ResourceSnapshot] | None = None, *, force: bool = False) -> str:
+    def sample(
+        self,
+        collector: Callable[[], ResourceSnapshot] | None = None,
+        *,
+        force: bool = False,
+        record_history: bool = True,
+    ) -> str:
         """Poll if due (or forced) and return the current operating state."""
 
         now = time.time()
@@ -297,7 +303,8 @@ class ResourceGovernor:
         self._last_poll = now
         self.snapshot = (collector or collect_snapshot)()
         self.state = self.effective_mode(self.snapshot)
-        append_resource_history(self.snapshot, self.state)
+        if record_history:
+            append_resource_history(self.snapshot, self.state)
         return self.state
 
     # -------------------------------------------------------------- admission

@@ -101,13 +101,25 @@ def atomic_write_json(path: Path, payload: Any) -> None:
 class CandidateRegistry:
     """SQLite-backed candidate lifecycle & isolated workspace manager."""
 
-    def __init__(self, data_dir: Path | str | None = None, repo_root: Path | str = ".") -> None:
+    def __init__(
+        self,
+        data_dir: Path | str | None = None,
+        repo_root: Path | str = ".",
+        *,
+        create: bool = True,
+    ) -> None:
         self.repo_root = Path(repo_root).resolve()
         self.data_dir = Path(data_dir).resolve() if data_dir else default_data_dir(self.repo_root)
         self.candidates_dir = self.data_dir / "candidates"
         self.shared_dir = self.data_dir / "shared"
         self.backups_dir = self.data_dir / "backups"
         self.db_path = self.data_dir / "registry.sqlite"
+        if not create:
+            if not self.db_path.is_file():
+                raise FileNotFoundError(
+                    f"Candidate registry not found at {self.db_path} (refusing to create empty fallback DB)"
+                )
+            return
         self._init_layout()
         self._init_db()
 

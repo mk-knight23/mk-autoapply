@@ -42,6 +42,13 @@ def select_resume_for_job(title: str, profile: dict[str, Any] | None = None) -> 
         candidates.append("./resume.pdf")
 
     for candidate in candidates:
-        if candidate and Path(candidate).is_file():
-            return str(Path(candidate).resolve())
+        if not candidate:
+            continue
+        cand_path = Path(candidate)
+        if not cand_path.is_absolute() and resumes_dir:
+            rel_in_dir = Path(resumes_dir).parent / cand_path
+            if rel_in_dir.is_file():
+                return str(rel_in_dir.resolve())
+        if cand_path.is_file():
+            return str(cand_path.resolve())
     return default_path

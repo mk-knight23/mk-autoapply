@@ -160,12 +160,13 @@ def check_cdp() -> CheckResult:
 
 @check("candidates")
 def check_candidates() -> CheckResult:
-    from core.candidates.storage import CandidateRegistry
+    from core.candidates.storage import CandidateRegistry, default_data_dir
 
-    data_root = Path.home() / "mk-autoapply-data"
+    repo_root = Path(__file__).resolve().parents[2]
+    data_root = default_data_dir(repo_root)
     if not (data_root / "registry.sqlite").is_file():
         return CheckResult("candidates", "skipped", f"no registry at {data_root}")
-    reg = CandidateRegistry(data_dir=data_root, repo_root=Path(__file__).resolve().parents[2])
+    reg = CandidateRegistry(data_dir=data_root, repo_root=repo_root, create=False)
     rows = []
     for rec in reg.list_candidates(include_archived=True):
         cid = rec["candidate_id"]
@@ -183,8 +184,9 @@ def check_candidates() -> CheckResult:
 @check("shared_catalog")
 def check_shared_catalog() -> CheckResult:
     import sqlite3
+    from core.candidates.storage import default_data_dir
 
-    db = Path.home() / "mk-autoapply-data" / "registry.sqlite"
+    db = default_data_dir(Path(__file__).resolve().parents[2]) / "registry.sqlite"
     if not db.is_file():
         return CheckResult("shared_catalog", "skipped", "registry.sqlite missing")
     try:
@@ -203,7 +205,7 @@ def check_resource_governor() -> CheckResult:
 
     snap = collect_snapshot()
     gov = ResourceGovernor()
-    mode = gov.sample()
+    mode = gov.sample(collector=lambda: snap, force=True, record_history=False)
     status = "ok" if mode in ("green", "yellow") else "warn"
     return CheckResult("resource_governor", status, f"mode={mode}",
                        data={"mode": mode, "snapshot": snap.to_dict()})

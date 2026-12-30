@@ -6,6 +6,7 @@ __pycache__/
 .coverage
 .mypy_cache/
 .ruff_cache/
+.pytest_cache/
 
 # Persistent browser profile & local secrets/data
 user_data/

@@ -101,6 +101,18 @@ def log_event(
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
+class _LazyFileHandler(logging.FileHandler):
+    """FileHandler that defers creating parent directories and opening the file until first emit."""
+
+    def __init__(self, filename: str | Path, encoding: str = "utf-8") -> None:
+        self._lazy_path = Path(filename)
+        super().__init__(filename, encoding=encoding, delay=True)
+
+    def _open(self):  # type: ignore[override]
+        self._lazy_path.parent.mkdir(parents=True, exist_ok=True)
+        return super()._open()
+
+
 def get_logger(name: str = "mk_auto_apply", log_dir: str = "logs") -> logging.Logger:
     """Return a structured logger writing to logs/runner-YYYYMMDD.log and stderr."""
     logger = logging.getLogger(name)
@@ -109,9 +121,8 @@ def get_logger(name: str = "mk_auto_apply", log_dir: str = "logs") -> logging.Lo
 
     logger.setLevel(logging.INFO)
     log_path = _resolve_log_dir(log_dir)
-    log_path.mkdir(parents=True, exist_ok=True)
     date_str = datetime.now().strftime("%Y%m%d")
-    file_handler = logging.FileHandler(log_path / f"runner-{date_str}.log", encoding="utf-8")
+    file_handler = _LazyFileHandler(log_path / f"runner-{date_str}.log", encoding="utf-8")
     formatter = logging.Formatter("%(asctime)s | %(levelname)s | %(name)s | %(message)s")
     file_handler.setFormatter(formatter)
 

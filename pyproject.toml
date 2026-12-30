@@ -9,3 +9,7 @@ select = ["E4", "E7", "E9", "F"]
 # Scripts and tests add the repository root to sys.path before importing core.*.
 "scripts/**/*.py" = ["E402"]
 "tests/**/*.py" = ["E402"]
+
+[tool.mypy]
+explicit_package_bases = true
+ignore_missing_imports = true

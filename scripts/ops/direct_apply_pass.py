@@ -121,10 +121,12 @@ def main() -> int:
     args = ap.parse_args()
 
     config = yaml.safe_load(Path(args.config).read_text(encoding="utf-8")) or {}
+    from core.common.pause import is_paused
+
     stop_file = ROOT / "STOP"
     os.environ["MK_CANDIDATE_STOP_FILE"] = str(stop_file)  # pre-submit hold check
-    if stop_file.exists():
-        print("[direct-pass] STOP present — exiting before opening any browser", flush=True)
+    if is_paused(stop_file, ROOT):
+        print("[direct-pass] STOP/PAUSE present — exiting before opening any browser", flush=True)
         return 0
     profile = _load_json(Path(args.profile))
     answers = load_answers(args.answers)
@@ -153,8 +155,8 @@ def main() -> int:
         for rec in candidates:
             if handled >= args.limit:
                 break
-            if stop_file.exists():
-                print("[direct-pass] STOP present — exiting", flush=True)
+            if is_paused(stop_file, ROOT):
+                print("[direct-pass] STOP/PAUSE present — exiting", flush=True)
                 break
             job_id = str(rec.get("job_id") or "")
             url = str(rec.get("url") or "")
