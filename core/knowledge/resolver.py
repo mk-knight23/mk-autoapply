@@ -145,8 +145,16 @@ _SAFE_ALIAS_RULES: dict[str, tuple[re.Pattern[str], ...]] = {
     "work_auth.us_export_control": (
         re.compile(r"\b(export control|u s person|itar|ear)\b"),
     ),
+    "employment.current_title": (
+        re.compile(r"^(current\s+)?(job\s+)?title$"),
+        re.compile(r"\bcurrent\s+or\s+(most\s+recent|last)\s+(job\s+)?title\b"),
+    ),
+    "employment.current_company": (
+        re.compile(r"^(current\s+)?(company|employer)(\s+name)?$"),
+        re.compile(r"\bcurrent\s+or\s+(most\s+recent|last)\s+(company|employer)\b"),
+    ),
     "availability.earliest_start_date": (
-        re.compile(r"\b(when can you start|earliest.*start|preferred start date|start date|availability to start)\b"),
+        re.compile(r"\b(when can you start|earliest.*start|preferred start date|start date|availability to start|date can you join)\b"),
     ),
     "availability.notice_period": (
         re.compile(r"\bnotice\s+period\b"),
@@ -1157,6 +1165,16 @@ def lookup_via_taxonomy(question: str, profile: dict[str, Any]) -> str | None:
     if not norm_q:
         return None
     q_def = _taxonomy_phrase_index().get(norm_q)
+    if q_def is None:
+        tax_by_id = {q["question_id"]: q for q in load_shared_taxonomy()["questions"]}
+        for qid, patterns in _SAFE_ALIAS_RULES.items():
+            if qid == "location.full_location":
+                continue  # answers.py owns the compact "City, Country" formatting
+            if any(pat.search(norm_q) for pat in patterns):
+                cand = tax_by_id.get(qid)
+                if cand is not None and not cand.get("sensitive", False):
+                    q_def = cand
+                    break
     if q_def is None:
         return None
     rec = resolve_candidate_question(q_def, profile, {})

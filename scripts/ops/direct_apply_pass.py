@@ -35,11 +35,14 @@ if str(ROOT) not in sys.path:
 
 import yaml  # noqa: E402
 
+from core.candidates import resolve_candidate_context  # noqa: E402
+from core.candidates.live_gate import pre_dispatch_gate  # noqa: E402
 from core.common import company_guard  # noqa: E402
 from core.common.answers import load_answers  # noqa: E402
 from core.common.browser import get_context  # noqa: E402
 from core.common.eligibility import evaluate_posting_eligibility  # noqa: E402
 from core.common.logger import log_application  # noqa: E402
+from core.common.pause import is_paused  # noqa: E402
 from core.common.target_roles import load_target_roles, title_matches  # noqa: E402
 from core.direct.engine import apply_direct_job, load_direct_config  # noqa: E402
 
@@ -115,27 +118,55 @@ def main() -> int:
     ap.add_argument("--profile", default="profile.json")
     ap.add_argument("--answers", default="answers.json")
     ap.add_argument("--unknown", default="logs/unknown_questions.json")
+    ap.add_argument("--candidate", default=None,
+                    help="Candidate ID (e.g. MK-0001). Falls back to MK_CANDIDATE_ID when set.")
+    ap.add_argument("--data-dir", default=None,
+                    help="Candidate registry data directory override.")
     ap.add_argument("--retry-skipped", action="store_true",
                     help="Retry jobs previously skipped for a fixable handler reason "
                          "(no_submit_button / hiringcafe_no_apply_button / hiringcafe_no_external_target).")
     args = ap.parse_args()
 
     config = yaml.safe_load(Path(args.config).read_text(encoding="utf-8")) or {}
-    from core.common.pause import is_paused
-
+    candidate_id = (args.candidate or os.environ.get("MK_CANDIDATE_ID") or "").strip() or None
+    data_dir = Path(args.data_dir) if args.data_dir else None
     stop_file = ROOT / "STOP"
-    os.environ["MK_CANDIDATE_STOP_FILE"] = str(stop_file)  # pre-submit hold check
-    if is_paused(stop_file, ROOT):
-        print("[direct-pass] STOP/PAUSE present — exiting before opening any browser", flush=True)
-        return 0
-    profile = _load_json(Path(args.profile))
-    answers = load_answers(args.answers)
+    ctx = None
+
+    if candidate_id:
+        ctx = resolve_candidate_context(candidate_id, repo_root=ROOT, data_dir=data_dir)
+        stop_file = ctx.stop_file
+        os.environ["MK_CANDIDATE_STOP_FILE"] = str(stop_file)
+        os.environ["MK_EVIDENCE_DIR"] = str(ctx.evidence_dir)
+        gate_rc = pre_dispatch_gate(args, ROOT, ctx)
+        if gate_rc is not None:
+            return gate_rc
+    else:
+        os.environ["MK_CANDIDATE_STOP_FILE"] = str(stop_file)  # pre-submit hold check
+        if is_paused(stop_file, ROOT):
+            print("[direct-pass] STOP/PAUSE present — exiting before opening any browser", flush=True)
+            return 0
+        if args.send:
+            ctx = resolve_candidate_context("MK-0001", repo_root=ROOT, data_dir=data_dir)
+            stop_file = ctx.stop_file
+            os.environ["MK_CANDIDATE_STOP_FILE"] = str(stop_file)
+            os.environ["MK_EVIDENCE_DIR"] = str(ctx.evidence_dir)
+            gate_rc = pre_dispatch_gate(args, ROOT, ctx)
+            if gate_rc is not None:
+                return gate_rc
+
+    profile = ctx.load_profile() if (ctx is not None and args.profile == "profile.json") else _load_json(Path(args.profile))
+    answers = ctx.load_answers() if (ctx is not None and args.answers == "answers.json") else load_answers(args.answers)
     target_roles = load_target_roles(config)
-    csv_path = args.csv
+    csv_path = str(ctx.csv_path) if (ctx is not None and args.csv == "applications.csv") else args.csv
+    unknown_path = str(ctx.unknown_questions_path) if (ctx is not None and args.unknown == "logs/unknown_questions.json") else args.unknown
+    queue_path = (ctx.queues_dir / "portal_hiringcafe.jsonl") if (ctx is not None and args.queue == "queue/portal_hiringcafe.jsonl") else Path(args.queue)
+    browser_dir = str(ctx.browser_data_dir) if ctx is not None else "./user_data"
+    cdp_port = int(ctx.cdp_port) if ctx is not None else 9222
     retry_reasons = {"no_submit_button", "hiringcafe_no_apply_button", "hiringcafe_no_external_target",
                      "company_already_applied"} if args.retry_skipped else set()
     seen = _ledger_seen(Path(csv_path), retry_reasons=retry_reasons)
-    queue = _load_queue(Path(args.queue))
+    queue = _load_queue(queue_path)
     dcfg = load_direct_config(config, config_path=args.config)
 
     # Newest first: posted_at is ISO date on hiringcafe records.
@@ -151,13 +182,18 @@ def main() -> int:
         key = status if status in counts else "failed"
         counts[key] = counts.get(key, 0) + 1
 
-    with get_context(profile_dir="./user_data", headless=False, port=9222, keep_open=True) as (ctx, page):
+    with get_context(profile_dir=browser_dir, headless=False, port=cdp_port, keep_open=True) as (ctx_browser, page):
         for rec in candidates:
             if handled >= args.limit:
                 break
             if is_paused(stop_file, ROOT):
                 print("[direct-pass] STOP/PAUSE present — exiting", flush=True)
                 break
+            if ctx is not None and args.send:
+                allowed, gate_reason = ctx.can_submit(send=True, global_root=ROOT)
+                if not allowed:
+                    print(f"[direct-pass] Candidate no longer authorized ({gate_reason}) — exiting", flush=True)
+                    return 2
             job_id = str(rec.get("job_id") or "")
             url = str(rec.get("url") or "")
             title = str(rec.get("title") or "")
@@ -208,7 +244,7 @@ def main() -> int:
                     status, reason = "skipped", "hiringcafe_no_apply_button"
                 else:
                     try:
-                        with ctx.expect_page(timeout=12000) as np_info:
+                        with ctx_browser.expect_page(timeout=12000) as np_info:
                             btn.click(timeout=5000)
                         popup = np_info.value
                         try:
@@ -249,7 +285,7 @@ def main() -> int:
                             job={"title": title, "company": company, "external_url": employer_url,
                                  "listing_url": url, "source": "hiringcafe", "job_id": job_id},
                             answer_bank=answers, profile=profile, send=args.send,
-                            answers_path=args.unknown, config=dcfg,
+                            answers_path=unknown_path, config=dcfg,
                         )
                         status = str(res.get("status") or "failed")
                         reason = str(res.get("reason") or "")

@@ -152,6 +152,22 @@ class SharedQuestionTaxonomyTests(unittest.TestCase):
         self.assertEqual(rec["provenance_source"], "UNVERIFIED_LEGACY")
         self.assertEqual(rec["approval_status"], "HISTORICAL_MATCH_UNCONFIRMED")
 
+    def test_phase8_safe_alias_lookup_recovers_title_and_company(self) -> None:
+        prof = {
+            "candidateId": "MK-9007",
+            "fullName": "Dana Example",
+            "country": "India",
+            "city": "Pune",
+            "currentTitle": "Azure Data Engineer",
+            "currentCompany": "Example Corp",
+        }
+        # Recovers high-frequency MK-0002 historical misses cleanly from profile
+        self.assertEqual(answers_lookup("Title*", {}, profile=prof), "Azure Data Engineer")
+        self.assertEqual(answers_lookup("Current or most recent title held", {}, profile=prof), "Azure Data Engineer")
+        self.assertEqual(answers_lookup("Current or last company worked", {}, profile=prof), "Example Corp")
+        # Sensitive alias rule never autofills via taxonomy fallback
+        self.assertIsNone(answers_lookup("Gender (required)", {}, profile=prof))
+
 
 if __name__ == "__main__":
     unittest.main()

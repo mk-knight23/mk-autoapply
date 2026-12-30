@@ -32,6 +32,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core.candidates import CandidateContext, resolve_candidate_context, validate_candidate_id
+from core.candidates import live_gate
 from core.common import company_guard
 from core.common.browser import get_context
 from core.common.logger import log_application
@@ -186,8 +187,14 @@ def authorize_submission(
     """Recheck candidate, account and limits immediately before clicking submit."""
     try:
         current = resolve_candidate_context(candidate.candidate_id, repo_root=root, data_dir=data_dir)
-        if not current.can_submit(send=True)[0] or execution_stopped(current, root):
+        if live_gate.allowlist_blocks(data_dir, root, current):
             return False
+        if not current.can_submit(send=True, global_root=root)[0] or execution_stopped(current, root):
+            return False
+        if isinstance(current, CandidateContext):
+            data_root = live_gate.data_root_for(data_dir, root, current)
+            if not live_gate.live_gate(data_root, current)[0]:
+                return False
         if indeed_cooldown_active(root) or indeed_process_active():
             return False
         if any(
@@ -266,6 +273,9 @@ def _main() -> int:
     data_dir = Path(args.data_dir) if args.data_dir else None
     candidate = resolve_candidate_context(args.candidate, repo_root=ROOT, data_dir=data_dir)
     os.environ["MK_EVIDENCE_DIR"] = str(candidate.evidence_dir)
+    if live_gate.allowlist_blocks(args.data_dir, ROOT, candidate):
+        print(f"[campaign-allowlist] {candidate.candidate_id} is excluded from active campaigns — halting.")
+        return 3
     stop_override = Path(args.stop_file) if args.stop_file else None
     if execution_stopped(candidate, ROOT) or (stop_override is not None and stop_override.exists()):
         print("STOP or PAUSE active")
@@ -273,10 +283,16 @@ def _main() -> int:
     if args.send and indeed_cooldown_active(ROOT):
         print("Indeed account cooldown active or unreadable; live batch blocked")
         return 2
-    allowed, reason = candidate.can_submit(send=args.send)
+    allowed, reason = candidate.can_submit(send=args.send, global_root=ROOT)
     if not allowed:
         print(f"Candidate gate blocked: {reason}")
         return 2
+    if args.send and isinstance(candidate, CandidateContext):
+        data_root = live_gate.data_root_for(args.data_dir, ROOT, candidate)
+        gate_ok, gate_reason = live_gate.live_gate(data_root, candidate)
+        if not gate_ok:
+            print(f"[isolation-gate] {candidate.candidate_id}: live --send blocked ({gate_reason}).", flush=True)
+            return 2
     if args.send and indeed_process_active():
         print("Indeed runner active or process inspection unavailable; live batch blocked")
         return 2
@@ -339,10 +355,19 @@ def _main() -> int:
                     return 2
                 try:
                     current = resolve_candidate_context(args.candidate, repo_root=ROOT, data_dir=data_dir)
-                    allowed, cur_reason = current.can_submit(send=True)
+                    if live_gate.allowlist_blocks(args.data_dir, ROOT, current):
+                        print(f"[campaign-allowlist] {current.candidate_id} is excluded from active campaigns — ending batch")
+                        return 3
+                    allowed, cur_reason = current.can_submit(send=True, global_root=ROOT)
                     if not allowed or execution_stopped(current, ROOT):
                         print(f"Candidate no longer authorized: {cur_reason}")
                         return 2
+                    if isinstance(current, CandidateContext):
+                        data_root = live_gate.data_root_for(args.data_dir, ROOT, current)
+                        gate_ok, gate_reason = live_gate.live_gate(data_root, current)
+                        if not gate_ok:
+                            print(f"[isolation-gate] {current.candidate_id}: live --send blocked ({gate_reason}).", flush=True)
+                            return 2
                     policy = candidate_policy(current, data_dir)
                 except (KeyError, ValueError, OSError) as exc:
                     print(f"Candidate policy unavailable: {exc}")

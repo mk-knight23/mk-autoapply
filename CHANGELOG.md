@@ -1,3 +1,18 @@
+## [1.0.62] — 2026-12-30
+
+Phase 8 production entry-point hardening, simulation accounting reconciliation, and historical
+alias recovery.
+
+- **Entry-point gating** (`scripts/tools/portal_batch.py`, `scripts/ops/direct_apply_pass.py`):
+  wired `live_gate.allowlist_blocks`, `CandidateContext.can_submit(..., global_root=ROOT)`,
+  `live_gate.live_gate`, and `pre_dispatch_gate` across both runners. Added
+  `tests/test_entry_point_gates.py` (10 tests; 29/29 portal/gate suite green).
+- **Historical alias recovery** (`core/knowledge/resolver.py`): added `employment.current_title`
+  (`Title*`), `employment.current_company`, and `date can you join` aliases, and wired
+  `_SAFE_ALIAS_RULES` into `lookup_via_taxonomy()` for non-sensitive verified/derived facts only.
+- **Reconciled 500-scenario simulation accounting**: fixed double-count of `80` missing-city checks
+  (`MK-0004`/`MK-0005` × 40) from Phase 7 (`2,590 + 80 = 2,670`). Reconciled `2,590 = 1,639 + 340 + 611 + 0`.
+
 ## [1.0.61] — 2026-12-30
 
 Phase 7 legacy entry-point retirement, answer provenance hardening, real question mining, and
