@@ -409,6 +409,13 @@ def _resolve_field_answer(
         return "No"
     if ("not located in the united states" in low or "based outside of the united states" in low) and _country and not _is_us:
         return "I am not located in the United States"
+    # Some U.S. state pickers name the escape option in the label itself ("Select
+    # 'Not in the US' if you reside outside the United States"). Answering that option
+    # verbatim is the only truthful choice for a non-US candidate — the generic
+    # "Outside US (<country>)" string below matches no option and leaves a required
+    # field empty (202 MK-0002 skips on 2026-12-29 were dominated by this shape).
+    if not _is_us and _country and re.search(r"not in the (?:us|u\.s\.|usa|united states)", low):
+        return "Not in the US"
     # U.S. state pickers list only US states; outside-US candidates use their country label.
     if (
         "u.s state" in low
