@@ -176,6 +176,22 @@ _SIMPLE_TECH_RE = re.compile(
 )
 
 
+_SIMPLE_NORM_RE = re.compile(r"[^a-z0-9+ ]+")
+
+
+def _simple_phrase_hit(phrase: str, norm_title: str) -> bool:
+    """Word-boundary phrase match for simple-match target roles.
+
+    A bare substring test let role "IT Operations Analyst" match "Audit Operations Lead"
+    and "IT Analyst" match "Credit Analyst" — the role phrase must start and end on a word
+    boundary ("credit analyst" must not match "it analyst").
+    """
+    norm = " ".join(_SIMPLE_NORM_RE.sub(" ", str(phrase or "").lower()).split())
+    if not norm:
+        return False
+    return re.search(rf"(?<![a-z0-9]){re.escape(norm)}(?![a-z0-9])", norm_title) is not None
+
+
 def evaluate_posting_eligibility(
     title: str,
     description: str,
