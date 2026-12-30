@@ -491,7 +491,7 @@ def _resolve_field_answer(
     bank_hit = (
         guards.exact_bank_lookup(label_text, answer_bank)
         if _guard_category
-        else lookup(label_text, answer_bank)
+        else lookup(label_text, answer_bank, profile=profile)
     )
     if bank_hit is not None:
         return bank_hit

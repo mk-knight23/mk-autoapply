@@ -1,3 +1,21 @@
+## [1.0.59] — 2026-12-30
+
+Phase 5 answer intelligence recovery, taxonomy integration, and full Chromium fixture verification.
+
+- **Upgraded 7-level candidate-isolated resolver** (`core/knowledge/resolver.py`): added explicit
+  discriminating-token alias rules (`_SAFE_ALIAS_RULES`) for sensitive work-auth/compensation/EEO/
+  availability/location questions (without unsafe blind fuzzy matching), alt-phrasing fuzzy
+  matching for non-sensitive questions, `GROUNDED_GENERATED` descriptive summaries derived strictly
+  from verified profile facts, and explicit `dependency_type` classification on every unresolved
+  record.
+- **Application-engine integration** (`core/common/answers.py`, `core/common/form_filler.py`):
+  `lookup(..., profile=...)` now falls back to `lookup_via_taxonomy()` strictly when `answers.json`
+  misses and `profile` is explicitly passed (non-sensitive, non-contextual verified/derived facts
+  only; zero global candidate state).
+- **Tests**: expanded `tests/test_question_taxonomy.py` (alias recovery, false-positive guard,
+  `answers.py::lookup` integration, candidate isolation). Verified `48/48` isolated Chromium browser
+  fixture tests (`MK_BROWSER_TESTS=1`).
+
 ## [1.0.58] — 2026-12-30
 
 Stabilization, candidate isolation, shared question taxonomy, and static-analysis release.

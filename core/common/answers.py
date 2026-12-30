@@ -6,6 +6,7 @@ import difflib
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 # Fields whose fuzzy match must stay on-topic (trigger terms → accepted key terms).
 _FUZZY_TOPIC_GUARDS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
@@ -892,8 +893,14 @@ _INTENT_CANONICAL_NORM: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = tu
 )
 
 
-def lookup(question: str, answers: dict[str, str], fuzzy_threshold: float = 0.85) -> str | None:
-    """Return a non-empty answer by exact normalized match, fuzzy match (>0.85), or intent fallback."""
+def lookup(
+    question: str,
+    answers: dict[str, str],
+    fuzzy_threshold: float = 0.85,
+    *,
+    profile: dict[str, Any] | None = None,
+) -> str | None:
+    """Return a non-empty answer by exact normalized match, fuzzy match (>0.85), intent fallback, or optional taxonomy lookup."""
     norm_q = normalize(question)
     if not norm_q:
         return None
@@ -926,6 +933,11 @@ def lookup(question: str, answers: dict[str, str], fuzzy_threshold: float = 0.85
                 found = normalized_index.get(ckey)
                 if found:
                     return found
+
+    if profile is not None and fuzzy_threshold < 1.0:
+        from core.knowledge.resolver import lookup_via_taxonomy
+
+        return lookup_via_taxonomy(question, profile)
 
     return None
 
