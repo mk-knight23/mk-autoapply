@@ -113,9 +113,10 @@ class Throttle:
         """Return True if STOP file is absent and daily/hourly caps have not been reached."""
         if is_paused() or is_paused(self.stop_file) or marker_active(Path(self.pause_file)):
             return False
-        if self._today_count >= self.max_per_day:
+        # 0 = unlimited (no daily/hourly cap).
+        if self.max_per_day > 0 and self._today_count >= self.max_per_day:
             return False
-        if self.max_per_hour is not None and self._hour_count >= self.max_per_hour:
+        if self.max_per_hour is not None and self.max_per_hour > 0 and self._hour_count >= self.max_per_hour:
             return False
         return True
 

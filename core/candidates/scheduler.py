@@ -80,6 +80,34 @@ def _count_verified_window_submissions(csv_path: Path, now_local: datetime) -> t
     return daily, weekly
 
 
+def effective_limits(schedule: dict[str, Any] | None, candidate: dict[str, Any] | None) -> tuple[int, int]:
+    """Return ``(daily_limit, weekly_limit)`` for a candidate; **0 means unlimited**.
+
+    A schedule/candidate row that stores 0 (or the literal string ``unlimited``) opts out of
+    the quota entirely — the operator's explicit "no daily/weekly limit" setting. Missing
+    values keep the historical defaults (25/day, 5x weekly).
+    """
+    def _num(raw: Any, default: int | None) -> int:
+        if raw is None:
+            return -1 if default is None else int(default)
+        if isinstance(raw, str) and raw.strip().lower() in {"unlimited", "none", "inf", "no_limit"}:
+            return 0
+        try:
+            return max(0, int(raw))
+        except (TypeError, ValueError):
+            return -1 if default is None else int(default)
+
+    sched = schedule or {}
+    cand = candidate or {}
+    daily = _num(sched.get("daily_limit"), None)
+    if daily < 0:
+        daily = _num(cand.get("daily_limit"), 25)
+    weekly = _num(sched.get("weekly_limit"), None)
+    if weekly < 0:
+        weekly = _num(cand.get("weekly_limit"), daily * 5 if daily > 0 else 0)
+    return daily, weekly
+
+
 def evaluate_schedule_eligibility(
     candidate: dict[str, Any],
     schedule: dict[str, Any],
@@ -140,15 +168,15 @@ def evaluate_schedule_eligibility(
         if hour < start_h and hour > end_h:
             return False, f"outside_window_{hour}h"
 
-    daily_limit = int(schedule.get("daily_limit") or candidate.get("daily_limit") or 25)
-    weekly_limit = int(schedule.get("weekly_limit") or (daily_limit * 5))
+    daily_limit, weekly_limit = effective_limits(schedule, candidate)
     try:
         today_cnt, week_cnt = _count_window_submissions(ctx.csv_path, local_now)
     except (OSError, UnicodeError, csv.Error, ValueError):
         return False, "application_ledger_unreadable"
-    if today_cnt >= daily_limit:
+    # 0 = unlimited (owner setting: no daily/weekly cap).
+    if daily_limit > 0 and today_cnt >= daily_limit:
         return False, f"daily_limit_reached_{today_cnt}/{daily_limit}"
-    if week_cnt >= weekly_limit:
+    if weekly_limit > 0 and week_cnt >= weekly_limit:
         return False, f"weekly_limit_reached_{week_cnt}/{weekly_limit}"
 
     return True, "eligible"
@@ -212,15 +240,21 @@ def _run_scheduler_tick_unlocked(
             except (ValueError, OSError, UnicodeError, csv.Error):
                 results.append({"candidate_id": cid, "executed": False, "reason": "submission_timestamp_unverifiable"})
                 continue
-            daily = min(int(sched.get("daily_limit") or 25), int(cand.get("daily_limit") or 25))
-            weekly = int(sched.get("weekly_limit") or daily * 5)
-            remaining = min(daily - today, weekly - week)
-            if remaining <= 0:
+            daily, weekly = effective_limits(sched, cand)
+            # 0 = unlimited: no quota bound on this tick.
+            bounds = []
+            if daily > 0:
+                bounds.append(daily - today)
+            if weekly > 0:
+                bounds.append(weekly - week)
+            remaining = min(bounds) if bounds else None
+            if remaining is not None and remaining <= 0:
                 results.append({"candidate_id": cid, "executed": False, "reason": "application_limit_reached"})
                 continue
-            # Runner applies --limit independently per platform, so bound their sum.
-            platforms = platforms[:remaining]
-            run_limit = min(run_limit, remaining // len(platforms))
+            if remaining is not None:
+                # Runner applies --limit independently per platform, so bound their sum.
+                platforms = platforms[:remaining]
+                run_limit = min(run_limit, remaining // len(platforms))
         platform_arg = ",".join(platforms)
 
         if mode == "live":

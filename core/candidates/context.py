@@ -332,11 +332,12 @@ def apply_candidate_preferences(
     daily_limit = prefs.get("daily_limit")
     if daily_limit is not None:
         try:
-            cap = max(1, int(daily_limit))
+            cap = max(0, int(daily_limit))  # 0 = unlimited (owner setting)
             cfg.setdefault("throttle", {})["max_per_day"] = cap
-            for plat_key in ("ziprecruiter", "indeed", "mygreenhouse", "ats", "dice", "builtin"):
-                if isinstance(cfg.get(plat_key), dict):
-                    cfg[plat_key]["max_per_day"] = min(int(cfg[plat_key].get("max_per_day", cap)), cap)
+            if cap > 0:
+                for plat_key in ("ziprecruiter", "indeed", "mygreenhouse", "ats", "dice", "builtin"):
+                    if isinstance(cfg.get(plat_key), dict):
+                        cfg[plat_key]["max_per_day"] = min(int(cfg[plat_key].get("max_per_day", cap)), cap)
         except (TypeError, ValueError):
             pass
 

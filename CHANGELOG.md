@@ -1,3 +1,20 @@
+## [1.0.54] — 2026-12-30
+
+Owner-requested quota opt-out: **no daily or weekly application limit**.
+
+- `core/candidates/scheduler.py`: new `effective_limits(schedule, candidate)` — `daily_limit` or
+  `weekly_limit` of `0` (or the string `unlimited`) means no cap; missing values keep the old
+  defaults (25/day, 5x weekly). `evaluate_schedule_eligibility` skips each cap when 0, and the
+  scheduler tick no longer bounds `--limit` / platform list when unlimited.
+- `core/common/throttle.py`: `max_per_day` 0 (and `max_per_hour` 0) means unlimited; a positive
+  value still blocks.
+- `core/candidates/context.py`: `preferences.json daily_limit: 0` no longer clamps to
+  `cap = max(1, ...)` (which would have become 1/day) — 0 now disables the throttle cap.
+- `core/candidates/storage.py`: `upsert_schedule` accepts 0 (was clamped to >= 1).
+- Hold controls, STOP/PAUSE, authorization and per-platform rate-limit cooldowns are unchanged.
+- Tests: `tests/test_scheduler_unlimited_quota.py` (6 cases: unlimited eligibility past the old
+  caps, positive still blocks, tick full limit, throttle unlimited/limited).
+
 ## [1.0.53] — 2026-12-30
 
 Review follow-ups and documentation corrections. No behaviour change to hold controls or

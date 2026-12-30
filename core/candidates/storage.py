@@ -717,8 +717,8 @@ class CandidateRegistry:
                     max(0, min(23, int(start_hour))),
                     max(0, min(23, int(end_hour))),
                     str(timezone_name or "UTC").strip(),
-                    max(1, int(daily_limit)),
-                    max(1, int(weekly_limit)),
+                    max(0, int(daily_limit)),   # 0 = unlimited
+                    max(0, int(weekly_limit)),  # 0 = unlimited
                     clean_mode,
                     now,
                 ),
