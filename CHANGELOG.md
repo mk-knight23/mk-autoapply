@@ -1,3 +1,13 @@
+## [1.0.57] — 2026-12-30
+
+- `core/common/eligibility.py`: restore the `_simple_phrase_hit` word-boundary helper (and its
+  `_SIMPLE_NORM_RE` normaliser) used by the `MK_ELIGIBILITY_SIMPLE=1` simple-match path — the call
+  site was committed in v1.0.56 without the helper (NameError). Tests:
+  `tests/test_title_boundary_matching_20261230.py` ("IT Analyst" no longer matches "Credit
+  Analyst"/"Audit Operations Lead").
+- `core/platforms/ats/greenhouse.py`: reCAPTCHA v2 anchor iframe detection (`size=normal`,
+  `title=reCAPTCHA`) and force/JS click fallback when the apply-panel trigger is obscured.
+
 ## [1.0.56] — 2026-12-30
 
 - `scripts/run.py` (`run_ats`): a `blocked` result with a CAPTCHA reason (`captcha_challenge`) now
