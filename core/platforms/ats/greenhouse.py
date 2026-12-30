@@ -97,6 +97,10 @@ _RECAPTCHA_V2_SELECTORS = (
     '.g-recaptcha:visible',
     'iframe[src*="recaptcha.com/recaptcha"]:visible',
     'iframe[src*="/recaptcha/api/anchor"]:visible',
+    # Google's v2 checkbox renders `.../recaptcha/api2/anchor?...&size=normal`; only the
+    # `size=normal` anchor is a challenge — the v3 badge uses the same path without it.
+    'iframe[src*="recaptcha/api2/anchor"][src*="size=normal"]:visible',
+    'iframe[title="reCAPTCHA"]:visible',
     'textarea[name="g-recaptcha-response"]:visible',
     '[data-sitekey][class*="g-recaptcha"]:visible',
 )
@@ -157,28 +161,62 @@ def _wait_for_form_ready(root: Page | FrameLocator, page: Page, timeout_s: float
     return _poll_for_form_ready(root, page, _SECOND_WAIT_TIMEOUT_S)
 
 
+def _apply_panel_visible(root: Page | FrameLocator) -> bool:
+    """True when one of the collapsed employer apply panels is open now."""
+    for panel_sel in _APPLY_PANEL_SELECTORS:
+        try:
+            panel = root.locator(panel_sel).first
+            if panel.count() and panel.is_visible():
+                return True
+        except Exception:
+            continue
+    return False
+
+
 def _reveal_apply_form(page: Page, root: Page | FrameLocator) -> bool:
     """Reveal a collapsed employer apply panel (e.g. N-iX's `.apply-form-sm` / `.form-toggler`).
 
     The panel starts as display:none and a toggler reveals it, so a readiness check alone
-    would report form_not_ready on a perfectly valid form. Returns True when a panel was opened.
+    would report form_not_ready on a perfectly valid form. Returns True only when the panel
+    is actually visible afterwards.
+
+    A cookie-consent backdrop or sticky header swallows the pointer event, so a plain click
+    fails; on careers.n-ix.com a plain click can also land on a look-alike control that
+    navigates to the job list. Each attempt is therefore verified: the click must open the
+    panel and must not navigate away.
     """
-    for panel_sel in _APPLY_PANEL_SELECTORS:
+    if _apply_panel_visible(root):
+        return False
+    for trigger_sel in _APPLY_TRIGGER_SELECTORS:
         try:
-            panel = root.locator(panel_sel).first
-            if panel.count() == 0 or panel.is_visible():
+            trigger = root.locator(trigger_sel).first
+            if not (trigger.count() and trigger.is_visible()):
                 continue
         except Exception:
             continue
-        for trigger_sel in _APPLY_TRIGGER_SELECTORS:
+        start_url = ""
+        try:
+            start_url = page.url
+        except Exception:
+            pass
+        for attempt in ("js", "force", "normal"):
             try:
-                trigger = root.locator(trigger_sel).first
-                if trigger.count() and trigger.is_visible():
+                if attempt == "js":
+                    trigger.evaluate("(el) => el.click()")
+                elif attempt == "force":
+                    trigger.click(timeout=2500, force=True)
+                else:
                     trigger.click(timeout=2500)
-                    page.wait_for_timeout(900)
-                    return True
             except Exception:
                 continue
+            try:
+                page.wait_for_timeout(900)
+                if start_url and page.url != start_url:
+                    return False  # the click navigated away; the form is gone
+            except Exception:
+                pass
+            if _apply_panel_visible(root):
+                return True
         return False
     return False
 
