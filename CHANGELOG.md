@@ -1,3 +1,33 @@
+## [1.0.61] — 2026-12-30
+
+Phase 7 legacy entry-point retirement, answer provenance hardening, real question mining, and
+500-scenario offline simulation.
+
+- **Retired legacy `scripts/tools/portal_submit.py`**: removed broken `smartapply_walk` import,
+  refuses execution with exit code 2 directing operators to `scripts/run.py --candidate <ID>`.
+  Added `tests/test_portal_submit_retired.py` (4/4 passing) and `is_paused()` guard to
+  `scripts/tools/portal_single_test.py`.
+- **Honest answer provenance** (`core/knowledge/resolver.py`): separated `provenance_source`,
+  `approval_status`, `match_method`, `match_confidence`, and `autofill_permission`; exact string
+  match in legacy `answers.json` no longer implies `candidate_approved=True`.
+- **Privacy exclusions** (`.gitignore` in `mk-autoapply-core` and `mk-handler-pilot`): ignored
+  `knowledge/answers.json`, `knowledge/profile.json`, `*.pdf`, `authorization.json`, `PAUSE`,
+  `browser_data/`, and `*.sqlite*` (`13/13` sensitive paths verified ignored).
+
+## [1.0.60] — 2026-12-30
+
+Phase 6 owner-attested authorization, sidecar skill/story resolver, guarded fuzzy matching, and
+strict accounting reconciliation.
+
+- **Owner-attested authorization** (`core/candidates/context.py`, `core/candidates/storage.py`,
+  `scripts/ops/pilot_roster.py`): added `HARD_BLOCK_STATUSES`, `VALID_AUTH_MODES`, revocation
+  precedence across DB and file, `ownerAttestation` validation, and `tests/test_owner_attested_auth.py`.
+- **Knowledge resolver hardening** (`core/knowledge/resolver.py`): added `CandidateKnowledgeBundle`
+  sidecar loading (normalizing all 4 skill schemas including `skillsFromTeamPortfolio`), skill/story
+  evidence matching, entity-guarded fuzzy matching, placeholder non-shadowing, `CONFLICTING`
+  detection, `OPTIONAL_UNANSWERED` for all optional items, `location.full_location` city guard, and
+  `reconciliation_ok` invariants (rebuilt all 5 catalogs: `276 → 570 / 3,850` usable answers).
+
 ## [1.0.59] — 2026-12-30
 
 Phase 5 answer intelligence recovery, taxonomy integration, and full Chromium fixture verification.

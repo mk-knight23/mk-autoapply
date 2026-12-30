@@ -1074,6 +1074,48 @@ def resolve_candidate_question(
         else:
             status = "REQUIRES_CANDIDATE"
 
+    # Honest provenance separation: exact string matching establishes match confidence,
+    # NOT automatic candidate approval or factual verification.
+    if status == "APPROVED_ANSWER":
+        provenance_source = "UNVERIFIED_LEGACY"
+        approval_status = "HISTORICAL_MATCH_UNCONFIRMED"
+        match_conf = 1.0 if match_type == "exact" else (0.9 if match_type == "alias" else 0.86)
+    elif status == "VERIFIED_FACT":
+        provenance_source = "VERIFIED_DOCUMENT"
+        approval_status = "PROFILE_FACT"
+        match_conf = 1.0
+    elif status == "DERIVED_FACT":
+        provenance_source = "DETERMINISTIC_DERIVATION"
+        approval_status = "DERIVED_FROM_PROFILE"
+        match_conf = 1.0
+    elif status == "GROUNDED_GENERATED":
+        provenance_source = "GROUNDED_GENERATION"
+        approval_status = "GROUNDED_DRAFT"
+        match_conf = 0.85
+    elif status == "CONFLICTING":
+        provenance_source = "CONFLICTING_INFORMATION"
+        approval_status = "CONFLICTING"
+        match_conf = 0.0
+    elif status == "PLACEHOLDER":
+        provenance_source = "UNVERIFIED_LEGACY"
+        approval_status = "PLACEHOLDER"
+        match_conf = 1.0
+    else:
+        provenance_source = "NONE"
+        approval_status = "PENDING_CANDIDATE"
+        match_conf = 0.0
+
+    if status == "CONFLICTING":
+        autofill_perm = "BLOCKED_CONFLICT"
+    elif sensitive and not allowed_for_autofill:
+        autofill_perm = "BLOCKED_SENSITIVE"
+    elif allowed_for_autofill:
+        autofill_perm = "ALLOWED_AUTOFILL"
+    elif answer is not None:
+        autofill_perm = "REQUIRES_REVIEW"
+    else:
+        autofill_perm = "NONE"
+
     return {
         "question_id": qid,
         "candidate_id": cid,
@@ -1086,11 +1128,17 @@ def resolve_candidate_question(
         "dependency_type": _classify_dependency(question_def, status),
         "answer_source": source,
         "source_type": source_type,
+        "provenance_source": provenance_source,
+        "approval_status": approval_status,
         "match_type": match_type,
+        "match_method": match_type,
+        "match_confidence": match_conf,
+        "autofill_permission": autofill_perm,
         "verification_status": "verified" if status in USABLE_TARGET_CLASSIFICATIONS else "unverified",
         "country_context": profile.get("country") or None,
         "role_context": question_def.get("role_context"),
-        "candidate_approved": status == "APPROVED_ANSWER" and match_type == "exact",
+        # Phase 7 fix: exact string match != candidate approval!
+        "candidate_approved": False,
         "allowed_for_autofill": allowed_for_autofill,
         "requires_review": requires_review,
         "sensitive": sensitive,

@@ -21,6 +21,7 @@ if str(ROOT) not in sys.path:
 from playwright.sync_api import sync_playwright
 
 from core.common.logger import log_application
+from core.common.pause import is_paused
 from core.platforms.portal_handoff import apply_via_portal
 
 
@@ -29,6 +30,9 @@ def main() -> int:
     cc = (sys.argv[2] if len(sys.argv) > 2 else "GB").lower()
     idx = int(sys.argv[3]) if len(sys.argv) > 3 else 0
     send = "--send" in sys.argv
+    if is_paused(ROOT / "STOP", ROOT):
+        print("STOP or PAUSE active — refusing portal_single_test.py execution", file=sys.stderr)
+        return 2
 
     q = ROOT / "queue" / f"portal_{portal}_{cc}.jsonl"
     if not q.exists():

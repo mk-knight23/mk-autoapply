@@ -138,6 +138,20 @@ class SharedQuestionTaxonomyTests(unittest.TestCase):
         self.assertEqual(by_id["location.city"]["answer"], "Pune")
         self.assertEqual(by_id["location.city"]["answer_status"], "VERIFIED_FACT")
 
+    def test_phase7_exact_match_is_not_automatic_candidate_approval(self) -> None:
+        prof = {"candidateId": "MK-9006", "fullName": "Carol Example", "country": "India", "city": "Pune"}
+        ans = {"How did you hear about this job opening?": "Company website"}
+        records, summary = build_candidate_catalog(prof, ans)
+        self.assertTrue(summary["reconciliation_ok"])
+        by_id = {r["question_id"]: r for r in records}
+        rec = by_id["screening.how_did_you_hear"]
+        self.assertEqual(rec["match_method"], "exact")
+        self.assertEqual(rec["match_confidence"], 1.0)
+        # Exact match establishes matching confidence, NOT automatic approval!
+        self.assertFalse(rec["candidate_approved"])
+        self.assertEqual(rec["provenance_source"], "UNVERIFIED_LEGACY")
+        self.assertEqual(rec["approval_status"], "HISTORICAL_MATCH_UNCONFIRMED")
+
 
 if __name__ == "__main__":
     unittest.main()

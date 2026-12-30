@@ -53,3 +53,13 @@ careers-web/node_modules/
 
 .ats_run*.lock
 *.csv.versions.jsonl
+
+# Privacy & candidate state exclusions
+knowledge/answers.json
+knowledge/profile.json
+*.pdf
+authorization.json
+PAUSE
+browser_data/
+*.sqlite*
+*.db
