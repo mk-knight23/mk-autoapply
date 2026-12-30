@@ -1,3 +1,20 @@
+## [1.0.55] — 2026-12-30
+
+Greenhouse adapter: handle Career/Contact-Form-7 "Easy apply" career sites (N-iX style) and
+detect reCAPTCHA instead of mislabelling these jobs `form_not_ready`.
+
+- `core/platforms/ats/greenhouse.py`: new `_reveal_apply_form` (clicks a `.form-toggler` / "Easy
+  apply" style panel when the application form is collapsed), `_CF7_READY_SELECTORS` /
+  `_visible_locator` readiness for CF7 panels (title/email/CV inputs, hidden `#attachCv` file
+  input), and `_recaptcha_v2_challenge` detection. `apply_to_job` now returns
+  `blocked/captcha_challenge` for visible reCAPTCHA v2 panels and re-checks readiness before
+  submit, instead of looping on `form_not_ready`.
+- Background: N-iX `/jobs/<id>?gh_jid=<id>` URLs redirect to a WordPress CF7 page with no
+  Greenhouse markup; the previous Greenhouse-only readiness list could never match, so the same
+  job was retried every run.
+- Tests: `tests/test_greenhouse_nix_embed.py` + `tests/fixtures/greenhouse_nix_embed.html`
+  (6 tests, real CF7 markup, offline lxml/cssselect harness, including the captcha path).
+
 ## [1.0.54] — 2026-12-30
 
 Owner-requested quota opt-out: **no daily or weekly application limit**.

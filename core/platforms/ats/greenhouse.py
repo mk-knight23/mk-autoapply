@@ -65,25 +65,69 @@ _GREENHOUSE_READY_SELECTORS = (
     'input[type="file"]',
     'input[role="combobox"]',
 )
+# Employer-hosted forms (WordPress/CF7 "Easy apply" panels) use their own ids/classes
+# (`#fullNameInput`, `select[name="country-name"]`, `input[type=submit][value="Apply now"]`)
+# instead of Greenhouse's. Their panel is usually collapsed (display:none) until a toggler
+# is clicked, and the CV file input stays hidden behind a checkbox, so neither the hidden
+# panel nor the hidden file input may be treated as a ready form.
+_APPLY_PANEL_SELECTORS = (
+    ".apply-form-sm",
+    "form.wpcf7-form",
+    "form#application-form",
+)
+_APPLY_TRIGGER_SELECTORS = (
+    ".form-toggler",
+    'button:has-text("Easy Apply")',
+    'button:has-text("Apply for this job")',
+    "#apply_button",
+    'a[href="#app"]',
+)
+_CF7_READY_SELECTORS = (
+    'form.wpcf7-form input[type="text"]:visible',
+    'form.wpcf7-form input[type="email"]:visible',
+    'form.wpcf7-form input[type="tel"]:visible',
+    'form.wpcf7-form textarea:visible',
+    'form.wpcf7-form select:visible',
+    'form.wpcf7-form button[type="submit"]:visible',
+    'form.wpcf7-form input[type="submit"]:visible',
+)
+# reCAPTCHA v2 widgets (checkbox/anchor) are a hard blocker this driver cannot solve.
+# Without this they fall through to form_not_ready and get retried forever.
+_RECAPTCHA_V2_SELECTORS = (
+    '.g-recaptcha:visible',
+    'iframe[src*="recaptcha.com/recaptcha"]:visible',
+    'iframe[src*="/recaptcha/api/anchor"]:visible',
+    'textarea[name="g-recaptcha-response"]:visible',
+    '[data-sitekey][class*="g-recaptcha"]:visible',
+)
 # Slow React renders / embed iframes can appear after the first poll window; allow one
 # extra bounded wait instead of failing with form_not_ready immediately.
 _SECOND_WAIT_TIMEOUT_S = 18.0
 
 
+def _visible_locator(root: Page | FrameLocator, selector: str) -> bool:
+    """True when `selector` resolves to at least one visible element under `root`."""
+    try:
+        loc = root.locator(selector)
+        if loc.count() <= 0:
+            return False
+        return bool(loc.first.is_visible())
+    except Exception:
+        return False
+
+
 def _greenhouse_form_ready(root: Page | FrameLocator) -> bool:
-    """Return True when `root` exposes a rendered Greenhouse form control."""
+    """Return True when `root` exposes a rendered application form control.
+
+    Greenhouse controls first, then employer-hosted CF7 panels (`form.wpcf7-form`).
+    Hidden legacy shells or a hidden CV file input do not count.
+    """
     for sel in _GREENHOUSE_READY_SELECTORS:
-        try:
-            loc = root.locator(sel)
-            if loc.count() <= 0:
-                continue
-            try:
-                if loc.first.is_visible():
-                    return True
-            except Exception:
-                continue
-        except Exception:
-            continue
+        if _visible_locator(root, sel):
+            return True
+    for sel in _CF7_READY_SELECTORS:
+        if _visible_locator(root, sel):
+            return True
     return False
 
 
@@ -111,6 +155,41 @@ def _wait_for_form_ready(root: Page | FrameLocator, page: Page, timeout_s: float
     if timeout_s >= _SECOND_WAIT_TIMEOUT_S:
         return False
     return _poll_for_form_ready(root, page, _SECOND_WAIT_TIMEOUT_S)
+
+
+def _reveal_apply_form(page: Page, root: Page | FrameLocator) -> bool:
+    """Reveal a collapsed employer apply panel (e.g. N-iX's `.apply-form-sm` / `.form-toggler`).
+
+    The panel starts as display:none and a toggler reveals it, so a readiness check alone
+    would report form_not_ready on a perfectly valid form. Returns True when a panel was opened.
+    """
+    for panel_sel in _APPLY_PANEL_SELECTORS:
+        try:
+            panel = root.locator(panel_sel).first
+            if panel.count() == 0 or panel.is_visible():
+                continue
+        except Exception:
+            continue
+        for trigger_sel in _APPLY_TRIGGER_SELECTORS:
+            try:
+                trigger = root.locator(trigger_sel).first
+                if trigger.count() and trigger.is_visible():
+                    trigger.click(timeout=2500)
+                    page.wait_for_timeout(900)
+                    return True
+            except Exception:
+                continue
+        return False
+    return False
+
+
+def _recaptcha_v2_challenge(root: Page | FrameLocator, page: Page) -> bool:
+    """True when a visible reCAPTCHA v2 widget blocks submission (v3/invisible ones are skipped)."""
+    for scope in (root, page):
+        for sel in _RECAPTCHA_V2_SELECTORS:
+            if _visible_locator(scope, sel):
+                return True
+    return False
 
 
 def _first_empty_required(root: Page | FrameLocator) -> str:
@@ -231,9 +310,19 @@ def apply_to_job(
             pass
 
     root = _resolve_greenhouse_root(page)
+    # Employer panels are collapsed until their toggler is clicked; reveal first so the
+    # readiness probe sees the real fields instead of a hidden shell.
+    _reveal_apply_form(page, root)
+    if _recaptcha_v2_challenge(root, page):
+        # A visible v2 challenge cannot be solved by the driver: report it instead of
+        # retrying the same form_not_ready failure every round.
+        return {"status": "blocked", "reason": "captcha_challenge", "url": job_url}
     if not _wait_for_form_ready(root, page):
         root = _recover_embedded_form(page, job_url)
+        _reveal_apply_form(page, root)
         if not _wait_for_form_ready(root, page, timeout_s=6.0):
+            if _recaptcha_v2_challenge(root, page):
+                return {"status": "blocked", "reason": "captcha_challenge", "url": job_url}
             return {"status": "failed", "reason": "form_not_ready", "url": job_url}
 
     title = job_title
@@ -303,6 +392,10 @@ def apply_to_job(
 
     if not send:
         return {"status": "dry_run", "reason": "send_disabled", "url": job_url, "filled": filled}
+
+    if _recaptcha_v2_challenge(root, page):
+        # The widget may render after the readiness probe; never submit with an unsolved challenge.
+        return {"status": "blocked", "reason": "captcha_challenge", "url": job_url, "filled": filled}
 
     dismiss_cookie_banner(page)
     baseline = capture_submission_baseline(root, page, confirm_re=_CONFIRM_RE)
