@@ -84,5 +84,22 @@ class TestScraperKeywordBoundaries(unittest.TestCase):
         self.assertTrue(matches_ai_title("AI Engineer", keywords))
 
 
+class TestEmployerHostedCaptchaSelectors(unittest.TestCase):
+    """Google's v2 checkbox is served from /recaptcha/api2/anchor?...&size=normal.
+
+    The v1.0.55 selector list only matched `/recaptcha/api/anchor`, so careers.n-ix.com
+    (which renders api2/anchor + .g-recaptcha) never reported the challenge and kept
+    failing as form_not_ready.
+    """
+
+    def test_v2_anchor_iframe_selector_present(self):
+        from core.platforms.ats.greenhouse import _RECAPTCHA_V2_SELECTORS
+
+        joined = " ".join(_RECAPTCHA_V2_SELECTORS)
+        self.assertIn("recaptcha/api2/anchor", joined)
+        self.assertIn("size=normal", joined)
+        self.assertIn(".g-recaptcha:visible", joined)
+
+
 if __name__ == "__main__":
     unittest.main()
