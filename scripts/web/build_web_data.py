@@ -648,15 +648,100 @@ def public_snapshot(payload: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+# Fixed public vocabulary. No ledger text or identifying fields are serialized.
+_PUBLIC_STATUS = {
+    "submitted": "submitted", "skipped": "skipped", "failed": "failed",
+    "submission_unknown": "submissionUnknown", "needs_review": "needsReview",
+    "blocked": "blocked", "dry_run": "dryRun",
+}
+_PUBLIC_SOURCES = {
+    "ats": "ATS", "wellfound": "Wellfound", "indeed": "Indeed", "ziprecruiter": "ZipRecruiter",
+    "simplyhired": "SimplyHired", "hiringcafe": "HiringCafe", "mygreenhouse": "MyGreenhouse",
+    "naukrigulf": "NaukriGulf", "glassdoor": "Glassdoor", "direct": "Direct",
+    "remote_feed": "Remote feed", "builtin": "Built In", "dice": "Dice", "google_jobs": "Google Jobs",
+    "ashby": "Ashby", "greenhouse": "Greenhouse", "lever": "Lever",
+}
+
+
+def _public_ledger_group(paths: list[Path]) -> tuple[dict[str, Any], set[str]]:
+    totals: Counter[str] = Counter()
+    days: dict[str, Counter[str]] = defaultdict(Counter)
+    sources: dict[str, Counter[str]] = defaultdict(Counter)
+    urls: set[str] = set()
+    for path in paths:
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream, strict=True)
+            if not {"timestamp", "platform", "status", "url"}.issubset(reader.fieldnames or []):
+                raise ValueError("Unexpected ledger header")
+            for row in reader:
+                status = _PUBLIC_STATUS.get((row["status"] or "").strip().lower())
+                if not status or None in row:
+                    raise ValueError(f"Unrecognized event at line {reader.line_num}")
+                day = datetime.fromisoformat(row["timestamp"]).date().isoformat()
+                source = _PUBLIC_SOURCES.get(row["platform"].strip().lower(), "Other")
+                for counts in (totals, days[day], sources[source]):
+                    counts[status] += 1
+                    counts["loggedEvents"] += 1
+                if status == "submitted":
+                    url = row["url"].strip()
+                    if url:
+                        totals["submittedWithUrl"] += 1
+                        urls.add(url)
+    if not totals:
+        raise ValueError("Refusing to publish an empty ledger")
+    totals["distinctUrls"] = len(urls)
+    return {
+        "totals": totals,
+        "daily": dict(sorted(days.items())),
+        "platforms": dict(sorted(sources.items(), key=lambda item: -item[1]["loggedEvents"])),
+    }, urls
+
+
+def ledger_snapshot(history: Path, candidates: Path | None = None) -> dict[str, Any]:
+    """Build separate, aggregate-only reports for the operating and candidate ledgers."""
+    archived, archive_urls = _public_ledger_group([history])
+    payload = public_snapshot({
+        "version": _read_version(ROOT_DIR), "projectName": "MK AutoApply",
+        "generatedAt": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "repositoryUrl": "https://github.com/mk-knight23/mk-autoapply",
+        "siteUrl": "https://mk-knight23.github.io/mk-autoapply/",
+        "totals": archived["totals"],
+    })
+    payload["history"] = archived
+    if candidates is not None:
+        paths = sorted(candidates.glob("MK-[0-9][0-9][0-9][0-9]/applications.csv"))
+        inputs = {history.resolve(), *(p.resolve() for p in paths)}
+        if len(inputs) != len(paths) + 1:
+            raise ValueError("Repeated ledger input")
+        current, current_urls = _public_ledger_group(paths)
+        payload["candidates"] = current
+        payload["sharedUrls"] = len(archive_urls & current_urls)
+    return payload
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build web/src/data/snapshot.json from live repo telemetry.")
+    parser = argparse.ArgumentParser(description="Build the public aggregate snapshot, without private workspace data.")
     parser.add_argument("--out", default="web/src/data/snapshot.json", help="Output JSON path")
+    parser.add_argument("--history", type=Path, help="Path to the operating applications.csv")
+    parser.add_argument("--candidates", type=Path, help="Directory of individual candidate workspaces")
     args = parser.parse_args()
     out_path = ROOT_DIR / args.out
+    if args.candidates and not args.history:
+        parser.error("--candidates requires --history")
+    if args.history:
+        payload = ledger_snapshot(args.history, args.candidates)
+    elif out_path.is_file() and not (ROOT_DIR / "applications.csv").exists():
+        # A source-only release checkout has no private input. Keep the original
+        # measurement time and counts. Never replace an existing report with zeros.
+        payload = json.loads(out_path.read_text(encoding="utf-8"))
+        if not payload.get("history"):
+            parser.error("Use --history to initialize a real public snapshot")
+        payload["version"] = _read_version(ROOT_DIR)
+    else:
+        payload = ledger_snapshot(ROOT_DIR / "applications.csv")
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    payload = public_snapshot(build_overview_payload(ROOT_DIR))
-    out_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    print(f"Wrote {out_path} ({payload['totals']['submitted']} submitted across {payload['totals']['loggedEvents']} logged events)")
+    out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    print(f"Wrote {out_path} ({payload['totals']['submitted']} historical submissions)")
     return 0
 
 

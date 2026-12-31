@@ -1,17 +1,312 @@
 {
-  "generatedAt": "2026-12-31T21:38:14",
+  "generatedAt": "2026-12-31T21:58:45+05:30",
   "projectName": "MK AutoApply",
-  "version": "1.0.67",
+  "version": "1.0.68",
   "repositoryUrl": "https://github.com/mk-knight23/mk-autoapply",
   "siteUrl": "https://mk-knight23.github.io/mk-autoapply/",
   "totals": {
-    "loggedEvents": 0,
-    "submitted": 0,
-    "skipped": 0,
-    "failed": 0,
-    "dryRun": 0,
-    "blocked": 0,
-    "submissionUnknown": 0,
-    "needsReview": 0
-  }
+    "loggedEvents": 88524,
+    "submitted": 3874,
+    "skipped": 77615,
+    "failed": 5489,
+    "dryRun": 1416,
+    "blocked": 5,
+    "submissionUnknown": 57,
+    "needsReview": 68
+  },
+  "history": {
+    "totals": {
+      "failed": 5489,
+      "loggedEvents": 88524,
+      "skipped": 77615,
+      "dryRun": 1416,
+      "submitted": 3874,
+      "submittedWithUrl": 3874,
+      "blocked": 5,
+      "submissionUnknown": 57,
+      "needsReview": 68,
+      "distinctUrls": 3868
+    },
+    "daily": {
+      "2026-12-06": {
+        "failed": 32,
+        "loggedEvents": 3945,
+        "skipped": 2988,
+        "dryRun": 22,
+        "submitted": 903
+      },
+      "2026-12-07": {
+        "skipped": 2749,
+        "loggedEvents": 3564,
+        "failed": 164,
+        "submitted": 650,
+        "dryRun": 1
+      },
+      "2026-12-08": {
+        "skipped": 1473,
+        "loggedEvents": 1776,
+        "dryRun": 3,
+        "failed": 30,
+        "submitted": 270
+      },
+      "2026-12-10": {
+        "skipped": 1847,
+        "loggedEvents": 2478,
+        "submitted": 270,
+        "failed": 361
+      },
+      "2026-12-11": {
+        "skipped": 5692,
+        "loggedEvents": 7144,
+        "submitted": 522,
+        "failed": 928,
+        "dryRun": 2
+      },
+      "2026-12-12": {
+        "skipped": 204,
+        "loggedEvents": 286,
+        "submitted": 67,
+        "failed": 15
+      },
+      "2026-12-13": {
+        "skipped": 403,
+        "loggedEvents": 428,
+        "submitted": 21,
+        "failed": 4
+      },
+      "2026-12-14": {
+        "skipped": 925,
+        "loggedEvents": 952,
+        "submitted": 23,
+        "failed": 4
+      },
+      "2026-12-15": {
+        "skipped": 3662,
+        "loggedEvents": 4664,
+        "submitted": 140,
+        "failed": 845,
+        "blocked": 4,
+        "dryRun": 13
+      },
+      "2026-12-16": {
+        "skipped": 4699,
+        "loggedEvents": 5561,
+        "submitted": 113,
+        "failed": 749
+      },
+      "2026-12-17": {
+        "skipped": 963,
+        "loggedEvents": 1146,
+        "failed": 97,
+        "submitted": 86
+      },
+      "2026-12-18": {
+        "skipped": 7934,
+        "loggedEvents": 8288,
+        "submitted": 115,
+        "failed": 229,
+        "submissionUnknown": 10
+      },
+      "2026-12-21": {
+        "skipped": 14065,
+        "loggedEvents": 14417,
+        "dryRun": 5,
+        "submitted": 141,
+        "failed": 206
+      },
+      "2026-12-23": {
+        "skipped": 4529,
+        "loggedEvents": 4904,
+        "submissionUnknown": 20,
+        "submitted": 36,
+        "failed": 316,
+        "dryRun": 3
+      },
+      "2026-12-24": {
+        "skipped": 9612,
+        "loggedEvents": 9872,
+        "submitted": 56,
+        "dryRun": 154,
+        "failed": 36,
+        "submissionUnknown": 13,
+        "blocked": 1
+      },
+      "2026-12-26": {
+        "skipped": 863,
+        "loggedEvents": 922,
+        "dryRun": 56,
+        "submitted": 2,
+        "failed": 1
+      },
+      "2026-12-27": {
+        "skipped": 9308,
+        "loggedEvents": 11307,
+        "dryRun": 719,
+        "failed": 1244,
+        "needsReview": 11,
+        "submissionUnknown": 10,
+        "submitted": 15
+      },
+      "2026-12-28": {
+        "skipped": 3845,
+        "loggedEvents": 4206,
+        "failed": 28,
+        "dryRun": 330,
+        "submitted": 3
+      },
+      "2026-12-31": {
+        "skipped": 1854,
+        "loggedEvents": 2664,
+        "dryRun": 108,
+        "submitted": 441,
+        "failed": 200,
+        "submissionUnknown": 4,
+        "needsReview": 57
+      }
+    },
+    "platforms": {
+      "ZipRecruiter": {
+        "dryRun": 19,
+        "loggedEvents": 49293,
+        "submitted": 2465,
+        "failed": 80,
+        "skipped": 46726,
+        "submissionUnknown": 3
+      },
+      "ATS": {
+        "submitted": 523,
+        "loggedEvents": 9133,
+        "failed": 3567,
+        "skipped": 4966,
+        "dryRun": 1,
+        "submissionUnknown": 42,
+        "needsReview": 34
+      },
+      "NaukriGulf": {
+        "submitted": 93,
+        "loggedEvents": 8531,
+        "skipped": 8277,
+        "failed": 157,
+        "dryRun": 3,
+        "submissionUnknown": 1
+      },
+      "MyGreenhouse": {
+        "skipped": 7924,
+        "loggedEvents": 8327,
+        "dryRun": 4,
+        "failed": 47,
+        "submitted": 352
+      },
+      "Wellfound": {
+        "failed": 1373,
+        "loggedEvents": 6454,
+        "skipped": 4728,
+        "dryRun": 12,
+        "submitted": 341
+      },
+      "SimplyHired": {
+        "failed": 13,
+        "loggedEvents": 3911,
+        "skipped": 2576,
+        "submitted": 1,
+        "dryRun": 1316,
+        "submissionUnknown": 4,
+        "blocked": 1
+      },
+      "Indeed": {
+        "dryRun": 61,
+        "loggedEvents": 2213,
+        "failed": 154,
+        "skipped": 1929,
+        "submitted": 69
+      },
+      "HiringCafe": {
+        "skipped": 249,
+        "loggedEvents": 354,
+        "failed": 72,
+        "needsReview": 20,
+        "submissionUnknown": 7,
+        "submitted": 6
+      },
+      "Glassdoor": {
+        "submitted": 24,
+        "loggedEvents": 177,
+        "skipped": 143,
+        "failed": 6,
+        "blocked": 4
+      },
+      "Remote feed": {
+        "skipped": 72,
+        "loggedEvents": 93,
+        "failed": 20,
+        "needsReview": 1
+      },
+      "Direct": {
+        "needsReview": 13,
+        "loggedEvents": 36,
+        "skipped": 23
+      },
+      "Dice": {
+        "skipped": 1,
+        "loggedEvents": 1
+      },
+      "Built In": {
+        "skipped": 1,
+        "loggedEvents": 1
+      }
+    }
+  },
+  "candidates": {
+    "totals": {
+      "skipped": 966,
+      "loggedEvents": 1250,
+      "submitted": 86,
+      "submittedWithUrl": 86,
+      "submissionUnknown": 39,
+      "failed": 130,
+      "blocked": 29,
+      "distinctUrls": 86
+    },
+    "daily": {
+      "2026-12-24": {
+        "submitted": 6,
+        "loggedEvents": 23,
+        "skipped": 16,
+        "submissionUnknown": 1
+      },
+      "2026-12-28": {
+        "skipped": 348,
+        "loggedEvents": 391,
+        "submitted": 25,
+        "failed": 5,
+        "submissionUnknown": 13
+      },
+      "2026-12-29": {
+        "skipped": 492,
+        "loggedEvents": 670,
+        "submitted": 47,
+        "submissionUnknown": 12,
+        "failed": 119
+      },
+      "2026-12-30": {
+        "submissionUnknown": 13,
+        "loggedEvents": 166,
+        "blocked": 29,
+        "skipped": 110,
+        "failed": 6,
+        "submitted": 8
+      }
+    },
+    "platforms": {
+      "ATS": {
+        "skipped": 966,
+        "loggedEvents": 1250,
+        "submitted": 86,
+        "submissionUnknown": 39,
+        "failed": 130,
+        "blocked": 29
+      }
+    }
+  },
+  "sharedUrls": 8
 }
