@@ -53,12 +53,23 @@ _REMOTE_BOARD_DOMAINS = (
     "himalayas.app",
     "jobicy.com",
     "workingnomads.com",
+    "workingnomads.co",
     "arbeitnow.com",
+    "arbeitnow.co.uk",
+    "nodesk.co",
+    "justremote.co",
+    "weworkremotely.com",
+    "dailyremote.com",
+    "remoterocketship.com",
+    "jobspresso.co",
 )
 _BOARD_APPLY_SELECTOR = (
-    'a:has-text("Apply for this position"), a:has-text("Apply on company"), '
-    'a:has-text("Apply Now"), a:has-text("Apply now"), a:has-text("Apply"), '
-    'button:has-text("Apply for this position"), button:has-text("Apply Now"), button:has-text("Apply")'
+    'a[href*="/l/"], a.action-apply, '
+    'a:has-text("Apply for this position"), a:has-text("Apply for this job"), '
+    'a:has-text("Apply on company"), a:has-text("Apply directly"), '
+    'a:has-text("Apply Now"), a:has-text("Apply now"), '
+    'button:has-text("Apply for this position"), button:has-text("Apply for this job"), '
+    'button:has-text("Apply Now"), button:has-text("Apply"), a:has-text("Apply")'
 )
 
 
@@ -180,7 +191,7 @@ def main() -> int:
     browser_dir = str(ctx.browser_data_dir) if ctx is not None else "./user_data"
     cdp_port = int(ctx.cdp_port) if ctx is not None else 9222
     retry_reasons = {"no_submit_button", "hiringcafe_no_apply_button", "hiringcafe_no_external_target",
-                     "company_already_applied"} if args.retry_skipped else set()
+                     "company_already_applied", "board_apply_stayed_on_portal", "board_no_apply_button"} if args.retry_skipped else set()
     seen = _ledger_seen(Path(csv_path), retry_reasons=retry_reasons)
     queue = _load_queue(queue_path)
     dcfg = load_direct_config(config, config_path=args.config)
@@ -286,10 +297,21 @@ def main() -> int:
                     if btn.count() == 0:
                         status, reason = "skipped", "board_no_apply_button"
                     else:
+                        from urllib.parse import urljoin
                         href = (btn.get_attribute("href") or "").strip()
-                        if href.startswith("http") and board_host and board_host not in href.lower():
-                            employer_url = href
-                        else:
+                        abs_href = urljoin(url, href) if href and not href.startswith("#") and not href.lower().startswith("javascript:") else ""
+                        if abs_href.startswith("http") and board_host and board_host not in abs_href.lower():
+                            employer_url = abs_href
+                        elif abs_href.startswith("http"):
+                            try:
+                                page.goto(abs_href, wait_until="domcontentloaded", timeout=25000)
+                                page.wait_for_timeout(1800)
+                                cur_u = str(page.url or "")
+                                if cur_u.startswith("http") and board_host and board_host not in cur_u.lower():
+                                    employer_url = cur_u
+                            except Exception:
+                                pass
+                        if not employer_url:
                             try:
                                 with ctx_browser.expect_page(timeout=8000) as np_info:
                                     btn.click(timeout=5000)
@@ -298,6 +320,7 @@ def main() -> int:
                                     popup.wait_for_load_state("domcontentloaded", timeout=15000)
                                 except Exception:
                                     pass
+                                popup.wait_for_timeout(1200)
                                 cur_u = str(popup.url or "")
                                 if cur_u.startswith("http") and (not board_host or board_host not in cur_u.lower()):
                                     employer_url = cur_u

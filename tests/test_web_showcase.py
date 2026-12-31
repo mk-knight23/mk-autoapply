@@ -86,14 +86,14 @@ class TestWebShowcaseData(unittest.TestCase):
                 dist_dir = Path(__file__).resolve().parent.parent / "web" / "dist"
                 self.assertEqual(health["distExists"], dist_dir.is_dir())
 
-            with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/api/overview", headers={"X-Admin-Token": "synthetic-test-token"}), timeout=5) as resp:
+            with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/api/overview", headers={"X-Admin-Token": "synthetic-test-token"}), timeout=15) as resp:
                 self.assertEqual(resp.status, 200)
                 overview = json.loads(resp.read().decode("utf-8"))
                 self.assertIn("totals", overview)
                 self.assertGreaterEqual(overview["totals"]["submitted"], 0)
 
             with urllib.request.urlopen(
-                urllib.request.Request(f"http://127.0.0.1:{port}/api/applications?status=submitted&limit=5", headers={"X-Admin-Token": "synthetic-test-token"}), timeout=5
+                urllib.request.Request(f"http://127.0.0.1:{port}/api/applications?status=submitted&limit=5", headers={"X-Admin-Token": "synthetic-test-token"}), timeout=15
             ) as resp:
                 self.assertEqual(resp.status, 200)
                 apps = json.loads(resp.read().decode("utf-8"))

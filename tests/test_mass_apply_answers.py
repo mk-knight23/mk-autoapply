@@ -103,6 +103,24 @@ class MassApplyAnswerTests(unittest.TestCase):
             ),
             "Yes",
         )
+        prof = {
+            "country": "India",
+            "college": "M.S. Bidve Engineering College, Latur",
+            "cgpa": "8.5/10",
+            "graduationYear": "2022",
+            "education": [{"school": "M.S. Bidve Engineering College, Latur", "endDate": "Aug 2022"}],
+        }
+        self.assertEqual(resolve_field_answer("Which university are you currently attending or did you last attend?", {}, prof), "M.S. Bidve Engineering College, Latur")
+        self.assertEqual(resolve_field_answer("GPA (Undergraduate)*", {}, prof), "8.5/10")
+        self.assertEqual(resolve_field_answer("Graduation Date", {}, prof), "Aug 2022")
+        self.assertEqual(resolve_field_answer("Please select the country in which you currently reside", {}, prof), "India")
+        self.assertEqual(resolve_field_answer("Please choose the country in which you are located.*", {}, prof), "India")
+        self.assertEqual(resolve_field_answer("Are you located on the East Coast of the United States?*", {}, prof), "No")
+        self.assertEqual(resolve_field_answer("Are you fluent in either German or Dutch?*", {}, prof), "No")
+        self.assertEqual(resolve_field_answer("What compensation are you targeting?", {}, prof), "$120,000 USD")
+        self.assertEqual(resolve_field_answer("What is your expected monthly salary in USD?", {}, prof), "3000")
+        self.assertEqual(resolve_field_answer("Have you owned back-end, API or platform products?", {}, prof), "Yes")
+        self.assertTrue("LangGraph" in (resolve_field_answer("Have you built AI agents? If so, please elaborate.*", {}, prof) or ""))
 
 
 if __name__ == "__main__":

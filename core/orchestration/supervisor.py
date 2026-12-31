@@ -455,13 +455,14 @@ class Supervisor:
         self._last_browser_check = now
         if not any(h.spec.uses_browser and h.spec.supported for h in self.handles.values()):
             return
-        try:
-            import urllib.request
-            with urllib.request.urlopen("http://127.0.0.1:9222/json/version", timeout=1.5) as resp:
-                resp.read()
-            return
-        except Exception:
-            pass
+        for _probe in range(3):
+            try:
+                import urllib.request
+                with urllib.request.urlopen("http://127.0.0.1:9222/json/version", timeout=3.0) as resp:
+                    resp.read()
+                return
+            except Exception:
+                time.sleep(0.8)
         self.printer("[orchestrator] Chrome CDP down — relaunching persistent browser")
         try:
             from core.common.browser import ensure_chrome_open, _ensure_page_target, resolve_cdp_port

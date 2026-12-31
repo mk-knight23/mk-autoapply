@@ -71,6 +71,9 @@ def _visible_validation_text(page: Any) -> str:
 _ENTRY_SELECTORS = (
     'button:has-text("Apply for This Job")',
     'a:has-text("Apply for This Job")',
+    'button:has-text("Apply To Position")',
+    'a:has-text("Apply To Position")',
+    'a.apply-button',
     'button:has-text("Apply Manually")',
     'a:has-text("Apply Manually")',
     'button:has-text("I\'m interested")',
@@ -78,6 +81,7 @@ _ENTRY_SELECTORS = (
     'a:has-text("Apply now")',
     'button:has-text("Apply for this job")',
     'a:has-text("Apply for this job")',
+    'a[href*="/apply"]',
     'button:has-text("Apply")',
     'a:has-text("Apply")',
 )
@@ -238,6 +242,13 @@ def _apply_generic_form_impl(
 
     submit_btn = find_visible_submit_button(page, _SUBMIT_SELECTORS)
     if submit_btn is None:
+        cur_u_low = str(getattr(page, "url", "") or "").lower()
+        orig_u_low = str(job_url or "").lower()
+        if (
+            ("breezy.hr" in orig_u_low and "/p/" in orig_u_low and "/p/" not in cur_u_low)
+            or ("bamboohr.com/careers/" in orig_u_low and cur_u_low.rstrip("/").endswith("/careers"))
+        ):
+            return {"status": "skipped", "reason": "expired_posting", "application_id": "", "url": job_url}
         unavailable = unavailable_posting_reason(page)
         if unavailable:
             return {"status": "skipped", "reason": unavailable, "application_id": "", "url": job_url}

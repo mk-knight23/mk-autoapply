@@ -254,6 +254,15 @@ class WatchdogPolicyTests(_Base):
         self.assertIn(tid, rep["closed"])
         self.assertEqual(rep["reasons"][tid], "blank_timeout")
 
+    def test_blank_tab_with_live_owner_is_never_closed_during_navigation(self):
+        m = self.mgr()
+        page = FakePage(url="about:blank")
+        tid = m.register_tab(page, kind="application", owner="ats:ashby")
+        self.clock.advance(m.limits.blank_tab_timeout_seconds + 1)
+        rep = m.watchdog_sweep(apply=True, skip_live_owners=True)
+        self.assertNotIn(tid, rep["closed"])
+        self.assertFalse(page.is_closed())
+
     def test_protected_states_never_closed(self):
         m = self.mgr()
         ids = []

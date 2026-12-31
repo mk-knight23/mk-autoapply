@@ -113,7 +113,7 @@ class TabLimits:
     max_global_managed_tabs: int = 8
     monitor_interval_seconds: int = 15
     unclaimed_tab_timeout_seconds: int = 120
-    blank_tab_timeout_seconds: int = 15
+    blank_tab_timeout_seconds: int = 60
     idle_browser_timeout_seconds: int = 600
     browser_memory_warning_mb: int = 2500
     browser_memory_critical_mb: int = 3000
@@ -131,7 +131,7 @@ class TabLimits:
             max_global_managed_tabs=_env_int("MK_TAB_MAX_GLOBAL_MANAGED", 8),
             monitor_interval_seconds=_env_int("MK_TAB_MONITOR_INTERVAL_SEC", 15),
             unclaimed_tab_timeout_seconds=_env_int("MK_TAB_UNCLAIMED_TIMEOUT_SEC", 120),
-            blank_tab_timeout_seconds=_env_int("MK_TAB_BLANK_TIMEOUT_SEC", 15),
+            blank_tab_timeout_seconds=_env_int("MK_TAB_BLANK_TIMEOUT_SEC", 60),
             idle_browser_timeout_seconds=_env_int("MK_TAB_IDLE_BROWSER_TIMEOUT_SEC", 600),
             browser_memory_warning_mb=_env_int("MK_TAB_MEMORY_WARNING_MB", 2500),
             browser_memory_critical_mb=_env_int("MK_TAB_MEMORY_CRITICAL_MB", 3000),
@@ -1168,6 +1168,8 @@ class TabManager:
         if state == TabState.POPUP.value:
             return TabState.IDLE.value
         # Unowned / expired-lease tab: blank expiry first, then unclaimed timeout.
+        if blank_like and owner and owner_alive and age < self.limits.unclaimed_tab_timeout_seconds:
+            return TabState.ACTIVE.value
         if blank_like and age >= self.limits.blank_tab_timeout_seconds:
             return TabState.BLANK.value
         if age >= self.limits.unclaimed_tab_timeout_seconds:
@@ -1202,6 +1204,7 @@ class TabManager:
                 if skip_live_owners:
                     owner_pid = int(rec.get("owner_pid") or 0)
                     if owner_pid > 0 and _pid_alive(owner_pid) and eff in (
+                        TabState.BLANK.value,
                         TabState.COMPLETED.value,
                         TabState.FAILED.value,
                         TabState.IDLE.value,

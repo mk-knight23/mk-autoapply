@@ -1,3 +1,16 @@
+## [1.0.64] — 2026-12-31
+
+Tab watchdog safety, CDP retry resilience, RemoteOK/Breezy/BambooHR routing, and expanded verified Q&A rules.
+
+- **Watchdog & Supervisor CDP resilience** (`core/browser/tab_manager.py`, `core/orchestration/supervisor.py`):
+  - Raised `blank_tab_timeout_seconds` default (`15s -> 60s`), preserved `TabState.BLANK` for live `owner_pid` workers during slow page navigations, and added `skip_live_owners` coverage in `tests/test_tab_manager.py`.
+  - Added 3x CDP probe retries (`timeout=3.0s`) before declaring Chrome CDP down, preventing false-positive mid-run browser relaunches.
+- **Direct Career & Remote Boards** (`core/direct/generic.py`, `scripts/ops/direct_apply_pass.py`):
+  - Detected Breezy HR (`/p/` -> root) and BambooHR (`/careers/id` -> `/careers`) silent expired-job redirects as `expired_posting`.
+  - Expanded `_REMOTE_BOARD_DOMAINS` (`arbeitnow.co.uk`, `workingnomads.co`, `nodesk.co`, `justremote.co`, `weworkremotely.com`, `dailyremote.com`, `remoterocketship.com`, `jobspresso.co`), added `urljoin` redirect resolution for relative Apply links (e.g. RemoteOK `/l/<id>`), and enabled `--retry-skipped` replay on `board_apply_stayed_on_portal` / `board_no_apply_button`.
+- **Verified Q&A coverage** (`core/common/form_filler.py`, `tests/test_mass_apply_answers.py`):
+  - Added verified handlers for university/college, undergraduate GPA (preserving decimal `8.5` on numeric fields), graduation date (preserving ISO `YYYY-MM-DD` on date inputs), residence country dropdowns, monthly USD salary (`3000`), compensation targeting (`$120,000 USD`), US East Coast / German / Dutch / permit (`No`), Massachusetts Notification (`Yes`), backend/API ownership, customer-facing pre-sales, AI agent builds, technical troubleshooting, and LLM deployment diagnostics.
+
 ## [1.0.63] — 2026-12-31
 
 Platform reliability upgrades, ATS form-filler repairs, reservation locking fix, and test suite hardening.
