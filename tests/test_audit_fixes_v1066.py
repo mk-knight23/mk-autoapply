@@ -141,6 +141,24 @@ class AuditFixesV1066Tests(unittest.TestCase):
         self.assertNotIn("cb.click()", src)
         self.assertIn('inner.evaluate("el => el.click()")', src)
 
+    def test_pending_url_matcher_reads_disk_once_and_dead_pid_tabs_release_admit(self) -> None:
+        import tempfile
+        from core.browser.tab_manager import TabLimits, TabManager
+        from core.common import human_intervention as HI
+
+        with patch.object(HI, "pending", return_value=[{"job_url": "https://boards.greenhouse.io/acme/jobs/1234567?gh_src=x"}]) as mock_pend:
+            matcher = HI.pending_url_matcher()
+            self.assertTrue(matcher("https://boards.greenhouse.io/acme/jobs/1234567"))
+            self.assertTrue(matcher("https://acme.com/apply?gh_jid=1234567"))
+            self.assertFalse(matcher("https://boards.greenhouse.io/acme/jobs/9999999"))
+        self.assertEqual(mock_pend.call_count, 1)
+
+        with tempfile.TemporaryDirectory() as td:
+            mgr = TabManager(td, candidate="MK-0001", limits=TabLimits(max_global_managed_tabs=1, max_application_tabs_per_candidate=1))
+            mgr._mutate(lambda d: d["tabs"].update({"dead-tab": {"state": "ACTIVE", "purpose": "application", "candidate": "MK-0001", "owner": "w:1", "owner_pid": 2_000_000_000}}) or True)
+            ok, reason = mgr.admit_new_tab("application")
+            self.assertTrue(ok, reason)
+
 
 if __name__ == "__main__":
     unittest.main()

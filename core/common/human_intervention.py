@@ -397,22 +397,35 @@ def _url_tokens(url: str) -> set[str]:
     return {t for t in re.findall(r"\d{6,}", str(url or ""))}
 
 
-def url_has_pending_intervention(url: str) -> bool:
-    """True when this posting is already waiting on a human (do not rediscover/re-open it)."""
-    u = str(url or "").strip().rstrip("/")
-    if not u:
-        return False
-    toks = _url_tokens(u)
-    base = u.split("?")[0]
+def pending_url_matcher():
+    """Build an O(1) url predicate from one snapshot of pending interventions."""
+    full_urls: set[str] = set()
+    base_urls: set[str] = set()
+    tokens: set[str] = set()
     for r in pending():
         ju = str(r.get("job_url") or "").strip().rstrip("/")
         if not ju:
             continue
-        if ju == u or ju.split("?")[0] == base:
+        full_urls.add(ju)
+        base_urls.add(ju.split("?")[0])
+        tokens.update(_url_tokens(ju))
+
+    def _matches(url: str) -> bool:
+        u = str(url or "").strip().rstrip("/")
+        if not u:
+            return False
+        if u in full_urls or u.split("?")[0] in base_urls:
             return True
-        if toks and (toks & _url_tokens(ju)):
+        if tokens and (_url_tokens(u) & tokens):
             return True
-    return False
+        return False
+
+    return _matches
+
+
+def url_has_pending_intervention(url: str) -> bool:
+    """True when this posting is already waiting on a human (do not rediscover/re-open it)."""
+    return pending_url_matcher()(url)
 
 
 # --------------------------------------------------------------------------- #

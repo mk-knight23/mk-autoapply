@@ -632,6 +632,7 @@ def run_ats(
     _SECONDARY_ATS = frozenset({
         "workable", "teamtailor", "smartrecruiters", *GENERIC_FALLBACK_ATS,
     })
+    _has_pending_intervention = _hi.pending_url_matcher()
     pending: list[dict[str, Any]] = []
     for item in items:
         url = str(item.get("url") or "").strip()
@@ -653,7 +654,7 @@ def run_ats(
         job_id = str(item.get("id") or hashlib.sha1(url.encode("utf-8"), usedforsecurity=False).hexdigest()[:16])
         if job_id in already:
             continue
-        if _hi.url_has_pending_intervention(url):
+        if _has_pending_intervention(url):
             continue  # waiting on a human in a protected tab — never re-open it
         item_copy = dict(item)
         item_copy["id"] = job_id

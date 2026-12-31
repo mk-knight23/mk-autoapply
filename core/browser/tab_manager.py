@@ -626,6 +626,13 @@ class TabManager:
                 or rec.get("submission_pending")
             ):
                 continue  # protected HITL / pending-confirmation tabs release execution slots
+            if (
+                state == TabState.ACTIVE.value
+                and rec.get("owner")
+                and int(rec.get("owner_pid") or 0) > 0
+                and not _pid_alive(int(rec.get("owner_pid") or 0))
+            ):
+                continue  # crashed/restarted worker's orphaned tab must not starve live workers
             global_total += 1
             if rec.get("candidate") == self.candidate:
                 candidate_total += 1

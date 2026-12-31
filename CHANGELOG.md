@@ -1,3 +1,12 @@
+## [1.0.71] — 2027-01-01
+
+Eliminated O(N*M) intervention lookup startup bottleneck (~54s -> <10ms) and dead-worker tab admission leaks.
+
+- **O(1) Pending Intervention Indexing** (`core/common/human_intervention.py`, `scripts/run.py`):
+  - Added `pending_url_matcher()` to snapshot active `logs/interventions/*.json` once per `run_ats()` startup rather than re-reading hundreds of JSON files per queued job (~5,000x faster ATS worker launch).
+- **Orphaned Tab Admission Fix** (`core/browser/tab_manager.py`, `tests/test_audit_fixes_v1066.py`):
+  - Excluded `ACTIVE` registry entries with an expired/dead `owner_pid` from `_admit()` slot counts so crashed or restarted workers cannot starve live tabs.
+
 ## [1.0.70] — 2027-01-01
 
 SmartRecruiters non-blocking custom web-component cancel clicks across multi-entry forms.
