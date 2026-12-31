@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!api/).*)",
+      "source": "/((?!api/|robots.txt|sitemap.xml|assets/|fonts/).*)",
       "destination": "/index.html"
     }
   ],
@@ -24,11 +24,15 @@
         {
           "key": "X-Frame-Options",
           "value": "DENY"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=()"
         }
       ]
     },
     {
-      "source": "/ops",
+      "source": "/:page(ops|dashboard|registration-success|candidate-preview|admin-preview)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -52,6 +56,19 @@
           "value": "no-store"
         }
       ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "autoapply.mkazi.live"
+        }
+      ],
+      "destination": "https://mk-knight23.github.io/mk-autoapply/",
+      "permanent": false
     }
   ]
 }
