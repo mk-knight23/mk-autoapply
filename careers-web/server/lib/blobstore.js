@@ -108,6 +108,21 @@ export function createBlobStore({ token } = {}) {
   const store = {
     kind: 'blob',
 
+    async saveContact(record) {
+      const path = 'intake/v1/contact/' + record.reference + '.json'
+      try {
+        await putJson(path, record)
+      } catch (error) {
+        if (!isPrecondition(error) || !(await readJson(path))) throw error
+      }
+    },
+
+    async contacts(cursor) {
+      const page = await list({ prefix: 'intake/v1/contact/', limit: 25, cursor, ...o })
+      const items = await Promise.all(page.blobs.map((blob) => readJson(blob.pathname)))
+      return { items: items.filter(Boolean), cursor: page.hasMore ? page.cursor : null }
+    },
+
     async createIntake(cleanData, { userAgent = '', source = 'website' } = {}) {
       const reference = newReference()
       const markers = markerPaths(cleanData)
@@ -168,6 +183,7 @@ export function createBlobStore({ token } = {}) {
           created_at: now,
           updated_at: now,
           source,
+          receipt: cleanData.receipt,
           full_name: cleanData.full_name,
           email: cleanData.email,
           phone: cleanData.phone,

@@ -2,8 +2,10 @@
 // Framework-agnostic Node handler so the same code runs in Vercel Functions, `vercel dev`
 // and the unit tests (with an in-memory store).
 
-import { randomUUID, timingSafeEqual } from 'node:crypto'
-import { clean, validateSubmission } from './core.js'
+import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import pkg from '../../package.json' with { type: 'json' }
+import { contactRecord } from './contact.js'
+import { clean, sha256, STATUS_LABELS, validateSubmission } from './core.js'
 import { sendConfirmationEmail } from './email.js'
 
 const RATE_WINDOW_MS = 60 * 60 * 1000
@@ -74,6 +76,25 @@ export function createIntakeHandler({ store, env = process.env, sendEmail = send
       const url = new URL(req.url || '/api/intake', 'http://localhost')
       const isHealth = req.method === 'GET' && /\/health$/.test(url.pathname)
 
+      if (req.method === 'GET' && url.searchParams.get('action') === 'status') {
+        // Never treat a public reference number, URL or e-mail address as a credential.
+        const match = /(?:^|; *)mk_receipt=(MK-C-[A-Z0-9]{6})\.([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')
+        const record = match && store && await store.get(match[1])
+        if (!record?.receipt || !(record.receipt.expires > now())
+            || !constantTimeEquals(record.receipt.digest, sha256(match[2]))) {
+          return json(res, 401, { ok: false, error: 'Registration receipt required.' })
+        }
+        const outcome = await store.getOutcome(record.reference)
+        const totals = {}
+        for (const key of ['applications_submitted', 'recruiter_responses', 'interviews_scheduled', 'offers_received']) {
+          if (Number.isInteger(outcome?.[key])) totals[key] = outcome[key]
+        }
+        return json(res, 200, {
+          ok: true, reference: record.reference, status: STATUS_LABELS[record.status] || 'Received',
+          created_at: record.created_at, email: record.email_confirmation?.status, totals,
+        })
+      }
+
       if (isHealth) {
         const storage = store ? await store.health().catch(() => ({ ok: false })) : { ok: false }
         const healthy = Boolean(storage.ok)
@@ -81,7 +102,7 @@ export function createIntakeHandler({ store, env = process.env, sendEmail = send
         return json(res, healthy ? 200 : 503, {
           ok: healthy,
           service: 'mk-careers-intake',
-          version: '1.0.0',
+          version: pkg.version,
           storage: healthy ? 'ready' : 'unavailable',
           storage_kind: store?.kind || 'none',
           direct_upload: true,
@@ -96,6 +117,19 @@ export function createIntakeHandler({ store, env = process.env, sendEmail = send
       const payload = parseBody(req)
       if (!payload || Array.isArray(payload)) {
         return json(res, 400, { ok: false, error: 'request body must be a JSON object' })
+      }
+
+      if (payload.action === 'contact' || payload.action === 'upload-url') {
+        if (!rateOk(payload.action + ':' + clientIp(req), now())) {
+          return json(res, 429, { ok: false, error: 'Too many requests. Please try again later.' })
+        }
+      }
+      if (payload.action === 'contact') {
+        const record = contactRecord(payload, now())
+        if (!record) return json(res, 400, { ok: false, error: 'Check your name, email and message.' })
+        if (!store) return json(res, 503, { ok: false, error: 'The inbox is unavailable. Please email me directly.' })
+        await store.saveContact(record)
+        return json(res, 201, { ok: true, saved: true })
       }
 
       // ---- direct-to-private-storage upload authorization (for files over the inline limit)
@@ -146,6 +180,9 @@ export function createIntakeHandler({ store, env = process.env, sendEmail = send
         }
       }
 
+      const secret = randomBytes(32).toString('hex')
+      const lifetime = 7 * 24 * 60 * 60
+      data.receipt = { digest: sha256(secret), expires: now() + lifetime * 1000 }
       const result = await store.createIntake(data, {
         userAgent: clean(req.headers['user-agent'], 200),
         source: 'website',
@@ -156,11 +193,7 @@ export function createIntakeHandler({ store, env = process.env, sendEmail = send
         return json(res, 409, {
           ok: false,
           duplicate: true,
-          reference: result.reference,
-          error:
-            result.duplicate === 'email'
-              ? 'A registration already exists for this email address.'
-              : 'This registration was already received.',
+          error: 'A registration already exists. Check your receipt or contact support.',
         })
       }
 
@@ -178,6 +211,7 @@ export function createIntakeHandler({ store, env = process.env, sendEmail = send
         /* the registration is stored; email state can be recovered by the operator */
       }
 
+      res.setHeader('Set-Cookie', `mk_receipt=${result.reference}.${secret}; Path=/api/intake; Secure; HttpOnly; SameSite=Strict; Max-Age=${lifetime}`)
       log('created', { reference: result.reference, email: emailResult.status })
       return json(res, 201, {
         ok: true,
@@ -185,11 +219,11 @@ export function createIntakeHandler({ store, env = process.env, sendEmail = send
         email: { status: emailResult.status },
       })
     } catch (error) {
-      console.error(JSON.stringify({ svc: 'mk-careers-intake', evt: 'error', requestId, error: String(error?.name || error).slice(0, 120), message: String(error?.message || '').slice(0, 200) }))
+      console.error(JSON.stringify({ svc: 'mk-careers-intake', evt: 'error', requestId, error: String(error?.name || error).slice(0, 120) }))
       // Never report success when persistence or an unexpected step failed.
       return json(res, 503, {
         ok: false,
-        error: 'We could not save your registration right now. Nothing was sent — please try again in a moment.',
+        error: 'We could not verify that your submission was saved. Please contact support if the problem persists.',
       })
     }
   }

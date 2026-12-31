@@ -88,11 +88,13 @@ function FieldError({ id, children }) {
 }
 
 
-function putWithProgress(url, file, onProgress) {
+function putWithProgress(url, file, contentType, onProgress) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('PUT', url)
-    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream')
+    xhr.setRequestHeader('Content-Type', contentType || file.type || 'application/octet-stream')
+    xhr.timeout = 90000
+    xhr.ontimeout = () => reject(new Error('Résumé upload timed out. Please try again.'))
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100))
     }
@@ -105,7 +107,7 @@ function putWithProgress(url, file, onProgress) {
   })
 }
 
-export default function Apply() {
+export default function Apply({ onAccepted }) {
   const { navigate } = useRouter()
   const [step, setStep] = useState(0)
   const [data, setData] = useState(EMPTY)
@@ -245,10 +247,10 @@ export default function Apply() {
         }
         if (grantRes.ok && grant?.ok) {
           setProgress(10)
-          await putWithProgress(grant.upload_url, data.resumeFile, (pct) => setProgress(10 + Math.round(pct * 0.7)))
+          await putWithProgress(grant.upload_url, data.resumeFile, grant.content_type, (pct) => setProgress(10 + Math.round(pct * 0.7)))
           resumePayload = {
             filename: data.resumeFile.name,
-            content_type: data.resumeFile.type || grant.content_type,
+            content_type: grant.content_type || data.resumeFile.type,
             size: data.resumeFile.size,
             pathname: grant.pathname,
           }
@@ -309,16 +311,13 @@ export default function Apply() {
       } catch {
         body = null
       }
-      if (res.status === 409 && body?.reference) {
-        // Already received this submission (duplicate submit / retry) — show the same confirmation.
-        setDone({ reference: body.reference, duplicate: true })
-        setProgress(100)
-        return
+      if (res.status === 409) {
+        throw new Error('Registration already exists. Check your registration status on the original browser or contact support.')
       }
-      if (!res.ok || !body?.ok) {
+      if (res.status !== 201 || !body?.ok || !/^MK-C-[A-Z0-9]{6}$/.test(body.reference)) {
         if ([404, 405, 501, 502, 503].includes(res.status)) {
           throw new Error(
-            `Registration is not connected on this deployment yet. Please email ${SUPPORT_EMAIL} and we will register you by hand.`,
+            `Online registration is temporarily unavailable. Please email ${SUPPORT_EMAIL} and we will register you by hand.`,
           )
         }
         throw new Error(body?.error || `The server could not accept the registration (HTTP ${res.status}).`)
@@ -342,9 +341,10 @@ export default function Apply() {
 
   useEffect(() => {
     if (done) {
-      navigate(`/registration-success?ref=${encodeURIComponent(done.reference)}`, { replace: true })
+      onAccepted(done.reference)
+      navigate('/registration-success', { replace: true })
     }
-  }, [done, navigate])
+  }, [done, navigate, onAccepted])
 
   const errKeys = Object.keys(errors)
 
@@ -413,7 +413,7 @@ export default function Apply() {
 
             {apiAvailable === false && (
               <div className="alert alert--info" role="status" style={{ marginBottom: 16 }}>
-                This is a preview deployment: online registration is not connected yet. Email{' '}
+                Online registration is temporarily unavailable. Email{' '}
                 <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> and we will add you to the waiting list by hand.
               </div>
             )}

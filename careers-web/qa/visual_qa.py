@@ -223,7 +223,7 @@ def main() -> int:
             try:
                 page.wait_for_url("**/registration-success**", timeout=20000)
                 flow["success_url"] = page.url
-                flow["reference"] = page.evaluate("() => new URLSearchParams(location.search).get('ref')")
+                flow["reference"] = page.locator(".success__ref b").inner_text(timeout=5000)
                 page.wait_for_timeout(400)
                 page.screenshot(path=str(shots / "states" / "registration-success.png"), full_page=True)
                 page.set_viewport_size({"width": MOBILE[0], "height": MOBILE[1]})

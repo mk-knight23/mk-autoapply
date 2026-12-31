@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { ArrowRight, Check, Mail, ExternalLink } from 'lucide-react'
 import { Link } from '../router.jsx'
 import { SUPPORT_EMAIL } from '../config.js'
@@ -175,7 +175,7 @@ export function About() {
             </div>
             <div className="panel" style={{ marginTop: 16 }}>
               <p className="eyebrow" style={{ marginBottom: 6 }}>Contact</p>
-              <p className="small"><Mail size={14} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-2px' }} /> {SUPPORT_EMAIL}</p>
+              <p className="small"><Mail size={14} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-2px' }} /> <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a></p>
               <p className="small muted" style={{ marginTop: 6 }}>Replies usually within one working day.</p>
               <p style={{ marginTop: 12 }}><Link to="/contact" className="btn btn--ghost btn--sm">Send a message <ArrowRight size={14} aria-hidden="true" /></Link></p>
             </div>
@@ -225,7 +225,7 @@ export function Privacy() {
       <div className="container prose">
         <p className="eyebrow">Privacy notice</p>
         <h1>What we collect, why, and how long we keep it.</h1>
-        <p className="small muted">Last updated: 28 December 2026</p>
+        <p className="small muted">Last updated 31 December 2026</p>
         <h2>Who we are</h2>
         <p>Careers by Musharraf is operated by Musharraf Kazi as an independent career assistance service. Contact: {SUPPORT_EMAIL}.</p>
         <h2>What we collect</h2>
@@ -233,9 +233,11 @@ export function Privacy() {
           <li>Your name, email address, phone number, city and country.</li>
           <li>Your employment status, years of experience, current and desired roles, preferred work arrangement.</li>
           <li>Your résumé file and any links you choose to share (LinkedIn, GitHub, portfolio).</li>
+          <li>Contact form enquiries, including your name, email address and message, so I can reply.</li>
           <li>Your registration consent record — what you agreed to and when.</li>
         </ul>
-        <h2>What we never collect</h2>
+        <p>After registration, a secure cookie lets you check the latest registration from this browser for seven days. Clear this site’s cookies on a shared device after you finish.</p>
+        <h2>What you should never send</h2>
         <ul>
           <li>Passwords for your email or job-portal accounts, authentication cookies or one-time codes.</li>
           <li>Bank details, payment details or government identification documents.</li>
@@ -266,7 +268,7 @@ export function Terms() {
       <div className="container prose">
         <p className="eyebrow">Terms of service</p>
         <h1>The basis on which this service is provided.</h1>
-        <p className="small muted">Last updated: 28 December 2026</p>
+        <p className="small muted">Last updated 31 December 2026</p>
         <h2>The service</h2>
         <p>Careers by Musharraf provides career assistance: profile review, job discovery, application preparation and management support, recruiter communication support and interview preparation. It is a personal service provided by Musharraf Kazi.</p>
         <h2>No guarantee of employment</h2>
@@ -291,7 +293,34 @@ export function Terms() {
 }
 
 export function Contact() {
-  const [sent, setSent] = useState(false)
+  const [state, setState] = useState('idle')
+  const [error, setError] = useState('')
+  const submission = useRef(null)
+  async function submit(event) {
+    event.preventDefault()
+    if (state === 'saving') return
+    setState('saving')
+    setError('')
+    const fields = Object.fromEntries(new FormData(event.currentTarget))
+    try {
+      submission.current ||= crypto.randomUUID()
+      const response = await fetch('/api/intake', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...fields, action: 'contact', submission_id: submission.current }),
+        signal: AbortSignal.timeout(20000),
+      })
+      const result = await response.json().catch(() => null)
+      if (response.status === 201 && result?.saved === true) {
+        setState('saved')
+        return
+      }
+      setError(result?.error || 'The inbox is unavailable. Please email me directly.')
+    } catch {
+      setError('I could not confirm receipt. Please retry here or email me directly.')
+    }
+    setState('idle')
+  }
   return (
     <section className="band ambient">
       <div className="container split">
@@ -304,39 +333,41 @@ export function Contact() {
           </p>
           <div className="panel" style={{ marginTop: 24, maxWidth: 460 }}>
             <p className="eyebrow" style={{ marginBottom: 6 }}>Direct</p>
-            <p><Mail size={15} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-2px' }} /> {SUPPORT_EMAIL}</p>
+            <p><Mail size={15} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-2px' }} /> <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a></p>
             <p className="small muted" style={{ marginTop: 8 }}>
               For registration, the <Link to="/apply">two-minute form</Link> is the quickest route.
             </p>
           </div>
         </div>
-        <form
-          className="form-card"
-          onSubmit={(e) => {
-            e.preventDefault()
-            setSent(true)
-          }}
-        >
-          {sent ? (
-            <div className="alert alert--success" role="status">
-              Thanks — your message is noted. This preview form does not send email yet; please email the address on the left.
+        {state === 'saved' ? (
+          <div className="form-card" role="status">
+            <p className="eyebrow">Message received</p>
+            <h2 className="serif">Thank you for getting in touch.</h2>
+            <p className="lede">Your message is in my private inbox. I’ll reply to the address you provided.</p>
+            <Link className="btn btn--ghost" to="/">Back to the homepage</Link>
+          </div>
+        ) : (
+          <form className="form-card" onSubmit={submit} aria-busy={state === 'saving'}>
+            <h2 className="serif" style={{ fontSize: '1.5rem', fontWeight: 400, marginBottom: 16 }}>Send a message</h2>
+            <div className="field">
+              <label htmlFor="c-name">Your name</label>
+              <input id="c-name" name="name" autoComplete="name" maxLength={120} disabled={state === 'saving'} required />
             </div>
-          ) : null}
-          <h2 className="serif" style={{ fontSize: '1.5rem', fontWeight: 400, marginBottom: 16 }}>Send a message</h2>
-          <div className="field">
-            <label htmlFor="c-name">Your name</label>
-            <input id="c-name" name="name" type="text" autoComplete="name" required />
-          </div>
-          <div className="field">
-            <label htmlFor="c-email">Email</label>
-            <input id="c-email" name="email" type="email" autoComplete="email" required />
-          </div>
-          <div className="field">
-            <label htmlFor="c-msg">What would you like to ask?</label>
-            <textarea id="c-msg" name="message" required />
-          </div>
-          <button type="submit" className="btn btn--gold">Send message</button>
-        </form>
+            <div className="field">
+              <label htmlFor="c-email">Email</label>
+              <input id="c-email" name="email" type="email" autoComplete="email" maxLength={200} disabled={state === 'saving'} required />
+            </div>
+            <div className="field">
+              <label htmlFor="c-msg">What would you like to ask?</label>
+              <textarea id="c-msg" name="message" maxLength={3000} disabled={state === 'saving'} required />
+              <p className="small muted">Only include details needed to answer your question. See the <Link to="/privacy">privacy notice</Link>.</p>
+            </div>
+            {error && <p role="alert" className="alert alert--error">{error}</p>}
+            <button type="submit" disabled={state === 'saving'} className="btn btn--gold">
+              {state === 'saving' ? 'Saving…' : 'Send message'}
+            </button>
+          </form>
+        )}
       </div>
     </section>
   )

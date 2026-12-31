@@ -111,17 +111,17 @@ test('POST /api/intake stores a record + private resume, then rejects duplicates
   const resume = await store.getResumeBytes(body1.reference)
   assert.equal(resume.bytes.toString('latin1').slice(0, 5), '%PDF-')
 
-  // same submission id → duplicate_submission, same reference, still one record
+  // same submission id → duplicate_submission, no public reference leak, still one record
   const r2 = await call(handler, { body: payload() })
   assert.equal(r2.statusCode, 409)
-  assert.equal(r2.json().reference, body1.reference)
+  assert.equal(r2.json().reference, undefined)
   assert.equal(r2.json().duplicate, true)
   assert.equal((await store.list({})).length, 1)
 
   // new submission id, same email → duplicate_email
   const r3 = await call(handler, { body: payload({ submission_id: 'sub-0002-abcdef' }) })
   assert.equal(r3.statusCode, 409)
-  assert.equal(r3.json().reference, body1.reference)
+  assert.equal(r3.json().reference, undefined)
   assert.equal((await store.list({})).length, 1)
 })
 
@@ -338,4 +338,63 @@ test('cross-candidate isolation: the public API never exposes another candidate 
   // public GET on the intake endpoint never returns records
   const pub = await call(handler, { method: 'GET', url: `/api/intake?reference=${a.json().reference}` })
   assert.equal(pub.statusCode, 405)
+})
+
+const contact = {
+  action: 'contact', name: 'Test', email: 'test@example.org', message: 'What is the review process?',
+  submission_id: '177ad58e-b36c-4c26-a309-89a4d3e968b1',
+}
+
+test('contact is durable, idempotent and private to the operator', async () => {
+  resetRateLimit()
+  const { handler, store, op } = makeStack()
+  const req = { method: 'GET', url: '/api/operator?action=contacts' }
+  const r = await call(handler, { body: contact })
+  assert.equal(r.statusCode, 201)
+  assert.deepEqual(r.json(), { ok: true, saved: true })
+  await call(handler, { body: contact })
+  assert.equal((await store.list()).length, 0)
+  assert.equal((await call(op, req)).statusCode, 401)
+  const inbox = await call(op, { ...req, headers: { authorization: 'Bearer ops-secret-token' } })
+  assert.equal(inbox.json().items.length, 1)
+  assert.equal(inbox.json().items[0].message, contact.message)
+  assert.equal(inbox.headers['cache-control'], 'no-store')
+})
+
+test('contact rejects invalid submissions and never acknowledges failed storage', async () => {
+  resetRateLimit()
+  const { handler, store } = makeStack()
+  for (const bad of [{ message: ' ' }, { message: 'a'.repeat(3001) }, { name: [] }, { email: 'not-email' }]) {
+    assert.equal((await call(handler, { body: { ...contact, ...bad } })).statusCode, 400)
+  }
+  store.saveContact = async () => { throw new Error('offline') }
+  const result = await call(handler, { body: contact })
+  assert.equal(result.statusCode, 503)
+  assert.equal(result.json().ok, false)
+})
+
+test('registration status is scoped, expires, and never contains private notes or contact details', async () => {
+  resetRateLimit()
+  const { store, op } = makeStack()
+  let time = Date.now()
+  const handler = createIntakeHandler({ store, env: {}, now: () => time })
+  const a = await call(handler, { body: payload() })
+  const b = await call(handler, { body: payload({ email: 'b@example.org', submission_id: '1234567890' }) })
+  const ref = a.json().reference
+  const cookie = a.headers['set-cookie'].split(';')[0]
+  assert.match(a.headers['set-cookie'], /Secure; HttpOnly; SameSite=Strict/)
+  const req = { method: 'GET', url: '/api/intake?action=status&reference=' + ref }
+  assert.equal((await call(handler, req)).statusCode, 401)
+  const altered = cookie.replace(ref, b.json().reference)
+  assert.equal((await call(handler, { ...req, headers: { cookie: altered } })).statusCode, 401)
+  await store.putOutcome(ref, { applications_submitted: 19, candidate_feedback: 'internal' })
+  const result = await call(handler, { ...req, headers: { cookie } })
+  assert.equal(result.json().reference, ref)
+  assert.deepEqual(result.json().totals, { applications_submitted: 19 })
+  assert.doesNotMatch(result.body, /example.com|internal|digest|operator_notes|asha.pdf/)
+  const registrations = await call(op, { method: 'GET', url: '/api/operator?action=list', headers: { authorization: 'Bearer ops-secret-token' } })
+  assert.equal(registrations.statusCode, 200)
+  assert.doesNotMatch(registrations.body, /digest/)
+  time += 8 * 86400 * 1000
+  assert.equal((await call(handler, { ...req, headers: { cookie } })).statusCode, 401)
 })

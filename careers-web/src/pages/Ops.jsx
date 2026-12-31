@@ -81,6 +81,46 @@ function fmt(iso) {
   }
 }
 
+function ContactInbox({ onExpired }) {
+  const [items, setItems] = useState([])
+  const [cursor, setCursor] = useState(null)
+  const [state, setState] = useState('idle')
+  async function loadPage(next) {
+    setState('loading')
+    try {
+      const suffix = next ? '&cursor=' + encodeURIComponent(next) : ''
+      const result = await api('/api/operator?action=contacts' + suffix)
+      setItems((old) => [...(next ? old : []), ...result.items].sort((a, b) => b.created_at.localeCompare(a.created_at)))
+      setCursor(result.cursor)
+      setState('ready')
+    } catch (error) {
+      if (error.code === 401) onExpired()
+      setState('error')
+    }
+  }
+  return (
+    <details className="panel" style={{ marginTop: 22 }} onToggle={(e) => {
+      if (e.currentTarget.open && state === 'idle') loadPage()
+    }}>
+      <summary style={{ cursor: 'pointer' }}>Contact inbox</summary>
+      <div style={{ marginTop: 14 }}>
+        {state === 'error' && <p role="alert">Messages could not be loaded. Please refresh.</p>}
+        {state === 'ready' && !items.length && <p>No enquiries yet.</p>}
+        {state === 'loading' && <p role="status">Loading enquiries…</p>}
+        {items.map((item) => (
+          <article style={{ borderTop: '1px solid var(--line)', paddingBlock: 16, overflowWrap: 'anywhere' }} key={item.reference}>
+            <p><strong>{item.name}</strong> · {fmt(item.created_at)}</p>
+            <a href={`mailto:${encodeURIComponent(item.email).replace('%40', '@')}`}>{item.email}</a>
+            <p style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>{item.message}</p>
+          </article>
+        ))}
+        <button type="button" className="btn btn--ghost btn--sm" disabled={state === 'loading'} onClick={() => loadPage()}>Refresh enquiries</button>
+        {cursor && <button type="button" className="btn btn--gold btn--sm" disabled={state === 'loading'} onClick={() => loadPage(cursor)}>Load more</button>}
+      </div>
+    </details>
+  )
+}
+
 export default function Ops() {
   const [authed, setAuthed] = useState(null)
   const [token, setToken] = useState('')
@@ -177,6 +217,7 @@ export default function Ops() {
       /* ignore */
     }
     setAuthed(false)
+    setItems([])
     setSelected(null)
   }
 
@@ -261,7 +302,7 @@ export default function Ops() {
             <p className="eyebrow" style={{ marginBottom: 6 }}><KeyRound size={14} aria-hidden="true" /> Operator sign in</p>
             <h2 className="serif" style={{ fontSize: '1.4rem', fontWeight: 400 }}>Enter your operator token</h2>
             <p className="small muted" style={{ marginTop: 6 }}>
-              The token is stored only in your browser session; it is never placed in the URL.
+              Your session lasts up to 12 hours. Sign out before leaving a shared device.
             </p>
             <form onSubmit={login} style={{ marginTop: 14 }}>
               <div className="field">
@@ -279,6 +320,7 @@ export default function Ops() {
 
         {authed === true && (
           <>
+            <ContactInbox onExpired={() => setAuthed(false)} />
             <div className="ops-tabs" role="tablist" aria-label="Registration status">
               <button type="button" role="tab" aria-selected={tab === 'all'} className="chipbtn" onClick={() => setTab('all')}>
                 All <b className="num">{items.length}</b>

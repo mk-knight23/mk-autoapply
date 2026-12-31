@@ -51,7 +51,7 @@ function parseBody(req) {
 
 function publicRecord(record) {
   if (!record) return null
-  const { resume, ...rest } = record
+  const { resume, receipt, ...rest } = record
   return { ...rest, resume: resume ? { filename: resume.filename, ext: resume.ext, bytes: resume.bytes, content_type: resume.content_type } : null }
 }
 
@@ -131,6 +131,10 @@ export function createOperatorHandler({ store, env = process.env } = {}) {
       // ---- authenticated GET
       if (req.method === 'GET') {
         if (action === 'session') return json(res, 200, { ok: true, authed: true, configured: true })
+        if (action === 'contacts') {
+          const cursor = url.searchParams.get('cursor') || undefined
+          return json(res, 200, { ok: true, ...await store.contacts(cursor) })
+        }
         if (action === 'list') {
           const status = clean(url.searchParams.get('status') || '', 40)
           if (status && !STATUSES.includes(status)) return json(res, 400, { ok: false, error: 'unknown status filter' })
@@ -174,6 +178,7 @@ export function createOperatorHandler({ store, env = process.env } = {}) {
         const body = parseBody(req)
         if (!body) return json(res, 400, { ok: false, error: 'request body must be a JSON object' })
         const reference = clean(body.reference, 40)
+        if (!reference && body.action !== 'cleanup') return json(res, 400, { ok: false, error: 'registration reference required' })
         const record = reference ? await store.get(reference) : null
         if (reference && !record) return json(res, 404, { ok: false, error: 'registration not found' })
 

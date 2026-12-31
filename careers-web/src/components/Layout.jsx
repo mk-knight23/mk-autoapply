@@ -1,3 +1,4 @@
+import { version } from '../../package.json'
 import React, { useEffect, useState } from 'react'
 import { Menu, X, ArrowRight } from 'lucide-react'
 import { Link, useRouter } from '../router.jsx'
@@ -41,7 +42,7 @@ export function Header() {
     <header className="site-header">
       <div className="site-header__inner">
         <Brand />
-        <nav className={`nav ${open ? 'nav--open' : ''}`} aria-label="Primary">
+        <nav id="primary-nav" className={`nav ${open ? 'nav--open' : ''}`} aria-label="Primary">
           {NAV.map((item) => (
             <Link key={item.to} to={item.to} aria-current={isCurrent(item.to)}>
               {item.label}
@@ -95,16 +96,19 @@ export function Footer() {
             <h4>Get started</h4>
             <Link to="/apply">Apply for the free pilot</Link>
             <Link to="/contact">Contact</Link>
-            <Link to="/registration-success">Registration confirmation</Link>
+            <Link to="/dashboard">Check registration status</Link>
           </div>
           <div>
-            <h4>Legal</h4>
+            <h4>Products</h4>
+            <a href="https://mk-knight23.github.io/mk-autoapply/">MK AutoApply</a>
+            <a href="https://mk-knight23.github.io/mk-gmail-handler/">MK Gmail Handler</a>
+            <h4 style={{ marginTop: 20 }}>Legal</h4>
             <Link to="/privacy">Privacy notice</Link>
             <Link to="/terms">Terms of service</Link>
           </div>
         </div>
         <div className="footer-bottom">
-          <span>© {year} Careers by Musharraf. Operated by Musharraf Kazi, independent consultant.</span>
+          <span>© {year} Careers by Musharraf · v{version}. Operated by Musharraf Kazi, independent consultant.</span>
           <span className="nav">
             <Link to="/apply" className="btn btn--ghost btn--sm">
               Start your registration <ArrowRight size={15} aria-hidden="true" />

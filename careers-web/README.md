@@ -1,8 +1,8 @@
 # Careers by Musharraf — public website (`careers-web/`)
 
-The customer-facing website for the career-assistance service: 10 public routes, an accessible
-4-step registration form, and a preview candidate dashboard / operator console. It talks to the
-local intake service (`scripts/careers/intake_server.py`) in this repo.
+Careers by Musharraf offers a four-step registration form, a private receipt page and a
+protected operator inbox. The deployed site uses the Node APIs in this folder. The optional
+local Python intake service only supports the older registration workflow.
 
 ## Run locally
 
@@ -31,7 +31,7 @@ CAREERS_INTAKE_DIR=$HOME/.mk-careers-intake \
 ```
 
 
-## Production backend (v1.0.47)
+## Production backend
 
 The site is deployed at https://mk-careers.vercel.app as a static SPA **plus Vercel Functions**
 in `api/` (`intake/` and `operator.js`), backed by the private Vercel Blob store
@@ -44,13 +44,23 @@ in `api/` (`intake/` and `operator.js`), backed by the private Vercel Blob store
   Session is an HttpOnly cookie; the token is never put in a URL.
 - Local run against the real backend: `vercel dev --listen 8820` (uses `.env.local`), then
   `CAREERS_API_ORIGIN=http://127.0.0.1:8820 npx vite --bypass-lock`.
-- Tests: `node --test server/tests/` (API handlers, in-memory store) · `npm run build`.
+- Tests: `npm test` (API handlers, in-memory store) · `npm run build`.
 - Env vars (Vercel, all environments): `BLOB_READ_WRITE_TOKEN` (auto), `CAREERS_OPERATOR_TOKEN`,
   `CAREERS_SUPPORT_EMAIL`; optional `RESEND_API_KEY` + `EMAIL_FROM` for confirmation email.
 
 ## Routes
 `/` · `/how-it-works` · `/services` · `/about` · `/apply` · `/faq` · `/privacy` · `/terms` · `/contact`
-· `/registration-success` — plus two clearly labelled sample-data previews: `/candidate-preview`, `/admin-preview`.
+· `/registration-success` · `/dashboard` · `/ops`
+
+- `/candidate-preview` and `/admin-preview` remain compatible aliases for the protected views.
+- `/contact` posts a private enquiry with `action=contact` to the intake API. Operators read
+  these messages in the Contact inbox on `/ops`. This workflow sends no email and creates
+  no candidate registration.
+- `GET /api/intake?action=status` uses a secure HttpOnly receipt cookie from a successful
+  registration, valid for seven days on the same device. A reference alone cannot grant access.
+  Only recorded outcome totals are included. No local candidate database is published.
+- Run `npm run build` then `../.venv/bin/python qa/launch_smoke.py` from this directory
+  for an isolated Chromium test with an ephemeral loopback server and in-memory store.
 
 ## QA
 
@@ -70,5 +80,4 @@ PLAYWRIGHT_BROWSERS_PATH=$HOME/.mk-autoapply-eval/browsers \
 `vercel.json` sets SPA rewrites + security headers. Project `mk-careers`
 (team `mkknights-projects`), root directory `careers-web`, production branch `main`
 (any push to `main` deploys to production — use a branch + preview for changes).
-Custom domain `careers.mkazi.live` is not connected (needs a CNAME at the DNS provider,
-see `../docs/CAREERS-PRODUCTION.md`).
+Check public DNS and TLS for careers.mkazi.live before sharing the branded link.

@@ -17,12 +17,21 @@ import {
 } from './core.js'
 
 export function createMemoryStore() {
+  const messages = new Map()
   const records = new Map() // ref -> record
   const blobs = new Map() // pathname -> { bytes, contentType, uploadedAt }
   const markers = new Map() // pathname -> { reference }
 
   const store = {
     kind: 'memory',
+
+    async saveContact(record) {
+      if (!messages.has(record.reference)) messages.set(record.reference, record)
+    },
+
+    async contacts() {
+      return { items: [...messages.values()], cursor: null }
+    },
 
     async createIntake(cleanData, { userAgent = '', source = 'website' } = {}) {
       const reference = newReference()
@@ -60,6 +69,7 @@ export function createMemoryStore() {
           created_at: now,
           updated_at: now,
           source,
+          receipt: cleanData.receipt,
           full_name: cleanData.full_name,
           email: cleanData.email,
           phone: cleanData.phone,
