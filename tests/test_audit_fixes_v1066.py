@@ -136,6 +136,11 @@ class AuditFixesV1066Tests(unittest.TestCase):
         iframe_field.evaluate.side_effect = [0, False, "input"]
         self.assertIsNone(assist.element_for(fake_snap, iframe_field))
 
+    def test_smartrecruiters_cancel_uses_js_click_not_blocking_wrapper_click(self) -> None:
+        src = Path(ROOT / "core/platforms/ats/smartrecruiters.py").read_text(encoding="utf-8")
+        self.assertNotIn("cb.click()", src)
+        self.assertIn('inner.evaluate("el => el.click()")', src)
+
 
 if __name__ == "__main__":
     unittest.main()

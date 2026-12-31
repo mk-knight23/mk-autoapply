@@ -1,3 +1,10 @@
+## [1.0.70] — 2027-01-01
+
+SmartRecruiters non-blocking custom web-component cancel clicks across multi-entry forms.
+
+- **SmartRecruiters Web-Component Fix** (`core/platforms/ats/smartrecruiters.py`, `tests/test_audit_fixes_v1066.py`):
+  - Replaced blocking `cb.click()` on `<oc-button>` cancel controls with bounded inner `<button>` JS `.click()` across all visible auto-parsed experience/education entries so multi-entry forms no longer stall before clicking `Next`.
+
 ## [1.0.69] — 2027-01-01
 
 Atomic hardlink claim files, Chrome CDP cold-start timeout, BambooHR placeholder filtering, and semantic iframe guard.

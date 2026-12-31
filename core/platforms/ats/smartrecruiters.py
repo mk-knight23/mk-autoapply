@@ -269,10 +269,17 @@ def apply_to_job(
             pass
         for cancel_sel in ('oc-button[data-test="education-cancel"]', 'oc-button[data-test="experience-cancel"]'):
             try:
-                cb = page.locator(cancel_sel).first
-                if cb.count() and cb.is_visible():
-                    cb.click()
-                    page.wait_for_timeout(400)
+                cbs = page.locator(cancel_sel)
+                for _i in range(min(cbs.count(), 8)):
+                    cb = cbs.nth(0)
+                    if not (cb.count() and cb.is_visible()):
+                        break
+                    inner = cb.locator("button").first
+                    if inner.count():
+                        inner.evaluate("el => el.click()")
+                    else:
+                        cb.evaluate("el => el.click()")
+                    page.wait_for_timeout(250)
             except PlaywrightError:
                 pass
         _upload_smartrecruiters_resume(page, profile, title)
