@@ -135,7 +135,7 @@ def _load_queue(path: Path) -> list[dict[str, Any]]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--queue", default="queue/portal_hiringcafe.jsonl")
+    ap.add_argument("--queue", nargs="+", default=["queue/portal_hiringcafe.jsonl"])
     ap.add_argument("--config", default="config.yaml")
     ap.add_argument("--limit", type=int, default=15)
     ap.add_argument("--send", action="store_true", help="Submit applications (default: dry-run).")
@@ -188,13 +188,22 @@ def main() -> int:
     target_roles = load_target_roles(config)
     csv_path = str(ctx.csv_path) if (ctx is not None and args.csv == "applications.csv") else args.csv
     unknown_path = str(ctx.unknown_questions_path) if (ctx is not None and args.unknown == "logs/unknown_questions.json") else args.unknown
-    queue_path = (ctx.queues_dir / "portal_hiringcafe.jsonl") if (ctx is not None and args.queue == "queue/portal_hiringcafe.jsonl") else Path(args.queue)
+    raw_queues = args.queue if isinstance(args.queue, list) else [args.queue]
+    queue_paths: list[Path] = []
+    for rq in raw_queues:
+        if ctx is not None and rq == "queue/portal_hiringcafe.jsonl":
+            queue_paths.append(ctx.queues_dir / "portal_hiringcafe.jsonl")
+        else:
+            queue_paths.append(Path(rq))
     browser_dir = str(ctx.browser_data_dir) if ctx is not None else "./user_data"
     cdp_port = int(ctx.cdp_port) if ctx is not None else 9222
     retry_reasons = {"no_submit_button", "hiringcafe_no_apply_button", "hiringcafe_no_external_target",
                      "company_already_applied", "board_apply_stayed_on_portal", "board_no_apply_button"} if args.retry_skipped else set()
     seen = _ledger_seen(Path(csv_path), retry_reasons=retry_reasons)
-    queue = _load_queue(queue_path)
+    queue: list[dict[str, Any]] = []
+    for qp in queue_paths:
+        if qp.exists():
+            queue.extend(_load_queue(qp))
     dcfg = load_direct_config(config, config_path=args.config)
 
     # Newest first: posted_at is ISO date on hiringcafe records.

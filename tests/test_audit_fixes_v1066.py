@@ -159,6 +159,14 @@ class AuditFixesV1066Tests(unittest.TestCase):
             ok, reason = mgr.admit_new_tab("application")
             self.assertTrue(ok, reason)
 
+    def test_v1072_recruitee_send_selector_and_verified_qa_rules(self) -> None:
+        self.assertIn('button:text-is("Send")', dg._SUBMIT_SELECTORS)
+        prof = {"candidateId": "MK-0001", "country": "India", "city": "Pune", "state": "Maharashtra"}
+        self.assertEqual(ff.resolve_field_answer("Do you have working experience with AWS, GCP, or other major public clouds?*", {}, prof), "Yes")
+        self.assertEqual(ff.resolve_field_answer("Do you hold any other offers?*", {}, prof), "No")
+        self.assertEqual(ff.resolve_field_answer("Do you have native-level or JLPT N1-level proficiency in Japanese conversation, reading, and writing?*", {}, prof), "No")
+        self.assertEqual(ff.resolve_field_answer("What location do you intend to work out of?*", {}, prof), "Pune, Maharashtra, India")
+
 
 if __name__ == "__main__":
     unittest.main()

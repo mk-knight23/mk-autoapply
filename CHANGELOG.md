@@ -1,3 +1,13 @@
+## [1.0.72] — 2027-01-01
+
+Recruitee `/c/new` + `Send` button support, Breezy `href` entry navigation, `direct_apply_pass.py --queue` multi-queue CLI support, and additional screening Q&A rules.
+
+- **Direct & Recruitee/Breezy Fixes** (`core/direct/generic.py`, `scripts/ops/direct_apply_pass.py`):
+  - Added `button:text-is("Send")` and `button[type="submit"]:has-text("Send")` to `_SUBMIT_SELECTORS`, normalized `recruitee.com/o/...` job pages to `/c/new` (preserving query params), and navigated `href`-backed Breezy/Apply entry CTAs directly.
+  - Updated `direct_apply_pass.py --queue` to accept `nargs="+"` so multi-queue invocations (`browser.jsonl`, `portal_hiringcafe.jsonl`, `remote_direct_employer.jsonl`) execute cleanly while skipping non-existent optional files.
+- **Screening Q&A Additions** (`core/common/form_filler.py`, `tests/test_audit_fixes_v1066.py`):
+  - Added verified handlers for public cloud experience (`Yes`), Japanese/Korean JLPT proficiency (`No`), concurrent competing offers (`No`), and intended work location (`Pune, Maharashtra, India`).
+
 ## [1.0.71] — 2027-01-01
 
 Eliminated O(N*M) intervention lookup startup bottleneck (~54s -> <10ms) and dead-worker tab admission leaks.

@@ -656,8 +656,14 @@ def _resolve_field_answer(
         others = [w for w in ("korean", "spanish", "french", "german", "mandarin", "chinese", "japanese", "arabic", "portuguese", "russian") if w in low]
         if others:
             return "No"
-    if any(k in low for k in ("mandarin", "cantonese")) and any(k in low for k in ("proficiency", "proficient", "fluent", "fluency", "speak", "spoken", "written")) and _is_legacy_owner:
+    if any(k in low for k in ("mandarin", "cantonese", "japanese", "korean")) and any(k in low for k in ("proficiency", "proficient", "fluent", "fluency", "native-level", "jlpt", "speak", "spoken", "written", "conversation")) and _is_legacy_owner:
         return "No"
+    if "hold any other offers" in low and _is_legacy_owner:
+        return "No"
+    if ("working experience with aws" in low or "major public clouds" in low) and _is_legacy_owner:
+        return "Yes"
+    if "location do you intend to work" in low and _country:
+        return _location_full or _country
     if "practicing catholic" in low and _is_legacy_owner:
         return "No"
     if "polygraph" in low and _is_legacy_owner:

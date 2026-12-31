@@ -27,6 +27,8 @@ _SUBMIT_SELECTORS = (
     'button:has-text("Submit Application")',
     'button[type="submit"]:has-text("Apply")',
     'button:has-text("Send application")',
+    'button:text-is("Send")',
+    'button[type="submit"]:has-text("Send")',
     'button[type="submit"]',
     'button:has-text("Submit")',
     'a:has-text("Submit application")',
@@ -171,6 +173,12 @@ def _apply_generic_form_impl(
 ) -> dict[str, Any]:
     """Open a career-page form, fill it with shared rules, and optionally submit."""
     try:
+        from urllib.parse import urljoin, urlsplit, urlunsplit
+
+        _parts = urlsplit(job_url.strip())
+        _host_low = (_parts.hostname or "").lower()
+        if "recruitee.com" in _host_low and "/o/" in (_parts.path or "") and not (_parts.path or "").rstrip("/").endswith("/c/new"):
+            job_url = urlunsplit((_parts.scheme, _parts.netloc, f"{_parts.path.rstrip('/')}/c/new", _parts.query, _parts.fragment))
         page.goto(job_url, wait_until="domcontentloaded", timeout=30000)
         try:
             page.wait_for_selector(
@@ -214,7 +222,11 @@ def _apply_generic_form_impl(
                 entry = page.locator(sel).first
                 try:
                     if entry.count() and entry.is_visible():
-                        entry.click(timeout=4000)
+                        _href = (entry.get_attribute("href") or "").strip()
+                        if _href and not _href.startswith("#") and ("breezy.hr" in (page.url or "").lower() or "/apply" in _href.lower() or "/c/new" in _href.lower()):
+                            page.goto(urljoin(page.url or job_url, _href), wait_until="domcontentloaded", timeout=30000)
+                        else:
+                            entry.click(timeout=4000)
                         page.wait_for_timeout(1500)
                         break
                 except Exception:
