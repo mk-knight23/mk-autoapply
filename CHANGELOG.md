@@ -1,3 +1,10 @@
+## [1.0.68] — 2026-12-31
+
+- Publish separate historical and candidate activity totals, with overlap and unknown outcomes.
+- Connect Careers enquiries to the operator inbox and remove sample dashboard data.
+- Respect pauses during manual resume, preserve uncertain browser tabs, and distinguish pre-submit verification from uncertain outcomes.
+- Correct GitHub field detection and avoid inventing full graduation dates from years.
+
 ## [1.0.67] — 2026-12-31
 
 Candidate cooldown isolation, TabManager terminal sweep fix, HITL command safety, form snapshot/resolver repairs, and NaukriGulf role filtering.

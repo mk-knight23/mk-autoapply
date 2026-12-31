@@ -162,11 +162,7 @@ def apply_to_job(
             from core.common.tab_registration import adopt_page, release_driver_page, tab_id_for_page
 
             adopt_page(new_tab, kind="popup", platform="dice", parent_tab_id=tab_id_for_page(page))
-            release_driver_page(new_tab, final_state="COMPLETED", reason="dice_popup_captured")
-        except Exception:
-            pass
-        try:
-            new_tab.close()
+            release_driver_page(new_tab, reason="dice_popup_captured")
         except Exception:
             pass
         ats_kind = classify_ats(new_url)

@@ -1886,9 +1886,10 @@ def _fill_form_fields_impl(
                     else:
                         continue
                 if (ftype == "date" or "pick date" in ph_low):
-                    if "graduation" in low_lbl and re.search(r"\b(20\d{2})\b", fill_val):
-                        _gm = re.search(r"\b(20\d{2})\b", fill_val).group(1)
-                        fill_val = f"{_gm}-08-15"
+                    if "graduation" in low_lbl:
+                        # A year alone cannot establish the actual graduation month and day.
+                        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", fill_val):
+                            continue
                     elif not any(k in low_lbl for k in ("graduation", "birth", "end date")):
                         from datetime import date as _date
                         fill_val = _date.today().isoformat()

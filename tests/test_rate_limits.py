@@ -169,7 +169,9 @@ class LedgerHookTest(unittest.TestCase):
                            "the maximum number of active applications.",
                     csv_path=csv_path,
                 )
-                info = rl.active_cooldown("wellfound")
+                scoped = Path(tmp) / "logs" / "platform_limits.json"
+                self.assertIsNone(rl.active_cooldown("wellfound"), "workspace cap leaked into global cooldowns")
+                info = rl.active_cooldown("wellfound", path=scoped)
                 self.assertIsNotNone(info)
                 self.assertEqual(info["kind"], "account_cap")
                 # a normal skip must not create a cooldown for another platform
@@ -179,7 +181,7 @@ class LedgerHookTest(unittest.TestCase):
                     status="skipped", reason="required_field_empty: Address*",
                     csv_path=csv_path,
                 )
-                self.assertIsNone(rl.active_cooldown("ats"))
+                self.assertIsNone(rl.active_cooldown("ats", path=scoped))
             finally:
                 if old is None:
                     os.environ.pop(rl.ENV_STATE_PATH, None)

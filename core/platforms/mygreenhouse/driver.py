@@ -612,7 +612,9 @@ def _resolve_mygreenhouse_profile_sections(
         "has_data": bool(relocate or min_salary or work_type or employment_type or language or desired_titles),
     }
 
-    eeo_src = prof.get("eeo") if isinstance(prof.get("eeo"), dict) else {}
+    eeo_src = prof.get("eeo")
+    if not isinstance(eeo_src, dict):
+        eeo_src = {}
     eeo_raw = {
         "gender": str(prof.get("gender") or eeo_src.get("gender") or "").strip(),
         "hispanic": str(prof.get("hispanicOrLatino") or prof.get("hispanic") or eeo_src.get("hispanicOrLatino") or eeo_src.get("hispanic") or "").strip(),
@@ -1177,6 +1179,16 @@ def _apply_to_job_impl(
 
     if is_blocked(page):
         return {"status": "blocked", "reason": "captcha_challenge", "url": job_url, "filled": filled}
+
+    # A challenge present before dispatch is safe to skip. After a click the
+    # outcome remains unknown, even if the same challenge appears.
+    try:
+        before_click = (page.locator("body").inner_text() or "")[:18000].lower()
+    except PlaywrightError:
+        return {"status": "blocked", "reason": "form_unreadable", "url": job_url, "filled": filled}
+    if "verification code" in before_click or "security code" in before_click:
+        record_email_verification_wall(_verif_key)
+        return {"status": "skipped", "reason": _VERIFICATION_REASON, "url": job_url, "filled": filled}
 
     submit_btn = find_visible_submit_button(form_root, _SUBMIT_SELECTORS)
     if submit_btn is None:

@@ -31,7 +31,6 @@ from core.common.tab_registration import (
     new_driver_tab,
     release_driver_page,
     tab_id_for_page,
-    tab_is_protected,
 )
 
 logger = get_logger(__name__)

@@ -202,7 +202,7 @@ class HumanInterventionScenariosTest(_Base):
         self.assertEqual(after["resolution"], "")
         self.assertFalse(page.closed)
         self.assertTrue(HI.page_is_protected(page))
-        kinds = [json.loads(l)["kind"] for l in (HI.state_dir() / "notifications.log").read_text().splitlines()]
+        kinds = [json.loads(line)["kind"] for line in (HI.state_dir() / "notifications.log").read_text().splitlines()]
         self.assertGreaterEqual(kinds.count("reminder"), 3)  # 2min, 5min, then every 10min
 
     # 07

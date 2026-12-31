@@ -42,7 +42,7 @@ SENSITIVE_KEYS: frozenset[str] = frozenset(
 _RULES: tuple[tuple[str, re.Pattern[str], float], ...] = (
     ("resume", re.compile(r"\b(resume|cv|curriculum vitae|upload.*(file|pdf|doc))\b", re.I), 0.95),
     ("linkedin", re.compile(r"linked[ -]?in", re.I), 0.95),
-    ("github", re.compile(r"\bgithub\b", re.I), 0.95),
+    ("github", re.compile(r"\bgit[ -]?hub\b", re.I), 0.95),
     ("portfolio", re.compile(r"\b(portfolio|personal website|website url|blog)\b", re.I), 0.9),
     ("email", re.compile(r"\b(e[- ]?mail)\b", re.I), 0.95),
     ("phone", re.compile(r"\b(phone|mobile|telephone|contact number|whatsapp)\b", re.I), 0.95),

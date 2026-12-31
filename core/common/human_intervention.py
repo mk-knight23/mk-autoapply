@@ -236,7 +236,7 @@ def supervised_review_window(
     except Exception:
         return "skipped"
     try:
-        secs = float(cfg.get("SUPERVISED_REVIEW_SECONDS") if seconds is None else seconds)
+        secs = float(cfg.get("SUPERVISED_REVIEW_SECONDS", 0.0) if seconds is None else seconds)
     except (TypeError, ValueError):
         secs = 0.0
     if secs <= 0:
@@ -914,7 +914,7 @@ def apply_command(text: str) -> dict[str, Any]:
                                  "job_title": r.get("job_title")} for r in recs]}
         return {"ok": False, "detail": "nothing_pending"}
     status = {"resume": "resolved", "retry": "resolved", "skip": "skipped", "close": "closed"}[action]
-    rec = update(str(target["id"]), status=status, resolution=resolution, resolved_at=_now_iso())
+    update(str(target["id"]), status=status, resolution=resolution, resolved_at=_now_iso())
     try:
         if action == "close" and target.get("tab_ref"):
             close_protected_tab(target["tab_ref"], str(target.get("tab_id") or ""))

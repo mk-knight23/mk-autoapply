@@ -235,7 +235,7 @@ def apply_via_portal(
                     answer_bank=answer_bank,
                     profile=profile,
                     send=True,
-                    answers_path=answers_path,
+                    answers_path=answers_path or "logs/unknown_questions.json",
                     config=load_direct_config({}),
                 )
                 dstatus = str((dres or {}).get("status") or "")
@@ -243,12 +243,12 @@ def apply_via_portal(
                 if dstatus in ("submitted", "submission_unknown", "blocked") or (
                     dstatus == "skipped" and not dreason.startswith("unsupported_ats_")
                 ):
-                    if target is not None and target is not page:
+                    if dstatus not in ("submission_unknown", "blocked") and target is not None and target is not page:
                         try:
                             from core.common import human_intervention as _hi
-                            from core.common.tab_registration import release_and_close_if_safe, tab_is_protected
+                            from core.common.tab_registration import release_driver_page, tab_is_protected
                             if not _hi.page_is_protected(target) and not tab_is_protected(target):
-                                release_and_close_if_safe(target, reason=dreason or dstatus, status=dstatus)
+                                release_driver_page(target, reason=dreason or dstatus)
                         except Exception:
                             pass
                     return {**dres, "offsite_url": offsite_url, "portal_click": label}
@@ -257,9 +257,9 @@ def apply_via_portal(
         if target is not None and target is not page:
             try:
                 from core.common import human_intervention as _hi
-                from core.common.tab_registration import release_and_close_if_safe, tab_is_protected
+                from core.common.tab_registration import release_driver_page, tab_is_protected
                 if not _hi.page_is_protected(target) and not tab_is_protected(target):
-                    release_and_close_if_safe(target, reason="unavailable_offsite_ats", status="skipped")
+                    release_driver_page(target, reason="unavailable_offsite_ats")
             except Exception:
                 pass
         # Employer-site destinations feed the ATS overflow queue so direct-company workers can

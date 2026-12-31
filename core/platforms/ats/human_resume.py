@@ -137,6 +137,11 @@ def resume_submission(page: Any, family: str = "", *, send: bool = True) -> dict
     if not baseline.baseline_available:
         return {"status": "failed", "reason": "confirmation_baseline_unavailable", "url": url,
                 "via": "human_resume"}
+    if btn is None:
+        return {"status": "failed", "reason": "no_submit_button", "url": url, "via": "human_resume"}
+    from core.common.pause import is_paused
+    if is_paused():
+        return {"status": "blocked", "reason": "paused", "url": url, "via": "human_resume"}
     try:
         btn.click()
     except Exception as exc:  # noqa: BLE001

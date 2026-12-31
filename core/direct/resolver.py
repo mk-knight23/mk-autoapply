@@ -144,7 +144,6 @@ def resolve_career_target(
     ``method`` is one of external_url | career_url | cache | career_domain_probe |
     portal_fallback | none.
     """
-    title = str(job.get("title") or "")
     company = str(job.get("company") or "")
     portal_url = str(job.get("listing_url") or job.get("page_url") or job.get("url") or "")
 

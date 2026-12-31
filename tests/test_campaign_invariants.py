@@ -21,7 +21,7 @@ from unittest import mock
 
 from core.browser.tab_manager import TabLimits, TabManager, TabState
 from core.candidates.allowlist import is_candidate_blocked
-from core.common import company_guard, human_intervention as HI, lifecycle
+from core.common import company_guard, human_intervention as HI
 from core.verification import reservations
 from core.common.retry_policy import build_ats_exclusion_set
 from core.orchestration import dashboard as dash
@@ -30,7 +30,7 @@ from core.orchestration.resources import ResourceGovernor, ResourceSnapshot, Res
 from core.orchestration.supervisor import Supervisor
 from core.orchestration.workers import WorkerSpec, build_workers, ordered_apply_workers
 from core.platforms import portal_handoff
-from core.platforms.ats import human_gate, overflow
+from core.platforms.ats import human_gate
 from core.common.page_recovery import PageCheckpoint
 
 

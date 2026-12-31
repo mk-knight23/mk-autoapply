@@ -153,11 +153,7 @@ def apply_to_job(
         except Exception:
             pass
         try:
-            release_driver_page(new_tab, final_state="COMPLETED", reason="builtin_popup_captured")
-        except Exception:
-            pass
-        try:
-            new_tab.close()
+            release_driver_page(new_tab, reason="builtin_popup_captured")
         except Exception:
             pass
         ats_kind = classify_ats(new_url)
