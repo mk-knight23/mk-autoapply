@@ -69,6 +69,9 @@ def _visible_validation_text(page: Any) -> str:
 
 # Career sites that hide the form behind an entry control ("Apply now", "I'm interested", ...).
 _ENTRY_SELECTORS = (
+    '[data-testid="header-tab-apply-button"]',
+    '[data-cy="apply-button-nav"]',
+    '[data-cy="apply-button"]',
     'button:has-text("Apply for This Job")',
     'a:has-text("Apply for This Job")',
     'button:has-text("Apply To Position")',
@@ -207,7 +210,7 @@ def _apply_generic_form_impl(
     # when no visible form inputs exist yet so a normal form is never disturbed.
     try:
         if find_visible_submit_button(page, _SUBMIT_SELECTORS) is None and page.locator(
-            'input[type="file"], input[name*="email" i], input[name*="name" i], input[id*="name" i], textarea:visible'
+            'input[type="file"]:visible, input[name*="email" i]:visible, input[name*="name" i]:visible, input[id*="name" i]:visible, textarea:visible'
         ).count() == 0:
             for sel in _ENTRY_SELECTORS:
                 entry = page.locator(sel).first

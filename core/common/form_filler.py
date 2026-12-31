@@ -2072,8 +2072,12 @@ def _fill_form_fields_impl(
                 # react-select question stayed blank. Focus + ArrowDown + type + Enter
                 # is the keyboard path react-select always supports.
                 _fw = re.split(r"[\s,—-]+", ans.strip())[0]
-                _type_str = _fw if _fw.lower() in {"yes", "no", "india", "male", "asian"} else (
-                    str(profile.get("city") or ans or "")[:24] if "location" in label_text.lower() and "working" not in label_text.lower() else ans[:24]
+                _type_str = (
+                    "Outside" if ans_low.startswith("outside us") else (
+                        _fw if _fw.lower() in {"yes", "no", "india", "male", "asian"} else (
+                            str(profile.get("city") or ans or "")[:24] if "location" in label_text.lower() and "working" not in label_text.lower() else ans[:24]
+                        )
+                    )
                 )
                 if _keyboard_pick(cb, page, root, _type_str, ans.strip().lower(), cb_id=cb_id):
                     filled += 1
@@ -2096,8 +2100,12 @@ def _fill_form_fields_impl(
                         break
             if not picked and str(cb.evaluate("e => e.tagName") or "INPUT").upper() == "INPUT":
                 fw = re.split(r"[\s,—-]+", ans.strip())[0]
-                type_str = fw if fw.lower() in {"yes", "no", "india", "male", "asian"} else (
-                    str(profile.get("city") or ans or "")[:24] if "location" in label_text.lower() and "working" not in label_text.lower() else ans[:24]
+                type_str = (
+                    "Outside" if ans_low.startswith("outside us") else (
+                        fw if fw.lower() in {"yes", "no", "india", "male", "asian"} else (
+                            str(profile.get("city") or ans or "")[:24] if "location" in label_text.lower() and "working" not in label_text.lower() else ans[:24]
+                        )
+                    )
                 )
                 try:
                     cb.fill(type_str)

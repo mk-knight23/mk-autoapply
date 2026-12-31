@@ -287,6 +287,12 @@ class TestRemoteBoardDomains(unittest.TestCase):
         self.assertTrue(any(d in "https://www.arbeitnow.co.uk/jobs/1" for d in direct_apply_pass._REMOTE_BOARD_DOMAINS))
         self.assertTrue(any(d in "https://www.arbeitnow.nl/jobs/1" for d in direct_apply_pass._REMOTE_BOARD_DOMAINS))
 
+    def test_recruitee_entry_tab_selector_present(self) -> None:
+        from core.direct import generic
+
+        self.assertIn('[data-testid="header-tab-apply-button"]', generic._ENTRY_SELECTORS)
+        self.assertIn('[data-cy="apply-button-nav"]', generic._ENTRY_SELECTORS)
+
 
 if __name__ == "__main__":
     unittest.main()

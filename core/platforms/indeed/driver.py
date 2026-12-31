@@ -1767,7 +1767,8 @@ def apply_from_search_pages(
                             on_result(res)
                         continue
 
-                    _ckpt.mark(jk, "in_progress", title=title, company=company, url=view_url)
+                    if send:
+                        _ckpt.mark(jk, "in_progress", title=title, company=company, url=view_url)
                     _dismiss_portal_overlays(page)
                     click_target = page.locator(f'a[data-jk="{jk}"]').first
                     if click_target.count() == 0:
@@ -2048,7 +2049,8 @@ def apply_from_search_pages(
 
                     st = str(apply_res.get("status") or "failed")
                     rsn = str(apply_res.get("reason") or "")
-                    _ckpt.mark(jk, st, title=title, company=company, url=view_url, reason=rsn)
+                    if send:
+                        _ckpt.mark(jk, st, title=title, company=company, url=view_url, reason=rsn)
                     res = {
                         "job_id": jk,
                         "title": title,

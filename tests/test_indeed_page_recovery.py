@@ -138,7 +138,7 @@ class ClosedAfterItemSixSimulationTest(unittest.TestCase):
         self.assertIn("page_recovery.page_loss_kind", INDEED_DRIVER)
         self.assertIn("PageCheckpoint", INDEED_DRIVER)
         self.assertIn("_ckpt.skip_ids()", INDEED_DRIVER)
-        self.assertIn("_ckpt.mark(jk, \"in_progress\"", INDEED_DRIVER)
+        self.assertIn("if send:\n                        _ckpt.mark(jk, \"in_progress\"", INDEED_DRIVER)
         self.assertIn("blocked_reason = \"browser_closed\" if _loss != \"tab_closed\" else \"page_closed\"",
                       INDEED_DRIVER)
         # Shared CDP browser must never be closed by the driver.
