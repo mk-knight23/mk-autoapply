@@ -1211,7 +1211,7 @@ def _apply_to_job_impl(
         body_low = body_text.lower()
         if "verification code" in body_low or "security code" in body_low:
             record_email_verification_wall(_verif_key)
-            return {"status": "skipped", "reason": _VERIFICATION_REASON, "url": job_url, "filled": filled}
+            return {"status": "submission_unknown", "reason": _VERIFICATION_REASON, "url": job_url, "filled": filled}
         form_gone = page.locator("form#application-form").count() == 0
         path_confirmed = bool(
             cur_path

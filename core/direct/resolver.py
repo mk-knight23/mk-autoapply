@@ -182,9 +182,9 @@ def resolve_career_target(
             cached_careers = str(entry.get("careers_url") or "")
             listing = {
                 "url": cached_job,
-                "title": entry.get("listing_title") or title,
+                "title": str(entry.get("listing_title") or ""),
             }
-            outcome = match_job(job, listing) if cached_job else VERIFIED_MATCH
+            outcome = match_job(job, listing) if (cached_job and listing["title"]) else ""
             if outcome == EXPIRED:
                 return {
                     "url": "", "method": "cache", "ats": detect_ats(cached_job or cached_careers),

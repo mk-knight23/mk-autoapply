@@ -194,7 +194,12 @@ def log_application(
     try:
         from core.common import rate_limits
 
-        rate_limits.observe_result(platform, status, reason)
+        _limits_path = (
+            str(target.parent / "logs" / "platform_limits.json")
+            if csv_path != "applications.csv"
+            else None
+        )
+        rate_limits.observe_result(platform, status, reason, path=_limits_path)
     except Exception:  # pragma: no cover
         pass
 

@@ -90,6 +90,38 @@ class AuditFixesV1066Tests(unittest.TestCase):
         self.assertEqual(out["status"], "submitted")
         self.assertEqual(out["human_intervention_id"], "INT-1")
 
+    def test_human_intervention_command_word_boundaries_and_issue_priority(self) -> None:
+        from core.common import human_intervention as HI
+
+        self.assertEqual(
+            HI.needs_human("skipped", "unanswered_required_question: Describe a technical challenge*"),
+            "unknown_question",
+        )
+        fake_pending = [{"id": "INT-9", "platform": "ats:greenhouse", "company": "Close.io", "job_title": "AI", "tab_ref": ""}]
+        with patch.object(HI, "pending", return_value=fake_pending), \
+             patch.object(HI, "update", return_value=fake_pending[0]):
+            out = HI.apply_command("done Close.io")
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["action"], "resume")
+
+    def test_resolver_cache_requires_listing_title_and_rate_limits_candidate_scoped(self) -> None:
+        from core.direct import resolver as dr
+        from core.common import logger as lg
+        import tempfile
+
+        fake_cache = {"acme": {"job_url": "https://jobs.lever.co/acme/123", "listing_title": "Sales Intern"}}
+        class _FakeCache:
+            def get(self, co):
+                return fake_cache.get(co.lower())
+        res = dr.resolve_career_target({"title": "Principal AI Engineer", "company": "Acme"}, cache=_FakeCache())
+        self.assertEqual(res.get("method"), "none")
+
+        with tempfile.TemporaryDirectory() as td:
+            csv_p = Path(td) / "candidates" / "MK-0002" / "applications.csv"
+            csv_p.parent.mkdir(parents=True)
+            lg.log_application(platform="wellfound", job_id="1", title="AI", company="X", url="https://x", status="skipped", reason="account_cap", csv_path=str(csv_p))
+            self.assertTrue((csv_p.parent / "logs" / "platform_limits.json").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

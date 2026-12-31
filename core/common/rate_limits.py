@@ -198,45 +198,48 @@ def record_limit(
     platform = str(platform or "").strip().lower() or "unknown"
     if kind not in _ALL_KINDS:
         raise ValueError(f"unknown limit kind {kind!r}")
+    from core.common.filelock import locked_path
+
     _k, _pat, base, cap, _thr, _win = _ALL_KINDS[kind]
     now = time.time() if now is None else float(now)
     p = state_path(path)
-    data = _load(p)
-    entry = data["platforms"].get(platform) or {}
-    last = float(entry.get("updated_at") or 0)
-    attempts = int(entry.get("attempts") or 0)
+    with locked_path(p):
+        data = _load(p)
+        entry = data["platforms"].get(platform) or {}
+        last = float(entry.get("updated_at") or 0)
+        attempts = int(entry.get("attempts") or 0)
 
-    # Burst suppression: the same outage reported by every queued job counts once.
-    # Only applies while a cooldown is actually active — a captcha burst that has not
-    # yet crossed its threshold must still be able to start a cooldown.
-    if (
-        entry.get("kind") == kind
-        and last
-        and (now - last) < BURST_WINDOW_SEC
-        and float(entry.get("until") or 0) > now
-    ):
-        entry.setdefault("events", []).append(round(now, 1))
-        entry["events"] = entry["events"][-20:]
-        entry["last_reason"] = (reason or entry.get("last_reason") or "")[:160]
+        # Burst suppression: the same outage reported by every queued job counts once.
+        # Only applies while a cooldown is actually active — a captcha burst that has not
+        # yet crossed its threshold must still be able to start a cooldown.
+        if (
+            entry.get("kind") == kind
+            and last
+            and (now - last) < BURST_WINDOW_SEC
+            and float(entry.get("until") or 0) > now
+        ):
+            entry.setdefault("events", []).append(round(now, 1))
+            entry["events"] = entry["events"][-20:]
+            entry["last_reason"] = (reason or entry.get("last_reason") or "")[:160]
+            data["platforms"][platform] = entry
+            _save(p, data)
+            return dict(entry)
+
+        if last and (now - last) > ATTEMPT_DECAY_SEC:
+            attempts = 0
+        attempts += 1
+        until = now + min(cap, base * (2 ** min(attempts - 1, 8)))
+        entry = {
+            "kind": kind,
+            "attempts": attempts,
+            "until": until,
+            "updated_at": now,
+            "last_reason": (reason or "")[:160],
+            "events": [round(now, 1)],
+        }
         data["platforms"][platform] = entry
         _save(p, data)
         return dict(entry)
-
-    if last and (now - last) > ATTEMPT_DECAY_SEC:
-        attempts = 0
-    attempts += 1
-    until = now + min(cap, base * (2 ** min(attempts - 1, 8)))
-    entry = {
-        "kind": kind,
-        "attempts": attempts,
-        "until": until,
-        "updated_at": now,
-        "last_reason": (reason or "")[:160],
-        "events": [round(now, 1)],
-    }
-    data["platforms"][platform] = entry
-    _save(p, data)
-    return dict(entry)
 
 
 def observe_result(

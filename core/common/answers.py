@@ -252,7 +252,7 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ("Are you a Canadian citizen or a Canadian permanent resident?",),
     ),
     (
-        re.compile(r"\bprofessional(?:ly)? fluent in (?:spoken and written )?english\b|\bfluent in english\b|\bmeet this requirement\b", re.I),
+        re.compile(r"\bprofessional(?:ly)? fluent in (?:spoken and written )?english\b|\bfluent in english\b", re.I),
         ("This role requires professional fluency in spoken and written English. Interviews will be conducted in English. Do you meet this requirement?",),
     ),
     (
@@ -1079,16 +1079,19 @@ def record_unknown(
 
     answers[question.strip()] = ""
     if path:
+        from core.common.filelock import locked_path
+
         # Merge any curated answers written to disk by other runs while this pass was alive,
         # so a worker's end-of-pass save never clobbers manually added answer-bank entries.
-        try:
-            disk = load_answers(path)
-        except Exception:
-            disk = {}
-        for k, v in disk.items():
-            if str(v or "").strip():
-                answers[k] = v
-            elif k not in answers:
-                answers[k] = v
-        save_answers(answers, path=path)
+        with locked_path(path):
+            try:
+                disk = load_answers(path)
+            except Exception:
+                disk = {}
+            for k, v in disk.items():
+                if str(v or "").strip():
+                    answers[k] = v
+                elif k not in answers:
+                    answers[k] = v
+            save_answers(answers, path=path)
     return True

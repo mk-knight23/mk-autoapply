@@ -1564,7 +1564,7 @@ def apply_to_job(
         page.goto(job_url, wait_until="domcontentloaded", timeout=30000)
         page.wait_for_timeout(1500)
 
-        already = page.locator('button:has-text("Applied"), span:has-text("Applied")').count() > 0
+        already = page.locator('button:has-text("Applied"), button:text-is("Applied"), span:text-is("Applied")').count() > 0
         if already:
             return {"status": "skipped", "reason": "already_applied", "application_id": "", "url": job_url}
 
@@ -1860,7 +1860,7 @@ def apply_from_search_pages(
                     return {**counts, "blocked": blocked_reason}
 
                 current_url = page.url
-                job_id = extract_job_id_from_url(current_url) if "lk=" in current_url else dedupe_key
+                job_id = extract_job_id_from_url(current_url) or dedupe_key
                 if job_id in already:
                     already.add(dedupe_key)
                     continue

@@ -1,3 +1,16 @@
+## [1.0.67] — 2026-12-31
+
+Candidate cooldown isolation, TabManager terminal sweep fix, HITL command safety, form snapshot/resolver repairs, and NaukriGulf role filtering.
+
+- **TabManager, HITL & Cooldown Isolation** (`core/browser/tab_manager.py`, `core/common/human_intervention.py`, `core/common/rate_limits.py`, `core/common/logger.py`, `scripts/run.py`):
+  - Restricted `TabManager.watchdog_sweep(skip_live_owners=True)` so `COMPLETED`/`FAILED` terminal tabs are never protected solely by `owner_pid`, and required non-empty `owner`.
+  - Fixed `human_intervention.apply_command` with word-boundary matching and `_RESOLVE_WORDS` precedence so `"done Close.io"` resolves instead of closing the tab, prioritized `unknown_question` before `"challenge"` in `_REASON_ISSUE_MAP`, and matched `*_validation`.
+  - Scoped `platform_limits.json` per candidate via `log_application(..., csv_path=...)` and added `locked_path` around `rate_limits.record_limit`; released `company_guard` when `TargetClosedError` interrupts `run_ats`.
+- **Forms, Resolver & Platform Drivers** (`core/common/answers.py`, `core/direct/resolver.py`, `core/forms/snapshot.py`, `core/platforms/mygreenhouse/driver.py`, `core/platforms/ziprecruiter/driver.py`, `scripts/tools/discover_naukrigulf.py`, `tests/test_audit_fixes_v1066.py`):
+  - Removed generic `\bmeet this requirement\b` match from English fluency rule and added `locked_path` in `answers.record_unknown`.
+  - Stopped `CareerCache` Case C from matching arbitrary titles when `listing_title` is empty, and fixed `snapshot.py` `has_value` for unchecked radio buttons (`!!el.checked`).
+  - Changed MyGreenhouse email-verification gate to return `submission_unknown`, tightened ZipRecruiter `span:text-is("Applied")` and job ID extraction, and filtered non-engineering academic/translation titles in `discover_naukrigulf.py`.
+
 ## [1.0.66] — 2026-12-31
 
 Repository-wide audit remediation: 25+ reliability, isolation, speed, and routing fixes across engine, ATS drivers, direct career, portals, and orchestration.

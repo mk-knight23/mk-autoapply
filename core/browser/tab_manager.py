@@ -1203,11 +1203,10 @@ class TabManager:
                     report["protected"].append(tid)
                     continue
                 if skip_live_owners:
+                    owner = str(rec.get("owner") or "")
                     owner_pid = int(rec.get("owner_pid") or 0)
-                    if owner_pid > 0 and _pid_alive(owner_pid) and eff in (
+                    if owner and owner_pid > 0 and _pid_alive(owner_pid) and eff in (
                         TabState.BLANK.value,
-                        TabState.COMPLETED.value,
-                        TabState.FAILED.value,
                         TabState.IDLE.value,
                         TabState.ABANDONED.value,
                     ):

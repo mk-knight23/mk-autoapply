@@ -35,6 +35,11 @@ _AI_TITLE = re.compile(
     r"data scientist|data science|nlp|computer vision|mlops|prompt engineer|agentic|ml\b|ai/ml)\b",
     re.I,
 )
+_EXCLUDE_TITLE = re.compile(
+    r"\b(professor|assistant professor|associate professor|lecturer|faculty|dean|postdoc|arabic\b|"
+    r"french\b|german\b|intern\b|internship)\b",
+    re.I,
+)
 
 
 def parse_card(href: str, text: str) -> dict | None:
@@ -144,7 +149,7 @@ def main() -> int:
                         if not rec:
                             continue
                         scanned += 1
-                        if not _AI_TITLE.search(rec["title"]):
+                        if not _AI_TITLE.search(rec["title"]) or _EXCLUDE_TITLE.search(rec["title"]):
                             continue
                         if not any(marker in rec["location"].lower() for marker in UAE_LOC_MARKERS):
                             continue

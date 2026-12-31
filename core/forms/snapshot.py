@@ -103,7 +103,13 @@ SNAPSHOT_JS = r"""
       autocomplete: el.getAttribute('autocomplete') || '',
       type,
       required: !!(el.required || el.getAttribute('aria-required') === 'true'),
-      has_value: value.length > 0 || (el.type === 'checkbox' && !!el.checked) || el.getAttribute('aria-expanded') === 'true',
+      has_value: (
+        el.type === 'radio' ? !!el.checked :
+        el.type === 'checkbox' ? !!el.checked :
+        el.isContentEditable ? (el.innerText || '').trim().length > 0 :
+        (value.length > 0 || el.getAttribute('aria-expanded') === 'true' ||
+         !!(el.closest('.select__control')?.querySelector('.select__single-value, .select__multi-value__label')?.innerText || '').trim())
+      ),
       value_length: value.length,
       options,
       validation_message: (el.validationMessage || '').slice(0, 200),

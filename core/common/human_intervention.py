@@ -84,14 +84,14 @@ TERMINAL_RESOLUTIONS = {"resolved", "skipped", "closed"}
 
 # Driver result reasons that a human can resolve in the open tab.
 _REASON_ISSUE_MAP: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("required_field_empty", "unanswered_required_question", "missing_information"), "unknown_question"),
     (("captcha", "recaptcha", "hcaptcha", "turnstile", "challenge"), "captcha"),
     (("needs_login", "login_required", "logged_out", "session_expired", "sign_in"), "authentication"),
     (("email_verification", "verification_required", "verify_email", "verification link",
       "verify your email", "email_verify"), "email_verification"),
     (("otp_required", "otp", "2fa", "verification_code", "verify_phone", "two_factor",
       "confirmation code"), "otp"),
-    (("required_field_empty", "unanswered_required_question", "missing_information"), "unknown_question"),
-    (("validation_error", "form_validation", "invalid_field"), "validation_error"),
+    (("validation_error", "form_validation", "_validation", "invalid_field"), "validation_error"),
     (("submission_unknown", "no_confirmation", "unconfirmed"), "uncertain_submission"),
     (("resume_upload_failed", "upload_failed", "attachment"), "document_upload"),
     (("form_not_ready", "no_submit_button", "unexpected_redirect", "navigation"), "form_problem"),
@@ -884,23 +884,26 @@ def apply_command(text: str) -> dict[str, Any]:
         n = resume_all()
         return {"ok": True, "action": "resume_all", "detail": f"Resumed {n} intervention(s) and cleared pause-all."}
     recs = pending()
-    if any(w in low for w in _SHOW_WORDS) and not any(w == low.strip(" .!") for w in _RESOLVE_WORDS):
+    def _has_cmd(words: tuple[str, ...]) -> bool:
+        return any(re.search(rf"(?<!\w){re.escape(w)}(?!\w)", low) for w in words)
+
+    if _has_cmd(_SHOW_WORDS) and not _has_cmd(_RESOLVE_WORDS):
         return {"ok": True, "action": "show_pending", "detail": f"{len(recs)} pending intervention(s).",
                 "pending": [{"id": r["id"], "platform": r.get("platform"), "company": r.get("company"),
                              "job_title": r.get("job_title"), "issue_type": r.get("issue_type"),
                              "tab_ref": r.get("tab_ref"), "waiting_since": r.get("created_at")} for r in recs]}
     action = None
     resolution = ""
-    if any(w in low for w in _SKIP_WORDS):
-        action, resolution = "skip", "human_skip"
-    elif any(w in low for w in _CLOSE_WORDS):
-        action, resolution = "close", "human_close"
-    elif low.strip(" .!") in _RETRY_WORDS or any(f" {w}" in f" {low}" for w in _RETRY_WORDS):
-        action, resolution = "retry", "human_retry"
-    elif any(w in low for w in _WAIT_WORDS):
-        return {"ok": True, "action": "wait", "detail": "Still waiting — the tab stays protected."}
-    elif any(w in low for w in _RESOLVE_WORDS):
+    if _has_cmd(_RESOLVE_WORDS):
         action, resolution = "resume", "human_done"
+    elif _has_cmd(_SKIP_WORDS):
+        action, resolution = "skip", "human_skip"
+    elif _has_cmd(_CLOSE_WORDS):
+        action, resolution = "close", "human_close"
+    elif _has_cmd(_RETRY_WORDS):
+        action, resolution = "retry", "human_retry"
+    elif _has_cmd(_WAIT_WORDS):
+        return {"ok": True, "action": "wait", "detail": "Still waiting — the tab stays protected."}
     if action is None:
         return {"ok": False, "detail": "unrecognised_command"}
     target, why = _pick_target(recs, low)

@@ -740,6 +740,7 @@ def run_ats(
             except Exception as _exc:
                 _msg = str(_exc)
                 if "has been closed" in _msg or "TargetClosedError" in _msg or "Target page" in _msg:
+                    company_guard.release_company(company, csv_path=csv_path, title=title, url=url, job_id=job_id)
                     print(f"[ATS] shared browser closed mid-run at {title} @ {company}; remaining {len(pending) - processed} stay pending", flush=True)
                     break
                 res = {"status": "failed", "reason": f"exception:{_msg.splitlines()[0][:120]}", "url": url}
