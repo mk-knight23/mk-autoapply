@@ -64,7 +64,15 @@ def _matches_role_term(title_low: str, term: str) -> bool:
         return False
     if len(clean) <= 4 and clean.isalpha():
         return bool(re.search(rf"\b{re.escape(clean)}\b", title_low))
-    return clean in title_low or all(tok in title_low for tok in clean.split() if len(tok) > 2)
+    if clean in title_low:
+        return True
+    tokens = [tok for tok in clean.split() if len(tok) >= 2]
+    if not tokens:
+        return False
+    return all(
+        (bool(re.search(rf"\b{re.escape(tok)}\b", title_low)) if len(tok) <= 3 else tok in title_low)
+        for tok in tokens
+    )
 
 
 def matches_candidate_preferences(

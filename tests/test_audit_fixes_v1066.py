@@ -1,0 +1,95 @@
+"""Regression tests for repository-wide minute bugs resolved in v1.0.66."""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from core.candidates.discovery_store import _matches_role_term
+from core.common import company_guard as cg
+from core.common import failure_taxonomy as ft
+from core.common import form_filler as ff
+from core.direct import generic as dg
+from core.forms.classifier import classify_field
+from core.platforms.aggregator.driver import normalise
+from core.platforms.ats import human_gate as hg
+from core.profile.payload import _is_legacy_owner, build_payload
+from core.verification import reservations as rsv
+
+
+class AuditFixesV1066Tests(unittest.TestCase):
+    def test_legacy_owner_respects_is_owner_when_resumes_dir_injected(self) -> None:
+        prof = {"candidateId": "MK-0001", "isOwner": True, "resumesDir": "/tmp/resumes", "willingToRelocate": False}
+        self.assertTrue(_is_legacy_owner(prof))
+        payload = build_payload(prof, {})
+        self.assertEqual(payload["country"], "India")
+        self.assertFalse(payload["relocate_ok"])
+
+    def test_gh_src_not_treated_as_requisition_id_and_view_job_not_company_slug(self) -> None:
+        toks = cg.requisition_tokens("https://boards.greenhouse.io/acme/jobs/123456?gh_src=Indeed")
+        self.assertNotIn("req:indeed", toks)
+        self.assertEqual(cg.company_identifiers("", "https://my.greenhouse.io/view_job?job_id=1"), set())
+        self.assertEqual(cg.company_identifiers("", "https://apply.workable.com/j/ABC123"), set())
+
+    def test_option_matches_no_never_matches_yes_i_require_sponsorship(self) -> None:
+        self.assertFalse(ff._option_matches("Yes, I require sponsorship", "no"))
+        self.assertTrue(ff._option_matches("No, I do not require sponsorship", "no"))
+
+    def test_blocked_not_misclassified_as_ambiguous_submission(self) -> None:
+        cause = ft.classify_outcome("blocked", "captcha_wall")
+        self.assertNotEqual(cause.code, "ambiguous_submission")
+
+    def test_reservations_allow_duplicate_and_expired_from_active_states(self) -> None:
+        self.assertIn(rsv.DUPLICATE, rsv._ALLOWED[rsv.RESERVED])
+        self.assertIn(rsv.DUPLICATE, rsv._ALLOWED[rsv.FORM_OPENED])
+        self.assertIn(rsv.EXPIRED, rsv._ALLOWED[rsv.FORM_COMPLETED])
+
+    def test_semantic_classifier_handles_snake_camel_and_date_labels(self) -> None:
+        self.assertEqual(classify_field({"html_id": "email_address", "field_type": "text"}).canonical_key, "email")
+        self.assertEqual(classify_field({"name_attr": "phoneNumber", "field_type": "text"}).canonical_key, "phone")
+        self.assertEqual(classify_field({"label": "LinkedIn URL", "field_type": "url"}).canonical_key, "linkedin")
+
+    def test_discovery_store_keeps_ai_ml_tokens(self) -> None:
+        self.assertFalse(_matches_role_term("mechanical engineer", "AI Engineer"))
+        self.assertTrue(_matches_role_term("senior ai engineer", "AI Engineer"))
+        self.assertFalse(_matches_role_term("pastry chef", "AI ML"))
+
+    def test_aggregator_normalise_preserves_query_job_ids(self) -> None:
+        a = normalise("simplyhired", {"title": "AI", "url": "https://www.simplyhired.com/viewjob?jk=abc111"}, "US")
+        b = normalise("simplyhired", {"title": "ML", "url": "https://www.simplyhired.com/viewjob?jk=xyz222"}, "US")
+        self.assertNotEqual(a["job_id"], b["job_id"])
+        self.assertTrue(a["job_id"].endswith("abc111"))
+
+    def test_direct_generic_submit_selectors_exclude_entry_ctas(self) -> None:
+        joined = "\n".join(dg._SUBMIT_SELECTORS).lower()
+        self.assertNotIn("apply now", joined)
+        self.assertNotIn("apply for this job", joined)
+
+    def test_human_gate_resolved_uncertain_submission_does_not_resubmit(self) -> None:
+        res = {"status": "submission_unknown", "reason": "greenhouse_no_confirmation", "url": "https://example.com/job"}
+        with patch.dict("os.environ", {"MK_NONBLOCKING_INTERVENTION": "0"}), \
+             patch("core.common.human_intervention.request_intervention", return_value={"id": "INT-1"}), \
+             patch("core.common.human_intervention.wait_for_resolution", return_value="resolved"), \
+             patch("core.common.human_intervention.get", return_value={"id": "INT-1", "resolution": "confirmed"}), \
+             patch("core.platforms.ats.human_resume.resume_submission") as mock_resume:
+            out = hg.handle_result(
+                res,
+                page=object(),
+                company="Acme",
+                job_title="AI",
+                job_url="https://example.com/job",
+                family="greenhouse",
+            )
+        mock_resume.assert_not_called()
+        self.assertEqual(out["status"], "submitted")
+        self.assertEqual(out["human_intervention_id"], "INT-1")
+
+
+if __name__ == "__main__":
+    unittest.main()

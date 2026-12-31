@@ -133,7 +133,7 @@ def apply_to_job(
         )
         for href in ext_links or []:
             ats_kind = classify_ats(href)
-            if ats_kind in {"greenhouse", "lever", "ashby", "workable"}:
+            if ats_kind in {"greenhouse", "lever", "ashby", "workable", "recruitee", "teamtailor", "smartrecruiters"}:
                 record_overflow_url("dice", title, company, href, queue_path=ats_queue)
                 return {"status": "skipped", "reason": f"offsite_{ats_kind}_captured", "url": href}
     except Exception:
@@ -145,8 +145,35 @@ def apply_to_job(
     if not apply_btn.count() or not apply_btn.is_visible():
         return {"status": "skipped", "reason": "no_apply_button", "url": job_url}
 
+    ctx = page.context
+    pages_before = list(ctx.pages)
     apply_btn.click()
     page.wait_for_timeout(1800)
+
+    _new_pages = [p for p in ctx.pages if p not in pages_before]
+    if _new_pages:
+        new_tab = _new_pages[-1]
+        try:
+            new_tab.wait_for_load_state("domcontentloaded", timeout=5000)
+        except Exception:
+            pass
+        new_url = new_tab.url or ""
+        try:
+            from core.common.tab_registration import adopt_page, release_driver_page, tab_id_for_page
+
+            adopt_page(new_tab, kind="popup", platform="dice", parent_tab_id=tab_id_for_page(page))
+            release_driver_page(new_tab, final_state="COMPLETED", reason="dice_popup_captured")
+        except Exception:
+            pass
+        try:
+            new_tab.close()
+        except Exception:
+            pass
+        ats_kind = classify_ats(new_url)
+        if ats_kind in {"greenhouse", "lever", "ashby", "workable", "recruitee", "teamtailor", "smartrecruiters"}:
+            record_overflow_url("dice", title, company, new_url, queue_path=ats_queue)
+            return {"status": "skipped", "reason": f"offsite_{ats_kind}_captured", "url": new_url}
+        return {"status": "skipped", "reason": "external_redirect", "url": new_url}
 
     cur_url = page.url or ""
     if "/dashboard/login" in cur_url.lower():
@@ -156,7 +183,7 @@ def apply_to_job(
         return {"status": "blocked", "reason": "captcha_challenge", "url": cur_url}
 
     ats_kind = classify_ats(cur_url)
-    if ats_kind in {"greenhouse", "lever", "ashby", "workable"}:
+    if ats_kind in {"greenhouse", "lever", "ashby", "workable", "recruitee", "teamtailor", "smartrecruiters"}:
         record_overflow_url("dice", title, company, cur_url, queue_path=ats_queue)
         return {"status": "skipped", "reason": f"offsite_{ats_kind}_captured", "url": cur_url}
 

@@ -174,6 +174,8 @@ def apply_direct_job(
     res: dict[str, Any]
     if cfg.get("enable_ats_detection", True):
         ats = str(target.get("ats") or ats)
+    if ats == "mygreenhouse":
+        ats = "greenhouse"
     driver = _drivers(drivers).get(ats) if is_supported_ats(ats) else None
     if driver is not None:
         try:

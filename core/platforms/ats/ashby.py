@@ -195,6 +195,11 @@ def _select_known_city(page: Page, answers: dict[str, str], profile: dict[str, A
     field = page.locator('[data-field-path="_systemfield_location"] input[role=combobox]:visible')
     if not field.count():
         return True
+    try:
+        if field.count() == 1 and (field.input_value() or "").strip():
+            return True
+    except PlaywrightError:
+        pass
     city = str(answers.get("City") or answers.get("City*") or answers.get("Current location")
                or profile.get("city") or "").split(",")[0].strip()
     country = str(profile.get("country") or answers.get("Country") or "").strip()
@@ -398,9 +403,13 @@ def _apply_to_job_impl(
     company: str = "",
 ) -> dict[str, Any]:
     """Navigate to an Ashby application page, fill fields, and submit if send=True."""
+    from urllib.parse import urlsplit, urlunsplit
+
     target_url = job_url.strip()
-    if "/application" not in target_url and not target_url.endswith("/"):
-        target_url = f"{target_url.rstrip('/')}/application"
+    parts = urlsplit(target_url)
+    path = parts.path or ""
+    if "/application" not in path and not path.endswith("/"):
+        target_url = urlunsplit((parts.scheme, parts.netloc, f"{path.rstrip('/')}/application", parts.query, parts.fragment))
 
     goto_with_retry(page, target_url)
     try:

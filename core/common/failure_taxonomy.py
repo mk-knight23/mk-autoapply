@@ -302,8 +302,8 @@ def classify_outcome(status: str, reason: str = "") -> Cause:
     if status_norm == "dry_run":
         return _COMPILED[1][1]
 
-    # A submitted-adjacent status is always ambiguous, whatever the reason says.
-    if status_norm in {"submission_unknown", "needs_review", "blocked"}:
+    # Post-submit ambiguous states always require reconciliation before retry.
+    if status_norm in {"submission_unknown", "needs_review"}:
         return _COMPILED[2][1]
 
     haystack = f"{status_norm} {reason_norm}".strip()

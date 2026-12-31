@@ -1250,7 +1250,7 @@ def _option_matches(opt_txt: str, ans_low: str) -> bool:
         or ("sponsor" in ans_low and ("sponsor" in opt_txt or "visa" in opt_txt or opt_txt == "other"))
         or ("bachelor" in ans_low and (("bachelor" in opt_txt) or ("college degree" in opt_txt) or ("undergraduate" in opt_txt)))
         or ("college degree" in ans_low and "bachelor" in opt_txt)
-        or (first_word == "no" and any(p in opt_txt for p in ("do not", "don't", "decline", "prefer not", "i am not", "not a", "not authorized", "require", "sponsorship", "none of the above")))
+        or (first_word == "no" and any(p in opt_txt for p in ("do not", "don't", "decline", "prefer not", "i am not", "not a", "not authorized", "none of the above")))
         or (first_word == "yes" and (opt_txt.strip() == "ja" or any(p in opt_txt for p in ("i agree", "agree", "acknowledge", "accept", "consent", "open to relocat", "willing to relocat", "stimme zu", "einverstanden"))))
         or (ans_low == "asian" and any(p in opt_txt for p in ("asian", "decline", "prefer not", "do not wish", "not to disclose")))
         or (ans_low == "3" and (re.search(r"\b3\b", opt_txt) is not None or any(r in opt_txt for r in ("2-4", "2 - 4", "2 to 4", "3-4", "3 - 4", "3 to 4", "3-5", "3 - 5", "3 to 5", "1-3", "1 - 3", "1 to 3", "3+", "4 years", "2+ years"))))
@@ -1262,7 +1262,7 @@ _EMPTY_REQUIRED_JS = """() => {
   const vis = (el) => !!(el && el.getClientRects().length > 0);
   const labelFor = (el) => {
     let t = '';
-    if (el.id) { const l = document.querySelector(`label[for="${el.id}"]`); if (l) t = l.innerText || ''; }
+    if (el.id) { const l = document.querySelector(`label[for="${CSS.escape(el.id)}"]`); if (l) t = l.innerText || ''; }
     if (!t) {
       const ids = el.getAttribute('aria-labelledby') || '';
       t = ids.split(/\\s+/).map(i => (document.getElementById(i) || {}).innerText || '').join(' ').trim();
@@ -1902,8 +1902,19 @@ def _fill_form_fields_impl(
                 try:
                     verified = safe_fill_text(field, fill_val, page)
                     # A text input may be a searchable select: typing only filters,
-                    # so the matching option still has to be chosen.
-                    if len(fill_val) <= 30:
+                    # so the matching option still has to be chosen. Only invoke when the
+                    # input did not stick or advertises combobox/autocomplete semantics.
+                    _is_auto = (
+                        not verified
+                        or _role == "combobox"
+                        or bool(
+                            _attr(field, "aria-autocomplete", 800)
+                            or _attr(field, "aria-controls", 800)
+                            or _attr(field, "aria-owns", 800)
+                            or _attr(field, "aria-haspopup", 800)
+                        )
+                    )
+                    if _is_auto and len(fill_val) <= 30:
                         if _commit_dropdown_choice(page, root, fill_val):
                             verified = True
                     if verified:
@@ -2316,12 +2327,20 @@ def _fill_form_fields_impl(
             clicked = bool(
                 grp.evaluate(
                     """(el, targets) => {
-                      const hit = (txt) => txt && targets.some(t => t === 'male' ? /\\b(male|man)\\b/i.test(txt) : (txt === t || txt.startsWith(t + ' ') || txt.includes(t)));
+                      const esc = (s) => s.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');
+                      const hit = (txt) => txt && targets.some(t => {
+                        if (t === 'male') return /\\b(male|man)\\b/i.test(txt);
+                        if (txt === t || txt.startsWith(t + ' ')) return true;
+                        if (t.length <= 4) return new RegExp('\\\\b' + esc(t) + '\\\\b', 'i').test(txt);
+                        return txt.includes(t);
+                      });
                       for (const r of el.querySelectorAll('[role="radio"], input[type="radio"]')) {
                         const lid = r.getAttribute('aria-labelledby');
                         const le = lid ? document.getElementById(lid) : null;
-                        const forEl = r.id ? document.querySelector(`label[for="${r.id}"]`) : null;
-                        const txt = (le?.innerText || forEl?.innerText || r.getAttribute('aria-label') || r.closest('label')?.innerText || r.closest('div')?.parentElement?.innerText || '').trim().toLowerCase();
+                        const forEl = r.id ? document.querySelector(`label[for="${CSS.escape(r.id)}"]`) : null;
+                        const wrap = r.closest('div')?.parentElement;
+                        const singleWrap = (wrap && wrap.querySelectorAll('[role="radio"], input[type="radio"]').length === 1) ? wrap : null;
+                        const txt = (le?.innerText || forEl?.innerText || r.getAttribute('aria-label') || r.closest('label')?.innerText || singleWrap?.innerText || '').trim().toLowerCase();
                         if (hit(txt)) {
                           r.click();
                           if (r.tagName === 'INPUT' && !r.checked) {

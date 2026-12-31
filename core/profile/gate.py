@@ -30,13 +30,16 @@ def _read_status(path: Path | str = STATUS_PATH) -> dict[str, Any]:
 
 
 def record_status(status: ProfileStatus, path: Path | str = STATUS_PATH) -> None:
-    """Persist one platform's profile status (atomic-ish read-modify-write under a lock)."""
-    with _LOCK:
-        data = _read_status(path)
+    """Persist one platform's profile status (process- and thread-safe read-modify-write)."""
+    import os
+    from core.common.filelock import locked_path
+
+    p = Path(path)
+    with _LOCK, locked_path(p):
+        data = _read_status(p)
         data[status.platform] = status.to_dict()
-        p = Path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
-        tmp = p.with_suffix(p.suffix + ".tmp")
+        tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
         tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
         tmp.replace(p)
 
@@ -131,7 +134,11 @@ def ensure_platform_profile(
                 st.notes.append("populate disabled (verify-only)")
     except Exception as exc:  # never crash a run because of the profile gate
         st = ProfileStatus(platform, "error", notes=[f"profile check failed: {str(exc)[:160]}"])
-    st.fingerprint = fp
+        needs_populate = False
+    if st.status in ("ready", "not_applicable") and (not facts_changed or st.saved or (send and not needs_populate)):
+        st.fingerprint = fp
+    else:
+        st.fingerprint = str(prev.get("fingerprint") or "")
     record_status(st, path=status_path)
     return st
 

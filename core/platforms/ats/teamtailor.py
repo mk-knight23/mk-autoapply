@@ -107,7 +107,7 @@ def _fill_teamtailor_dropdowns(
         if not ans:
             record_unknown(label_text, answer_bank, path=answers_path)
             continue
-        btn = page.locator(f"#{btn_id}").first
+        btn = page.locator(f'[id="{btn_id}"]').first
         if not btn.count() or not btn.is_visible():
             continue
         try:

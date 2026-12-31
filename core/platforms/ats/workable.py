@@ -71,9 +71,14 @@ def apply_to_job(
     company: str = "",
 ) -> dict[str, Any]:
     """Navigate to a Workable application form, fill fields, and submit if send=True."""
+    from urllib.parse import urlsplit, urlunsplit
+
     target_url = job_url.strip()
-    if "/j/" in target_url and not target_url.rstrip("/").endswith("/apply"):
-        target_url = f"{target_url.rstrip('/')}/apply/"
+    if "/j/" in target_url:
+        parts = urlsplit(target_url)
+        path = parts.path or ""
+        if not path.rstrip("/").endswith("/apply"):
+            target_url = urlunsplit((parts.scheme, parts.netloc, f"{path.rstrip('/')}/apply/", parts.query, parts.fragment))
 
     goto_with_retry(page, target_url)
     try:

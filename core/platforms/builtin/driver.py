@@ -116,7 +116,7 @@ def apply_to_job(
         hrefs = page.evaluate("""() => Array.from(document.querySelectorAll('a[href]')).map(a => a.href || '')""")
         for href in hrefs or []:
             ats_kind = classify_ats(href)
-            if ats_kind in {"greenhouse", "lever", "ashby", "workable"}:
+            if ats_kind in {"greenhouse", "lever", "ashby", "workable", "recruitee", "teamtailor", "smartrecruiters"}:
                 record_overflow_url("builtin", title, company, href, queue_path=ats_queue)
                 return {"status": "skipped", "reason": f"offsite_{ats_kind}_captured", "url": href}
     except Exception:
@@ -141,11 +141,19 @@ def apply_to_job(
     _new_pages = [p for p in ctx.pages if p not in pages_before]
     if _new_pages:
         new_tab = _new_pages[-1]
+        try:
+            new_tab.wait_for_load_state("domcontentloaded", timeout=5000)
+        except Exception:
+            pass
         new_url = new_tab.url or ""
         try:
-            from core.common.tab_registration import adopt_page, tab_id_for_page
+            from core.common.tab_registration import adopt_page, release_driver_page, tab_id_for_page
 
             adopt_page(new_tab, kind="popup", platform="builtin", parent_tab_id=tab_id_for_page(page))
+        except Exception:
+            pass
+        try:
+            release_driver_page(new_tab, final_state="COMPLETED", reason="builtin_popup_captured")
         except Exception:
             pass
         try:
@@ -153,10 +161,16 @@ def apply_to_job(
         except Exception:
             pass
         ats_kind = classify_ats(new_url)
-        if ats_kind in {"greenhouse", "lever", "ashby", "workable"}:
+        if ats_kind in {"greenhouse", "lever", "ashby", "workable", "recruitee", "teamtailor", "smartrecruiters"}:
             record_overflow_url("builtin", title, company, new_url, queue_path=ats_queue)
             return {"status": "skipped", "reason": f"offsite_{ats_kind}_captured", "url": new_url}
         return {"status": "skipped", "reason": "external_redirect", "url": new_url}
+
+    same_url = page.url or ""
+    same_ats = classify_ats(same_url)
+    if same_ats in {"greenhouse", "lever", "ashby", "workable", "recruitee", "teamtailor", "smartrecruiters"}:
+        record_overflow_url("builtin", title, company, same_url, queue_path=ats_queue)
+        return {"status": "skipped", "reason": f"offsite_{same_ats}_captured", "url": same_url}
 
     ok, filled, skip_reason = fill_form_fields(
         page,

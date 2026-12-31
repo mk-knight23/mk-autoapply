@@ -409,12 +409,14 @@ def apply_to_job(
         except PlaywrightError:
             pass
 
+    from core.common.form_filler import _clean_phone
+
     # Fill classic Greenhouse IDs if present on classic boards
     classic_pairs = [
         ("#first_name", str(profile.get("firstName") or "")),
         ("#last_name", str(profile.get("lastName") or "")),
         ("#email", str(profile.get("email") or "")),
-        ("#phone", str(profile.get("phone") or "")),
+        ("#phone", _clean_phone(str(profile.get("phone") or ""))),
     ]
     for selector, value in classic_pairs:
         if not value:
@@ -429,14 +431,14 @@ def apply_to_job(
             logger.debug("Classic Greenhouse field %s skipped: %s", selector, type(exc).__name__)
 
     resume_path = select_resume_for_job(title, profile)
-    file_input = root.locator('input[type="file"]').first
+    file_input = root.locator('input#resume, input[type="file"][name*="resume" i]').first
     if resume_path and Path(resume_path).exists() and file_input.count():
         try:
-            file_input.set_input_files(str(Path(resume_path).resolve()))
-            page.wait_for_timeout(500)
+            if not file_input.evaluate("el => Boolean(el.files && el.files.length)"):
+                file_input.set_input_files(str(Path(resume_path).resolve()))
+                page.wait_for_timeout(500)
         except (PlaywrightError, OSError) as exc:
-            logger.warning("Greenhouse resume upload failed (%s)", type(exc).__name__)
-            return {"status": "failed", "reason": "resume_upload_failed", "url": job_url}
+            logger.debug("Classic Greenhouse #resume upload skipped: %s", type(exc).__name__)
 
     ok, filled, skip_reason = fill_form_fields(
         root,

@@ -178,10 +178,12 @@ def classify_api_result(resp: dict[str, Any]) -> tuple[str, str]:
     if not isinstance(payload, dict) or not isinstance(code, int) or not code:
         return unknown
     msg = str(payload.get("message") or "").strip().casefold().rstrip(".")
-    if code != 200:
-        return ("skipped", f"naukrigulf_api_{code}") if 400 <= code < 500 else unknown
     if "already applied" in msg:
         return "skipped", "already_applied"
+    if code in (401, 403):
+        return "blocked", f"naukrigulf_login_required_{code}"
+    if code != 200:
+        return ("skipped", f"naukrigulf_api_{code}") if 400 <= code < 500 else unknown
     if payload.get("status") != 200:
         return unknown
     if payload.get("cqData") or payload.get("layerData") not in (None, False, {}, ""):

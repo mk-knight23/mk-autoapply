@@ -70,7 +70,7 @@ def find_existing_runner_pids(root: Path | str | None = None) -> list[tuple[int,
     except (OSError, subprocess.SubprocessError):
         return []
     markers = ("scripts/run.py", "ats_family_worker.py", "portal_batch.py",
-               "orchestration.supervisor")
+               "orchestration.supervisor", "supervise.py")
     me = os.getpid()
     found: list[tuple[int, str]] = []
     for line in out.splitlines():
@@ -160,7 +160,10 @@ class Supervisor:
         if workers is None:
             try:
                 import yaml
-                cfg = yaml.safe_load(Path(config_path).read_text(encoding="utf-8")) or {}
+                cfg_file = Path(config_path)
+                if not cfg_file.is_absolute():
+                    cfg_file = self.root / cfg_file
+                cfg = yaml.safe_load(cfg_file.read_text(encoding="utf-8")) or {}
             except Exception:
                 cfg = {}
             workers = build_workers(cfg, candidate=candidate, config_path=config_path,
@@ -168,6 +171,7 @@ class Supervisor:
         for spec in workers:
             self.handles[spec.id] = WorkerHandle(spec, self.workers_dir / f"{spec.id}.log")
         self._apply_order = ordered_apply_workers(list(workers), self.execution.apply_priority)
+        self._started_at: float | None = None
         self._last_reconcile_at = 0.0
         self._stop_requested_at: float | None = None
         self._done = False
@@ -455,18 +459,19 @@ class Supervisor:
         self._last_browser_check = now
         if not any(h.spec.uses_browser and h.spec.supported for h in self.handles.values()):
             return
+        from core.common.browser import resolve_cdp_port
+        port = resolve_cdp_port() or 9222
         for _probe in range(3):
             try:
                 import urllib.request
-                with urllib.request.urlopen("http://127.0.0.1:9222/json/version", timeout=3.0) as resp:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=3.0) as resp:
                     resp.read()
                 return
             except Exception:
                 time.sleep(0.8)
         self.printer("[orchestrator] Chrome CDP down — relaunching persistent browser")
         try:
-            from core.common.browser import ensure_chrome_open, _ensure_page_target, resolve_cdp_port
-            port = resolve_cdp_port() or 9222
+            from core.common.browser import ensure_chrome_open, _ensure_page_target
             ensure_chrome_open(profile_dir=str(self.root / "user_data"), port=port)
             _ensure_page_target(port)
             self.printer(f"[orchestrator] Chrome relaunched on CDP {port}")
@@ -603,7 +608,7 @@ class Supervisor:
             )
             if not allowed:
                 continue
-            if self.execution.per_origin_submission_concurrency >= 1 and origin in occupied_origins:
+            if self.execution.per_origin_submission_concurrency == 1 and origin in occupied_origins:
                 continue
             if self.execution.per_origin_submission_concurrency > 1:
                 same_origin = sum(1 for h in active if self._origin_of(h.spec) == origin)

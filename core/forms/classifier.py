@@ -107,18 +107,21 @@ def classify_field(element: Any) -> Classification:
         key, conf = _AUTOCOMPLETE_HINTS[autocomplete]
         return _finalize(key, conf, f"autocomplete:{autocomplete}")
     ftype = _norm(get("field_type")).lower()
+    if ftype in _TYPE_HINTS and _TYPE_HINTS[ftype][0] != "custom_question":
+        key, conf = _TYPE_HINTS[ftype]
+        return _finalize(key, conf, f"type:{ftype}")
+    raw_haystack = " | ".join([_norm(get("label")), _norm(get("name")), _norm(get("placeholder")), _norm(get("html_id")), _norm(get("name_attr"))])
+    haystack = re.sub(r"([a-z])([A-Z])", r"\1 \2", raw_haystack.replace("_", " "))
+    if haystack.strip(" |"):
+        for key, pattern, conf in _RULES:
+            m = pattern.search(haystack)
+            if m:
+                return _finalize(key, conf, f"label:{m.group(0).lower()}")
     if ftype in _TYPE_HINTS:
         key, conf = _TYPE_HINTS[ftype]
-        if key == "custom_question":
-            return _finalize(key, conf, f"type:{ftype}")
         return _finalize(key, conf, f"type:{ftype}")
-    haystack = " | ".join([_norm(get("label")), _norm(get("name")), _norm(get("placeholder")), _norm(get("html_id")), _norm(get("name_attr"))])
     if not haystack.strip(" |"):
         return _finalize("custom_question", 0.0, "no_signal")
-    for key, pattern, conf in _RULES:
-        m = pattern.search(haystack)
-        if m:
-            return _finalize(key, conf, f"label:{m.group(0).lower()}")
     return _finalize("custom_question", 0.2, "unmatched")
 
 

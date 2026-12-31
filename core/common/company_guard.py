@@ -127,7 +127,7 @@ _TRACKING_PARAMS = {
     "ref", "referrer", "source", "trk", "trackingid", "clickid", "gclid", "fbclid",
     "lever-source", "lever-origin", "src",
 }
-_REQ_PARAMS = {"gh_jid", "gh_src", "jobid", "job_id", "jid", "ashby_job_id", "lever_id", "reqid", "requisitionid"}
+_REQ_PARAMS = {"gh_jid", "jobid", "job_id", "jid", "ashby_job_id", "lever_id", "reqid", "requisitionid"}
 _UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _NUMERIC_JOB_PATH_RE = re.compile(r"/(?:jobs?|positions?|openings?)/(?:[a-z0-9-]+/)?(\d{4,})(?:[-/]|$)")
 
@@ -249,7 +249,11 @@ def company_identifiers(company: str = "", url: str = "", company_domain: str = 
         if any(h in host for h in _ATS_PATH_SLUG_HOSTS):
             if "greenhouse.io" in host and segs and segs[0] == "embed":
                 slug = (query.get("for") or [""])[0]
-            elif segs and segs[0] not in ("embed", "job-boards", "boards", "jobs", "careers"):
+            elif (
+                host != "my.greenhouse.io"
+                and segs
+                and segs[0] not in ("embed", "job-boards", "boards", "jobs", "careers", "view_job", "j", "oneclick-ui", "v1")
+            ):
                 slug = segs[0]
         elif any(h in host for h in _ATS_SUBDOMAIN_SLUG_HOSTS):
             prefix = host.split(".")[0]

@@ -191,6 +191,15 @@ def apply_via_portal(
 
     # The handoff can be a new tab or an in-place navigation.
     target = _await_apply_tab(page, timeout_s=15, preexisting_pages=preexisting_pages)
+    if target is page:
+        for cand_p in reversed(list(page.context.pages)):
+            if cand_p not in preexisting_pages:
+                try:
+                    if (cand_p.url or "").startswith("http"):
+                        target = cand_p
+                        break
+                except Exception:
+                    pass
     if target is not None and target is not page:
         try:
             from core.common.tab_registration import adopt_page, tab_id_for_page
@@ -206,7 +215,7 @@ def apply_via_portal(
         try:
             cand = str(target.url or "").strip()
             cand_host = (urlsplit(cand).hostname or "").lower()
-            if cand.startswith("http") and "simplyhired" not in cand_host:
+            if cand.startswith("http") and "simplyhired" not in cand_host and "glassdoor" not in cand_host:
                 offsite_url = cand
         except Exception:
             offsite_url = ""

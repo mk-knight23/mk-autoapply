@@ -707,6 +707,7 @@ def run_simplyhired_batch(
     target_sent: int | None = None,
     send: bool = False,
     data_dir: str | None = None,
+    config_path: str = "config.yaml",
 ) -> None:
     """Run SimplyHired discovery into candidate queues and candidate-scoped portal_batch."""
     from core.runner.simplyhired import run_country_batches
@@ -728,6 +729,7 @@ def run_simplyhired_batch(
         target=int(target_sent or 100),
         send=send,
         data_dir=data_dir,
+        config=config_path,
         root=Path(__file__).resolve().parent.parent.parent,
     )
 

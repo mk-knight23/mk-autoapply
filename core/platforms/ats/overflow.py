@@ -119,6 +119,8 @@ def apply_overflow_item(
     """Route a supported Greenhouse, Lever, Ashby, or Workable overflow item to its ATS driver."""
     url = str(item.get("url") or "").strip()
     ats_type = str(item.get("ats") or classify_ats(url))
+    if ats_type == "mygreenhouse":
+        ats_type = "greenhouse"
     if ats_type == "other" and "gh_jid=" in url.lower():
         ats_type = "greenhouse"
     title = str(item.get("title") or "")
@@ -156,6 +158,23 @@ def apply_overflow_item(
                     answers_path=answers_path,
                 )
                 if direct_res.get("status") not in ("skipped",) or not str(direct_res.get("reason", "")).startswith("unsupported_ats_"):
+                    if send:
+                        try:
+                            from core.platforms.ats.human_gate import handle_result
+
+                            direct_res = handle_result(
+                                direct_res,
+                                page=page,
+                                company=company,
+                                job_title=title,
+                                job_url=url,
+                                family=ats_type,
+                                item={**item, "id": str(item.get("id") or "")},
+                                driver=None,
+                                retry_call=None,
+                            )
+                        except Exception:
+                            pass
                     _finish_reservation(candidate_id, job_key, direct_res)
                     return direct_res
             except Exception as exc:

@@ -1,3 +1,23 @@
+## [1.0.66] — 2026-12-31
+
+Repository-wide audit remediation: 25+ reliability, isolation, speed, and routing fixes across engine, ATS drivers, direct career, portals, and orchestration.
+
+- **Core Profile, Q&A & Verification** (`core/profile/payload.py`, `gate.py`, `adapters.py`, `core/common/form_filler.py`, `company_guard.py`, `failure_taxonomy.py`, `retry_policy.py`, `queue_state.py`, `core/verification/reservations.py`, `core/forms/classifier.py`, `core/candidates/discovery_store.py`):
+  - Fixed `_is_legacy_owner` when `CandidateContext` injects `resumesDir` + `isOwner=True`, honored `willingToRelocate`, fixed `resolve_resume` `raw_profile` fallback, and stopped `ensure_platform_profile` from stamping fingerprints on skipped/dry-run/error passes.
+  - Added cross-process `locked_path` file locking in `profile/gate.py` and `queue_state.py`.
+  - Removed `"gh_src"` from `company_guard._REQ_PARAMS` and ignored `my.greenhouse.io`/`view_job`/`/j/`/`oneclick-ui` non-company URL slugs in `company_identifiers`.
+  - Fixed inverted `"no"` match against `"Yes, I require sponsorship"` in `_option_matches`, escaped IDs with `CSS.escape` in `_EMPTY_REQUIRED_JS` & radio lookup, guarded radio parent text fallbacks, and eliminated ~1.4s wasted `ArrowDown` polling on plain text inputs.
+  - Allowed `RESERVED`/`FORM_OPENED`/`FORM_COMPLETED` -> `DUPLICATE` and `EXPIRED` transitions in `reservations.py`; removed `"blocked"` from post-submit `ambiguous_submission` shortcut in `failure_taxonomy.py`; normalized `retry_policy.py` for `unanswered_required_question`; split camelCase/snake_case before `_RULES` in `classifier.py`; fixed `_matches_role_term` so `"ai"`/`"ml"` tokens are never dropped.
+- **ATS Drivers, Direct Career & Portals** (`greenhouse.py`, `ashby.py`, `lever.py`, `workable.py`, `smartrecruiters.py`, `teamtailor.py`, `human_gate.py`, `human_resume.py`, `overflow.py`, `core/direct/generic.py`, `engine.py`, `indeed/driver.py`, `portal_handoff.py`, `aggregator/driver.py`, `builtin/driver.py`, `dice/driver.py`, `naukrigulf/driver.py`):
+  - Removed `"Apply now"` and `"Apply for this job"` entry CTAs from `direct/generic.py:_SUBMIT_SELECTORS`, honored `paused_before_submit`, and treated submit click exceptions & post-submit CAPTCHAs safely (`submission_unknown` / `blocked`).
+  - Normalized `mygreenhouse` -> `greenhouse` in `overflow.py` & `direct/engine.py`; prevented `human_gate` from re-clicking Submit on `uncertain_submission` resolved by owner; added Workable/SmartRecruiters/Teamtailor configs to `human_resume.py`.
+  - Preserved query/fragment parameters when appending `/apply` / `/application` (`ashby.py`, `lever.py`, `workable.py`); cleaned phones across classic Greenhouse prefill & skipped blind `.first` upload override; preserved already-filled Ashby city; passed job title to SmartRecruiters resume selector & checked disabled Next buttons; escaped CSS IDs in Teamtailor.
+  - Fixed `indeed/driver.py` 4s dead sleep on non-handoff steps, relative `urljoin`, `modal_incomplete_before_submit`, and `span:text-is("Applied")` false positives; fixed `aggregator/driver.py` query-param job IDs (`jk`, `jobListingId`); captured new popup tabs in `portal_handoff.py`, `builtin/driver.py`, and `dice/driver.py`; fixed `naukrigulf` `401/403` auth detection.
+- **Orchestration & Runners** (`core/browser/tab_manager.py`, `core/orchestration/supervisor.py`, `core/runner/workers.py`, `scripts/run.py`, `scripts/ops/direct_apply_pass.py`, `tests/test_audit_fixes_v1066.py`):
+  - Fixed `TabManager` CDP close fallback when Playwright `_close_page_object` returns `False` and `list(self._pages)` iteration during `shutdown()`.
+  - Fixed `Supervisor` `_started_at` init, `self.root`-relative `config_path`, `resolve_cdp_port()`, `"supervise.py"` duplicate detection, and `per_origin_submission_concurrency == 1`.
+  - Fixed `NameError` (`candidate_id -> ctx.candidate_id`) in `_run_hiringcafe`, mis-indented `throttle.record_apply()` in `run_ats`, `indeed_regions` dict support, `run_wellfound` candidate overflow queue routing, `--config` forwarding to `run_simplyhired_batch`, multi-platform CLI flag propagation, and `direct_apply_pass.py` default config & candidate queue path.
+
 ## [1.0.65] — 2026-12-31
 
 Recruitee upload & multi-option combobox fixes, expanded React-Select listbox lookup, and permanent Arbeitnow/ATS redirect discovery.

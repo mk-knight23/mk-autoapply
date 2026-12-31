@@ -22,6 +22,8 @@ def _is_legacy_owner(profile: dict[str, Any]) -> bool:
     cid = _s(profile.get("candidateId")).upper()
     if profile.get("isOwner") is False:
         return False
+    if profile.get("isOwner") is True:
+        return not cid or cid == "MK-0001"
     return (not cid or cid == "MK-0001") and not _s(profile.get("resumesDir"))
 
 
@@ -106,7 +108,9 @@ def build_payload(profile: dict[str, Any] | None, answers: dict[str, str] | None
     else:
         remote_ok = "remote" in work_pref
 
-    if "relocateOk" in profile:
+    if "willingToRelocate" in profile:
+        relocate_ok = bool(profile.get("willingToRelocate"))
+    elif "relocateOk" in profile:
         relocate_ok = bool(profile.get("relocateOk"))
     elif is_legacy_owner:
         relocate_ok = True
@@ -155,9 +159,11 @@ def resolve_resume(payload: dict[str, Any], profile: dict[str, Any] | None = Non
     """Return an existing resume file path without falling back to another candidate's file."""
     from core.common.resumes import select_resume_for_job
 
-    profile = profile or {}
-    cid = _s(profile.get("candidateId") or payload.get("candidate_id")).upper()
-    is_legacy_owner = (not cid or cid == "MK-0001") and not _s(profile.get("resumesDir"))
+    profile = profile if profile is not None else (payload.get("raw_profile") or {})
+    is_legacy_owner = _is_legacy_owner(profile) and not _s(payload.get("candidate_id") or "") or (
+        _s(profile.get("candidateId") or payload.get("candidate_id")).upper() == "MK-0001"
+        and _is_legacy_owner(profile)
+    )
     try:
         variant = select_resume_for_job("AI Engineer", profile)
     except Exception:

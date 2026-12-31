@@ -29,8 +29,6 @@ _SUBMIT_SELECTORS = (
     'button:has-text("Send application")',
     'button[type="submit"]',
     'button:has-text("Submit")',
-    'button:has-text("Apply for this job")',
-    'button:has-text("Apply now")',
     'a:has-text("Submit application")',
     'a:has-text("Submit Application")',
     'input[type="submit"]',
@@ -265,10 +263,14 @@ def _apply_generic_form_impl(
         return {"status": "needs_review", "reason": "confirmation_baseline_unavailable", "application_id": "", "url": job_url}
 
     try:
+        from core.common.lifecycle import paused_before_submit
+
+        if paused_before_submit(page):
+            return {"status": "skipped", "reason": "paused_before_submit", "application_id": "", "url": job_url}
         submit_btn.scroll_into_view_if_needed()
         submit_btn.click(timeout=5000)
     except Exception as exc:
-        return {"status": "failed", "reason": f"submit_click_error: {str(exc).splitlines()[0][:140]}", "application_id": "", "url": job_url}
+        return {"status": "submission_unknown", "reason": f"submit_click_error: {str(exc).splitlines()[0][:140]}", "application_id": "", "url": job_url}
 
     body = ""
     path_confirmed = False
@@ -294,7 +296,7 @@ def _apply_generic_form_impl(
     if new_receipts or path_confirmed:
         return {"status": "submitted", "reason": "", "application_id": "", "url": job_url, "confirmation": body.strip()[:200]}
     if is_visible_captcha(page):
-        return {"status": "skipped", "reason": "captcha_after_submit", "application_id": "", "url": job_url}
+        return {"status": "blocked", "reason": "captcha_after_submit", "application_id": "", "url": job_url}
     err_text = _visible_validation_text(page)
     if err_text and re.search(r"(required|invalid|please|must|enter|select|missing)", err_text, re.I):
         return {"status": "needs_review", "reason": f"form_validation_after_submit: {err_text[:80]}", "application_id": "", "url": job_url}

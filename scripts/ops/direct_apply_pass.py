@@ -136,7 +136,7 @@ def _load_queue(path: Path) -> list[dict[str, Any]]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--queue", default="queue/portal_hiringcafe.jsonl")
-    ap.add_argument("--config", default="campaign_parallel.yaml")
+    ap.add_argument("--config", default="config.yaml")
     ap.add_argument("--limit", type=int, default=15)
     ap.add_argument("--send", action="store_true", help="Submit applications (default: dry-run).")
     ap.add_argument("--sleep", type=float, default=2.5, help="Seconds between jobs.")
@@ -153,7 +153,9 @@ def main() -> int:
                          "(no_submit_button / hiringcafe_no_apply_button / hiringcafe_no_external_target).")
     args = ap.parse_args()
 
-    config = yaml.safe_load(Path(args.config).read_text(encoding="utf-8")) or {}
+    cfg_path = Path(args.config)
+    config = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {}
+    config = config or {}
     candidate_id = (args.candidate or os.environ.get("MK_CANDIDATE_ID") or "").strip() or None
     data_dir = Path(args.data_dir) if args.data_dir else None
     stop_file = ROOT / "STOP"
@@ -332,7 +334,8 @@ def main() -> int:
                         else:
                             try:
                                 from core.platforms.ats.overflow import record_overflow_url
-                                record_overflow_url(src_platform, title, company, employer_url)
+                                ov_q = str(ctx.queues_dir / "ats_overflow.jsonl") if ctx is not None else "queue/ats_overflow.jsonl"
+                                record_overflow_url(src_platform, title, company, employer_url, queue_path=ov_q)
                             except Exception:
                                 pass
                             res = apply_direct_job(

@@ -159,6 +159,9 @@ def handle_result(
                 return result
             continue
         if outcome == "resolved":
+            if issue == "uncertain_submission":
+                return {**result, "status": "submitted", "reason": "owner_confirmed_after_submit",
+                        "human_intervention_id": rec["id"]}
             # Owner says DONE: verify the blocker is gone on the live page, then submit.
             try:
                 from core.platforms.ats.human_resume import resume_submission

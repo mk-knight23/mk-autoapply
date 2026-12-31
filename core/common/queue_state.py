@@ -74,13 +74,15 @@ class QueueState:
     @contextmanager
     def batch(self) -> Iterator[QueueState]:
         """Defer disk flushes across a batch of mark_completed() calls, writing atomically on exit."""
-        with _STATE_LOCK:
+        from core.common.filelock import locked_path
+
+        with _STATE_LOCK, locked_path(self.path):
             self._read_disk()
             self._batch_depth += 1
         try:
             yield self
         finally:
-            with _STATE_LOCK:
+            with _STATE_LOCK, locked_path(self.path):
                 self._batch_depth = max(0, self._batch_depth - 1)
                 if self._batch_depth == 0:
                     self._flush_locked()
@@ -93,10 +95,12 @@ class QueueState:
 
     def mark_completed(self, platform: str, job_id: str) -> None:
         """Merge latest disk state, record job_id, and write atomically across parallel runners."""
+        from core.common.filelock import locked_path
+
         jid = str(job_id).strip()
         if not jid:
             return
-        with _STATE_LOCK:
+        with _STATE_LOCK, locked_path(self.path):
             latest = self._read_disk()
             node = latest.setdefault(platform, {"last_index": 0, "completed_ids": []})
             seen = self._completed_sets.setdefault(

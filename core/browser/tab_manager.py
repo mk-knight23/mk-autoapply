@@ -946,11 +946,12 @@ class TabManager:
                 return False
             tid = target_id or str(rec.get("target_id") or "")
             port = int(port or rec.get("port") or self.port or 0)
+            closed_page = False
             if page is not None:
-                self._close_page_object(page)
+                closed_page = self._close_page_object(page)
             elif tab_id in self._pages:
-                self._close_page_object(self._pages.get(tab_id))
-            elif tid and port:
+                closed_page = self._close_page_object(self._pages.get(tab_id))
+            if not closed_page and tid and port:
                 _cdp_close_target(port, tid)
             closed = self._mutate(lambda d: self._mark_closed(d, tab_id, reason, now))
             self._pages.pop(tab_id, None)
@@ -1275,7 +1276,7 @@ class TabManager:
         try:
             owner = _default_owner()
             tabs = self._load().get("tabs") or {}
-            for tid in self._pages:
+            for tid in list(self._pages):
                 rec = tabs.get(tid) or {}
                 if rec.get("owner") == owner and not rec.get("submission_pending") and not rec.get("protected"):
                     if self.close_tab(tid, reason="shutdown"):

@@ -85,7 +85,7 @@ def _fill_smartrecruiters_core_fields(page: Page, profile: dict[str, Any]) -> No
             pass
 
 
-def _upload_smartrecruiters_resume(page: Page, profile: dict[str, Any]) -> bool:
+def _upload_smartrecruiters_resume(page: Page, profile: dict[str, Any], job_title: str = "") -> bool:
     """Attach the selected resume PDF to the Easy-Apply dropzone (the last file input).
 
     oneclick-ui renders a photo/avatar dropzone first and the Resume dropzone after the
@@ -95,7 +95,7 @@ def _upload_smartrecruiters_resume(page: Page, profile: dict[str, Any]) -> bool:
     try:
         from core.common.resumes import select_resume_for_job
 
-        resume_path = select_resume_for_job("", profile)
+        resume_path = select_resume_for_job(job_title, profile)
     except Exception:
         resume_path = ""
     if not resume_path:
@@ -125,12 +125,20 @@ def _advance_smartrecruiters_wizard(page: Page, answer_bank: dict[str, str], pro
     caller still owns the final submit. Custom elements are clicked via JS because
     Playwright actionability hangs on oc-button/spl-button wrappers.
     """
-    for _step in range(4):
+    for _step in range(6):
         if find_visible_submit_button(page, _SMARTRECRUITERS_SUBMIT_SELECTORS) is not None:
             break
         nxt = page.locator('oc-button[data-test="footer-next"], spl-button[data-test="footer-next"]').first
         if not (nxt.count() and nxt.is_visible()):
             break
+        try:
+            inner_chk = nxt.locator("button").first
+            if (nxt.get_attribute("aria-disabled") == "true") or (
+                inner_chk.count() and (inner_chk.is_disabled() or inner_chk.get_attribute("aria-disabled") == "true")
+            ):
+                break
+        except PlaywrightError:
+            pass
         label = (nxt.inner_text() or "").strip().lower()
         if any(tok in label for tok in ("submit", "send application", "apply now")):
             break
@@ -152,7 +160,7 @@ def _advance_smartrecruiters_wizard(page: Page, answer_bank: dict[str, str], pro
         filled += filled2
         if not ok2:
             return filled, False, skip2 or "form_incomplete"
-        _upload_smartrecruiters_resume(page, profile)
+        _upload_smartrecruiters_resume(page, profile, title)
     return filled, True, ""
 
 
@@ -267,7 +275,7 @@ def apply_to_job(
                     page.wait_for_timeout(400)
             except PlaywrightError:
                 pass
-        _upload_smartrecruiters_resume(page, profile)
+        _upload_smartrecruiters_resume(page, profile, title)
         filled, ok2, skip2 = _advance_smartrecruiters_wizard(
             page, answer_bank, profile, answers_path, title, comp, filled
         )

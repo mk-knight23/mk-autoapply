@@ -1096,6 +1096,8 @@ def _already_applied(page: Page) -> bool:
             # The dedicated "already applied" route is unambiguous once it has painted.
             if "applybyapplyablejobid" in url and low.strip():
                 return "already applied" in low or "return to job search" in low
+            if low.strip() and "applybyapplyablejobid" not in url:
+                return False
         except Exception:
             pass
         if time.time() >= deadline:
@@ -1372,8 +1374,10 @@ def _apply_to_job_impl(
             }
         trigger = page.locator(trigger_sel).first
         href = trigger.get_attribute("href") or ""
-        if href:
-            page.goto(href, wait_until="domcontentloaded", timeout=30000)
+        if href and not href.startswith("#"):
+            from urllib.parse import urljoin
+
+            page.goto(urljoin(page.url or market_url, href), wait_until="domcontentloaded", timeout=30000)
         else:
             try:
                 trigger.click(timeout=5000)
@@ -1545,7 +1549,7 @@ def _apply_to_job_impl(
     unavailable = unavailable_posting_reason(page)
     if unavailable:
         return {"status": "skipped", "reason": unavailable, "url": market_url, "company": company}
-    return {"status": "skipped", "reason": "modal_incomplete_after_submit", "url": market_url, "company": company}
+    return {"status": "skipped", "reason": "modal_incomplete_before_submit", "url": market_url, "company": company}
 
 
 def search_jobs(
@@ -1786,7 +1790,7 @@ def apply_from_search_pages(
                         if page.locator("#jobsearch-ViewjobPaneWrapper").count() > 0
                         else page
                     )
-                    if pane.locator('button:has-text("Applied"), span:has-text("Applied")').count() > 0:
+                    if pane.locator('button:has-text("Applied"), button:text-is("Applied"), span:text-is("Applied")').count() > 0:
                         res = {
                             "job_id": jk,
                             "title": title,

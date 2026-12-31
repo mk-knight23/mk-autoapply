@@ -363,7 +363,7 @@ class IndeedProfileAdapter(ProfileAdapter):
             try:
                 fi = page.locator('input[type="file"]').first
                 if fi.count() > 0:
-                    fi.set_input_files(resolve_resume(payload))
+                    fi.set_input_files(resolve_resume(payload, profile=payload.get("raw_profile")))
                     filled.append("resume")
                     page.wait_for_timeout(800)
                 else:

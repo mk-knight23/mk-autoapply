@@ -56,6 +56,18 @@ def _family_config(page: Any, family: str) -> tuple[Any, tuple[str, ...], re.Pat
         from core.platforms.ats import ashby as ab
 
         return page, tuple(ab._ASHBY_SUBMIT_SELECTORS), ab._CONFIRM_RE, "ashby"
+    if "workable.com" in url or fam == "workable":
+        from core.platforms.ats import workable as wk
+
+        return page, tuple(wk._WORKABLE_SUBMIT_SELECTORS), wk._CONFIRM_RE, "workable"
+    if "smartrecruiters.com" in url or fam == "smartrecruiters":
+        from core.platforms.ats import smartrecruiters as sr
+
+        return page, tuple(sr._SMARTRECRUITERS_SUBMIT_SELECTORS), sr._CONFIRM_RE, "smartrecruiters"
+    if "teamtailor.com" in url or fam == "teamtailor":
+        from core.platforms.ats import teamtailor as tt
+
+        return page, tuple(tt._TEAMTAILOR_SUBMIT_SELECTORS), tt._CONFIRM_RE, "teamtailor"
     return page, _GENERIC_SUBMIT_SELECTORS, _GENERIC_CONFIRM_RE, fam or "ats"
 
 

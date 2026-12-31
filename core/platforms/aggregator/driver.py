@@ -16,7 +16,7 @@ import re
 import sys
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote_plus, urlparse
+from urllib.parse import parse_qs, quote_plus, urlparse
 
 if str(Path(__file__).resolve().parent.parent.parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
@@ -154,7 +154,10 @@ def normalise(portal: str, raw: dict[str, Any], country_code: str) -> dict[str, 
         destination = "simplyhired_job_page"
     else:
         destination = "employer_or_ats"
-    job_key = re.sub(r"[^A-Za-z0-9]+", "-", urlparse(url).path).strip("-")[-48:] or url
+    parsed = urlparse(url)
+    qs = parse_qs(parsed.query or "")
+    qid = (qs.get("jk") or qs.get("jobListingId") or qs.get("jobKey") or [""])[0]
+    job_key = (re.sub(r"[^A-Za-z0-9]+", "-", str(qid)).strip("-") or re.sub(r"[^A-Za-z0-9]+", "-", parsed.path).strip("-"))[-48:] or url
     return {
         "source": portal,
         "country": country.code if country else country_code.upper(),

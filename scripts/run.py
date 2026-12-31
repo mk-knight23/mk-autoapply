@@ -72,6 +72,7 @@ def run_wellfound(
     profile: dict[str, Any] | None = None,
     cdp_port: int | None = None,
     stop_file: Path | str | None = None,
+    overflow_queue_path: str = "queue/ats_overflow.jsonl",
 ) -> dict[str, int]:
     """Process Wellfound queue using persistent Chrome or external curl_cffi client."""
     counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0}
@@ -210,7 +211,9 @@ def run_wellfound(
                     modal = wellfound.get_application_modal(page, job_id=job_id, external_client=external_client)
                     offsite_url = str(modal.get("offsite_url") or "")
                     if offsite_url:
-                        added_ov = overflow.record_overflow_url("wellfound", title, modal.get("startup_name") or company, offsite_url)
+                        added_ov = overflow.record_overflow_url(
+                            "wellfound", title, modal.get("startup_name") or company, offsite_url, queue_path=overflow_queue_path
+                        )
                         counts["skipped"] += 1
                         if added_ov:
                             harvested_links += 1
@@ -362,7 +365,7 @@ def run_wellfound(
                     except Exception as _wfd_exc:
                         logger.warning("wellfound direct apply failed (%s): %s", job_id, str(_wfd_exc).splitlines()[0][:120])
                 if offsite_url:
-                    overflow.record_overflow_url("wellfound", title, company, offsite_url)
+                    overflow.record_overflow_url("wellfound", title, company, offsite_url, queue_path=overflow_queue_path)
                 log_application(
                     platform="wellfound",
                     job_id=job_id,
@@ -817,14 +820,19 @@ def run_ats(
                 reactivate_loop_tab(ats_page, owner=os.environ.get("MK_WORKER_ID") or "ats")
             except Exception:
                 pass
+            if status == "submitted":
+                throttle.record_apply()
             if callable(getattr(ats_page, "is_closed", None)) and ats_page.is_closed():
                 try:
-                    ats_page = _ctx.new_page()
+                    from core.common.tab_registration import new_driver_tab
+
+                    ats_page = new_driver_tab(
+                        _ctx, old_page=None, kind="application", platform="ats", origin="ats_reopen"
+                    ) or _ctx.new_page()
                 except Exception:
                     print("[ATS] shared browser closed and reopen failed; halting loop", flush=True)
                     break
-                throttle.record_apply()
-            elif is_ambiguous_outcome(status, reason):
+            if is_ambiguous_outcome(status, reason):
                 # The submit click may already have landed; retrying risks a duplicate
                 # application — exclude permanently until reconciled.
                 state.mark_completed("ats", job_id)
@@ -1129,11 +1137,19 @@ def main() -> int:
     # only the host, search location and legal phrasing change.
     if getattr(args, "region", None):
         cc = str(args.region).strip().upper()
-        entry = next(
-            (e for e in (config.get("indeed_regions") or [])
-             if str(e.get("country") or "").upper() == cc),
-            None,
-        )
+        regions_cfg = config.get("indeed_regions") or []
+        entry = None
+        if isinstance(regions_cfg, dict):
+            raw_entry = regions_cfg.get(cc) or regions_cfg.get(cc.lower())
+            if isinstance(raw_entry, dict):
+                entry = dict(raw_entry)
+                if not entry.get("base_url") and entry.get("subdomain"):
+                    entry["base_url"] = f"https://{entry['subdomain']}.indeed.com"
+        else:
+            entry = next(
+                (e for e in regions_cfg if isinstance(e, dict) and str(e.get("country") or "").upper() == cc),
+                None,
+            )
         if not entry:
             parser_error = f"Unknown region '{args.region}'. Configure it under indeed_regions in config.yaml."
             raise SystemExit(parser_error)
@@ -1266,6 +1282,7 @@ def main() -> int:
                 profile=profile,
                 cdp_port=_port,
                 stop_file=_stop_file,
+                overflow_queue_path=_ats_q,
             )
         )
 
@@ -1412,10 +1429,12 @@ def main() -> int:
             cmd = [
                 sys.executable, "-u", str(apply_script),
                 "--config", str(args.config),
-                "--candidate", str(candidate_id),
+                "--candidate", str(ctx.candidate_id),
                 "--limit", str(int(args.limit or 50)),
                 "--send",
             ]
+            if getattr(args, "data_dir", None):
+                cmd.extend(["--data-dir", str(args.data_dir)])
             _sp.run(cmd, cwd=str(repo_root), check=False)
 
     def _run_simplyhired() -> None:
@@ -1426,6 +1445,7 @@ def main() -> int:
             target_sent=args.target_sent,
             send=args.send,
             data_dir=getattr(args, "data_dir", None),
+            config_path=args.config,
         )
 
     def _run_naukrigulf() -> None:
@@ -1497,13 +1517,22 @@ def main() -> int:
                 cmd.extend(["--ats-family", args.ats_family])  # per-family lock/filter
             if getattr(args, "skip_profile_check", False):
                 cmd.append("--skip-profile-check")
+            if getattr(args, "assisted", False):
+                cmd.append("--assisted")
+            if getattr(args, "region", None):
+                cmd.extend(["--region", str(args.region)])
+            if getattr(args, "allow_disabled_platforms", False):
+                cmd.append("--allow-disabled-platforms")
             if ctx.is_stopped(base_root):
                 break
             proc = subprocess.Popen(cmd, stdout=None, stderr=None, text=True)
             procs.append((name, proc))
+        rc = 0
         for _name, proc in procs:
-            proc.wait()
-        return 0
+            code = proc.wait()
+            if code != 0 and rc == 0:
+                rc = code
+        return rc
 
     print(
         f"\nSummary: submitted={totals['submitted']} "
