@@ -189,13 +189,13 @@ def ensure_chrome_open(
         start_new_session=(sys.platform != "win32"),
     )
 
-    deadline = time.time() + 12.0
+    deadline = time.time() + 30.0
     while time.time() < deadline:
         if is_chrome_running(resolved_port):
             return True
         time.sleep(0.25)
 
-    raise RuntimeError(f"Chrome did not expose CDP port {resolved_port} within 12 seconds.")
+    raise RuntimeError(f"Chrome did not expose CDP port {resolved_port} within 30 seconds.")
 
 
 def _pick_or_open_tab(context: BrowserContext, tab_domain: str | None = None, new_tab: bool = False) -> tuple[Page, bool]:

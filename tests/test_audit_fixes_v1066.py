@@ -122,6 +122,20 @@ class AuditFixesV1066Tests(unittest.TestCase):
             lg.log_application(platform="wellfound", job_id="1", title="AI", company="X", url="https://x", status="skipped", reason="account_cap", csv_path=str(csv_p))
             self.assertTrue((csv_p.parent / "logs" / "platform_limits.json").is_file())
 
+    def test_bamboohr_endash_select_placeholder_skipped_and_iframe_element_ignored(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+        from core.forms import assist
+
+        self.assertEqual(
+            ff._fallback_option_text(["–Select–", "--Select--", "No"], "Have you previously worked here?", {}),
+            "No",
+        )
+        fake_snap = SimpleNamespace(valid=True, elements=[SimpleNamespace(visible=True, enabled=True, tag="input")])
+        iframe_field = MagicMock()
+        iframe_field.evaluate.side_effect = [0, False, "input"]
+        self.assertIsNone(assist.element_for(fake_snap, iframe_field))
+
 
 if __name__ == "__main__":
     unittest.main()

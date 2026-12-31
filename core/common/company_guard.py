@@ -671,43 +671,44 @@ def claim_company(
     if path is None:
         return True
     path.parent.mkdir(parents=True, exist_ok=True)
+    payload_bytes = json.dumps(
+        {
+            "pid": os.getpid(),
+            "owner": owner,
+            "ts": time.time(),
+            "company": normalize_company(company),
+            "title": normalize_title(title),
+            "url": canonical_url(url),
+            "job_id": str(job_id or "").strip(),
+        }
+    ).encode()
     for _attempt in range(2):
+        tmp_path = path.with_name(f".{path.name}.{os.getpid()}.tmp")
         try:
-            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
-        except FileExistsError:
+            tmp_path.write_bytes(payload_bytes)
             try:
-                info = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                info = {}
-            pid = info.get("pid")
-            ts = float(info.get("ts") or 0)
-            if pid == os.getpid():
+                os.link(tmp_path, path)
                 return True
-            if pid and _pid_alive(int(pid)) and (time.time() - ts) < ttl_seconds:
-                return False
+            except FileExistsError:
+                try:
+                    info = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    info = {}
+                pid = info.get("pid")
+                ts = float(info.get("ts") or 0)
+                if pid == os.getpid():
+                    return True
+                if pid and _pid_alive(int(pid)) and (time.time() - ts) < ttl_seconds:
+                    return False
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
+        finally:
             try:
-                path.unlink()
+                tmp_path.unlink(missing_ok=True)
             except OSError:
                 pass
-            continue
-        try:
-            os.write(
-                fd,
-                json.dumps(
-                    {
-                        "pid": os.getpid(),
-                        "owner": owner,
-                        "ts": time.time(),
-                        "company": normalize_company(company),
-                        "title": normalize_title(title),
-                        "url": canonical_url(url),
-                        "job_id": str(job_id or "").strip(),
-                    }
-                ).encode(),
-            )
-        finally:
-            os.close(fd)
-        return True
     return False
 
 

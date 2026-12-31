@@ -1,3 +1,14 @@
+## [1.0.69] — 2027-01-01
+
+Atomic hardlink claim files, Chrome CDP cold-start timeout, BambooHR placeholder filtering, and semantic iframe guard.
+
+- **Atomic Claims & Chrome CDP Launch** (`core/common/company_guard.py`, `core/common/browser.py`):
+  - Eliminated the 0-byte window between `os.open` and `os.write` in `claim_company` by writing full JSON to a PID temp file and claiming via POSIX `os.link`.
+  - Raised cold-boot Chrome CDP readiness wait in `ensure_chrome_open` (`12.0s -> 30.0s`) so restarts expose port `9222` cleanly without false timeouts.
+- **Form Placeholder & Semantic Iframe Safety** (`core/common/form_filler.py`, `core/forms/assist.py`, `tests/test_audit_fixes_v1066.py`):
+  - Filtered leading dashes/spaces before `Select`/`Choose` (`"–Select–"`, `"--Select--"`) in `_fallback_option_text`.
+  - Guarded `assist.element_for` with `window === window.top` so iframe controls cannot collide with top-level semantic snapshot indices.
+
 ## [1.0.68] — 2026-12-31
 
 - Publish separate historical and candidate activity totals, with overlap and unknown outcomes.

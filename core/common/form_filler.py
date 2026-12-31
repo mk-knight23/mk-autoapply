@@ -1387,7 +1387,7 @@ def _fallback_option_text(options: list[str], question: str, profile: dict[str, 
     clean = [o.strip() for o in (options or []) if o and o.strip()]
     non_ph = [
         o for o in clean
-        if not re.match(r"^(select|choose|please|none selected|pick)\b", o.strip(), re.I)
+        if not re.match(r"^[-–—\s]*(?:select|choose|please|none selected|pick)\b", o.strip(), re.I)
         and not re.match(r"^[-–—]+$", o.strip())
     ]
     if not non_ph:

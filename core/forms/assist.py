@@ -92,11 +92,12 @@ def element_for(snapshot: Any, field: Any) -> Any | None:
     if not getattr(el, "visible", True) or not getattr(el, "enabled", True):
         return None
     try:
+        is_top = bool(field.evaluate("el => window === window.top"))
         tag = str(field.evaluate("el => (el.tagName || '').toLowerCase()") or "").lower()
     except Exception:
-        tag = ""
-    if not tag or not getattr(el, "tag", "") or tag != str(el.tag).lower():
-        return None  # DOM shifted or unverifiable since the snapshot was taken
+        return None
+    if not is_top or not tag or not getattr(el, "tag", "") or tag != str(el.tag).lower():
+        return None  # iframe element or DOM shifted since the top-level snapshot was taken
     return el
 
 
