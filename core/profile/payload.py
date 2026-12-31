@@ -18,6 +18,13 @@ def _s(value: Any) -> str:
     return str(value or "").strip()
 
 
+def _is_legacy_owner(profile: dict[str, Any]) -> bool:
+    cid = _s(profile.get("candidateId")).upper()
+    if profile.get("isOwner") is False:
+        return False
+    return (not cid or cid == "MK-0001") and not _s(profile.get("resumesDir"))
+
+
 def default_skills(profile: dict[str, Any], answers: dict[str, str] | None = None) -> list[str]:
     """Return a deduplicated skill list from profile.skills or the bank's language answers."""
     raw = profile.get("skills")
@@ -37,7 +44,7 @@ def default_skills(profile: dict[str, Any], answers: dict[str, str] | None = Non
                     if name and len(name) <= 40:
                         skills.append(name)
 
-    if not skills:
+    if not skills and _is_legacy_owner(profile):
         skills = ["Python", "TypeScript", "JavaScript", "SQL", "FastAPI", "LangGraph", "RAG", "Docker"]
 
     seen: set[str] = set()
@@ -54,13 +61,13 @@ def build_payload(profile: dict[str, Any] | None, answers: dict[str, str] | None
     """Build the canonical profile payload used by every platform adapter."""
     profile = profile or {}
     cid = _s(profile.get("candidateId")).upper()
-    is_legacy_owner = (not cid or cid == "MK-0001") and not _s(profile.get("resumesDir"))
+    is_legacy_owner = _is_legacy_owner(profile)
     first = _s(profile.get("firstName"))
     last = _s(profile.get("lastName"))
     full = _s(profile.get("fullName")) or " ".join(p for p in (first, last) if p)
     headline = _s(profile.get("headline"))
     city = _s(profile.get("city"))
-    country = _s(profile.get("country")) or ("India" if not cid or cid == "MK-0001" else "")
+    country = _s(profile.get("country")) or ("India" if is_legacy_owner else "")
     years = _s(profile.get("yearsOfExperience"))
 
     # Location facts: prefer explicit fields, otherwise compose from city/country.
@@ -74,16 +81,37 @@ def build_payload(profile: dict[str, Any] | None, answers: dict[str, str] | None
     if not bio:
         if headline:
             bio = f"{headline} with {years + ' years of ' if years else ''}experience delivering production software systems."
-        else:
+        elif is_legacy_owner:
             bio = (
                 f"Applied AI & Full-Stack Engineer with {years + ' years' if years else 'hands-on'} "
                 f"experience building LLM applications, agentic workflows and production web systems."
             )
 
-    what_ive_built = _s(profile.get("whatIveBuilt")) or (
-        f"Built systems with {', '.join(default_skills(profile, answers)[:6])}"
-        + (f"; portfolio {_s(profile.get('portfolio') or profile.get('website'))}." if _s(profile.get("portfolio") or profile.get("website")) else ".")
-    )
+    skills_list = default_skills(profile, answers)
+    portfolio_url = _s(profile.get("portfolio") or profile.get("website"))
+    what_ive_built = _s(profile.get("whatIveBuilt"))
+    if not what_ive_built and (skills_list or portfolio_url):
+        parts = []
+        if skills_list:
+            parts.append(f"Built systems with {', '.join(skills_list[:6])}")
+        if portfolio_url:
+            parts.append(f"portfolio {portfolio_url}")
+        what_ive_built = "; ".join(parts) + "."
+
+    work_pref = _s(profile.get("workPreference")).lower()
+    if "remoteOk" in profile:
+        remote_ok = bool(profile.get("remoteOk"))
+    elif is_legacy_owner:
+        remote_ok = True
+    else:
+        remote_ok = "remote" in work_pref
+
+    if "relocateOk" in profile:
+        relocate_ok = bool(profile.get("relocateOk"))
+    elif is_legacy_owner:
+        relocate_ok = True
+    else:
+        relocate_ok = False
 
     resumes_dir = _s(profile.get("resumesDir"))
     default_resume = _s(profile.get("resumePath"))
@@ -93,7 +121,7 @@ def build_payload(profile: dict[str, Any] | None, answers: dict[str, str] | None
         default_resume = "./resume.pdf"
 
     return {
-        "candidate_id": cid or "MK-0001",
+        "candidate_id": cid or ("MK-0001" if is_legacy_owner else ""),
         "first_name": first,
         "last_name": last,
         "full_name": full,
@@ -106,15 +134,15 @@ def build_payload(profile: dict[str, Any] | None, answers: dict[str, str] | None
         "country": country,
         "location": location,
         "preferred_location": _s(profile.get("preferredLocation")) or city or location,
-        "remote_ok": True,
-        "relocate_ok": True,
-        "website": _s(profile.get("website") or profile.get("portfolio")),
+        "remote_ok": remote_ok,
+        "relocate_ok": relocate_ok,
+        "website": portfolio_url,
         "linkedin": _s(profile.get("linkedin")),
         "github": _s(profile.get("github")),
         "twitter": _s(profile.get("twitter")),
         "years_experience": years,
         "roles": [str(r) for r in (profile.get("targetRoles") or profile.get("roles") or []) if str(r).strip()],
-        "skills": default_skills(profile, answers),
+        "skills": skills_list,
         "degree": _s(profile.get("degree")),
         "college": _s(profile.get("college")),
         "graduation_year": _s(profile.get("graduationYear")),

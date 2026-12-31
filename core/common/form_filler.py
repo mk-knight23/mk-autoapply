@@ -370,6 +370,13 @@ def _resolve_field_answer(
         )
     ):
         return "Yes"
+    # A question naming the candidate's current employer ("Have you ever been employed by
+    # Cognizant Technology Solutions?") must be Yes before the blanket employment-history No.
+    _early_co = str(profile.get("currentCompany") or "").strip().lower()
+    if _early_co and re.search(r"\b(?:employed by|worked (?:at|for)|employee (?:of|at)|engage(?:d)? with)\b", low):
+        _early_first = _early_co.split()[0]
+        if _early_co in low or (len(_early_first) >= 4 and _early_first in low):
+            return "Yes"
     if any(
         k in low
         for k in (
@@ -449,17 +456,22 @@ def _resolve_field_answer(
             "reasonable accommodation",
             "require reasonable",
             "accommodations or adjustments",
+            "adjustments or accommodations",
             "accommodation or adjustment",
         )
     ):
         return "No"
-    if re.search(r"have you (?:ever )?(?:worked|been employed|been a contractor) (?:for|at|with)\b", low):
+    if re.search(
+        r"have you (?:ever |previously )?(?:worked|been employed|been a contractor) (?:for|at|by)\b"
+        r"|have you (?:previously )?(?:been employed by|engaged with)\b"
+        r"|have you (?:ever )?been (?:an? )?[\w&|.,'’\- ]{1,60}\bemployee\b",
+        low,
+    ):
         cur_co = str(profile.get("currentCompany") or "").strip().lower()
-        return "Yes" if cur_co and cur_co in low else "No"
-    if re.search(r"have you (?:ever )?been (?:an? )?[\w&|.,'’\- ]{1,60}\bemployee\b", low):
-        cur_co = str(profile.get("currentCompany") or "").strip().lower()
-        return "Yes" if cur_co and cur_co in low else "No"
-    if "referred by" in low and "referral" not in low:
+        first_tok = cur_co.split()[0] if cur_co else ""
+        matched = bool(cur_co) and (cur_co in low or (len(first_tok) >= 4 and first_tok in low))
+        return "Yes" if matched else "No"
+    if any(k in low for k in ("referred by", "were you referred", "referred to this role", "referred to this position", "referred to this job", "did anyone refer", "did a current")) and "referral" not in low.replace("referrals", ""):
         return "No"
     if "high school diploma" in low or "hs diploma" in low or "high school equivalency" in low:
         return "Yes" if str(profile.get("degree") or "").strip() else None
@@ -543,6 +555,16 @@ def _resolve_field_answer(
         and re.search(r"\b(citizen|permanent resident)\b", low)
         and any(c in low for c in _sanctioned)
     ):
+        if _country_low:
+            return "No" if _country_low not in _sanctioned else None
+        return None
+    # "Are you a resident of any of these countries?" (sanctioned-country lists shown as a
+    # checkbox group): the candidate's country is not on those lists, never echo "India".
+    if re.search(r"\b(?:resident of any (?:of )?(?:these|the following) countries|are you a resident of any)\b", low):
+        if _country_low:
+            return "No" if _country_low not in _sanctioned else None
+        return None
+    if re.search(r"\b(?:located in one of|residency in one of|resident in one of|reside in one of)\b", low) and any(c in low for c in _sanctioned):
         if _country_low:
             return "No" if _country_low not in _sanctioned else None
         return None
@@ -728,8 +750,9 @@ def _resolve_field_answer(
     _office = ("office", "on-site", "onsite", "in-office", "in person", "in-person", "hybrid", "days a week", "days per week", "days/week", "commute")
     _ability = ("able to", "able commit", "open to", "can you", "willing to", "able to easily", "meet the", "are you ok", "are you okay", "comfortably", "comfortable", "would this work", "does that work", "would that work", "work for you")
     if any(k in low for k in _office) and any(k in low for k in _ability) and "remote" not in low:
-        if _is_india or (_city and _city.lower() == "remote"):
+        if _is_legacy_owner and _is_india:
             return "No"
+        # Non-owner candidates fall through to the preference-based onsite/hybrid rule below.
     if "sexual orientation" in low:
         val = str(profile.get("sexualOrientation") or "").strip()
         return val or ("Heterosexual" if _is_legacy_owner else None)
@@ -768,8 +791,14 @@ def _resolve_field_answer(
     if any(k in low for k in ("graduation year", "year graduated", "end date year", "end year", "year of graduation")):
         return str(profile.get("graduationYear") or "") or None
     if "month" in low and any(k in low for k in ("start date", "end date", "start month", "end month", "graduation month")):
-        # Month selects on application forms only accept month names; pick a deterministic,
-        # valid month (December for end/graduation dates, January for start dates).
+        # Month selects on application forms only accept month names. A month that is not
+        # recorded in the candidate's profile/answers must never be invented (enforced for
+        # non-owner candidates); the legacy owner profile keeps its deterministic defaults.
+        bank_month = answer_bank.get("Start date month" if "end" not in low else "End date month")
+        if bank_month:
+            return bank_month
+        if not _is_legacy_owner:
+            return None
         return "December" if ("end" in low or "graduation" in low) else "January"
     if "state/province" in low or "state of residence" in low or "which state" in low:
         if _state and _country:
@@ -801,6 +830,33 @@ def _resolve_field_answer(
         if reloc is not None:
             return "Yes" if reloc else "No"
         return "Willing to relocate" if _is_legacy_owner else None
+    if any(k in low for k in ("preferred work location", "preferred job location", "preferred location", "location preference", "preferred base location")):
+        pref_loc = str(profile.get("preferredLocation") or "").strip()
+        if pref_loc:
+            return pref_loc
+        locs = profile.get("preferredLocations")
+        if isinstance(locs, list) and locs:
+            return str(locs[0])
+        return None
+    if (
+        "job location" in low or "work location" in low or "kindly apply if" in low
+        or re.search(r"\b(?:comfortable|okay|ok|fine|able|willing)\b[^?]{0,40}\b(?:onsite|on-site|hybrid|in-office|in office|office)\b", low)
+        or re.search(r"\b(?:onsite|on-site|hybrid|in-office|in office)\b[^?]{0,40}\b(?:works?|okay|ok|comfortable|acceptable|fine)\b", low)
+    ) and (
+        "?" in (label_text or "") or "if that works" in low or "kindly" in low
+        or "comfortable" in low or "willing" in low or "okay" in low
+    ):
+        # Location/onsite willingness is answered from the candidate's stored preferences,
+        # never assumed. Preferred city questions return the preferred location instead.
+        onsite_pref = str(
+            profile.get("onsitePreference") or profile.get("hybridPreference") or ""
+        ).strip().lower()
+        reloc_ok = str(profile.get("willingToRelocate")).strip().lower() in ("true", "yes", "1")
+        if any(tok in onsite_pref for tok in ("no", "not", "unwill", "decline")):
+            return "No"
+        if onsite_pref and (reloc_ok or "acceptable" in onsite_pref or "open" in onsite_pref or "yes" in onsite_pref or onsite_pref == "preferred"):
+            return "Yes"
+        return None
     if "office" in low and ("days per week" in low or "days/week" in low):
         if _is_india or (_city and _city.lower() == "remote"):
             return "No"
@@ -978,6 +1034,9 @@ def extract_field_label(root: Page | FrameLocator | Locator, field: Locator) -> 
     try:
         parent_lbl = field.evaluate(
             """el => {
+              const aq = el.closest('.application-question');
+              const aqLbl = aq ? aq.querySelector('.application-label') : null;
+              if (aqLbl && aqLbl.innerText && aqLbl.innerText.trim()) return aqLbl.innerText.trim();
               const p = el.closest('.select__container, .select, [class*="fieldEntry"], .ashby-application-form-field-entry, .field, .application-question, [data-field-id], fieldset, label, div');
               const l = p ? p.querySelector('label, legend') : null;
               if (l && l.innerText && l.innerText.trim()) return l.innerText.trim();
@@ -1148,9 +1207,12 @@ _EMPTY_REQUIRED_JS = """() => {
     if (!t) t = el.getAttribute('aria-label') || '';
     if (!t) {
       const c = el.closest('[data-controller*="dropdown"], .select__container, .select, [class*="fieldEntry"], .application-question, .field, .ashby-application-form-field-entry, fieldset, li');
-      const l = c ? c.querySelector('label, legend') : null;
+      const l = c ? c.querySelector('.application-label, label, legend, [class*="label"]') : null;
       if (l) t = l.innerText || '';
-      if (!t && c && c.parentElement) {
+      // Only list-shaped containers (not a single question <li>) may borrow a label from
+      // their parent; ascending from a Lever custom-question <li> picks the first sibling's
+      // label and misreports which required field is empty.
+      if (!t && c && c.tagName !== 'LI' && c.parentElement) {
         const outerLabel = c.parentElement.querySelector('label, legend, p, span[class*="label"], div[class*="label"]');
         if (outerLabel) t = outerLabel.innerText || '';
       }
@@ -1630,8 +1692,16 @@ def _fill_form_fields_impl(
                 continue
             fid_low = (_attr(fi, "id", 3000) or "").lower()
             fname_low = (_attr(fi, "name", 3000) or "").lower()
+            accept_low = (_attr(fi, "accept", 3000) or "").lower()
             ctx_lbl = str(fi.evaluate("el => (el.closest('div')?.parentElement?.innerText || '').slice(0, 120)") or "").lower()
-            if "autofill" in ctx_lbl or "cover" in fid_low or "cover" in fname_low or "cover letter" in ctx_lbl:
+            _is_img_only = bool(accept_low) and any(
+                tok in accept_low for tok in ("image/", ".jpg", ".jpeg", ".png", ".gif", ".bmp")
+            ) and not any(tok in accept_low for tok in (".pdf", ".doc", "application/pdf"))
+            if (
+                "autofill" in ctx_lbl or "cover" in fid_low or "cover" in fname_low or "cover letter" in ctx_lbl
+                or "photo" in fid_low or "photo" in fname_low or "avatar" in fid_low or "avatar" in fname_low
+                or _is_img_only
+            ):
                 continue
         except Exception:
             pass
@@ -1667,8 +1737,19 @@ def _fill_form_fields_impl(
             field = inputs.nth(idx)
             if not field.is_visible(timeout=1500) or (field.input_value(timeout=1500) or "").strip():
                 continue
-            if (field.get_attribute("role", timeout=1500) or "").lower() == "combobox":
-                continue
+            _role = (field.get_attribute("role", timeout=1500) or "").lower()
+            if _role == "combobox":
+                # react-select / custom select widgets are handled in step 4. A plain text
+                # input that only carries role=combobox (Greenhouse custom questions with
+                # autocomplete suggestions) must be typed into here, not skipped.
+                try:
+                    _is_select_widget = bool(
+                        field.evaluate("el => !!el.closest('.select__control, .select__container, .select')")
+                    )
+                except Exception:
+                    _is_select_widget = True
+                if _is_select_widget:
+                    continue
             label_text = extract_field_label(root, field)
             semantic_only = False
             if semantic_snapshot is not None:

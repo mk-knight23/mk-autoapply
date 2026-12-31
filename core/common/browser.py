@@ -392,17 +392,34 @@ def get_context(
                 try:
                     mgr = _tab_manager(resolved_port, profile_dir) if _tab_id else None
                     keep_warm = False
-                    if mgr is not None and _tab_id:
+                    # Human-in-the-loop: a tab owned by a pending intervention (CAPTCHA, login,
+                    # OTP, unanswered question, uncertain submission) is never closed here.
+                    _human_protected = False
+                    try:
+                        from core.common.human_intervention import page_is_protected as _hi_protected
+
+                        _human_protected = bool(_hi_protected(page))
+                    except Exception:
+                        _human_protected = False
+                    if mgr is not None and _tab_id and _human_protected:
+                        try:
+                            mgr._set_state(_tab_id, "PROTECTED", protected=True, manual_review=True,
+                                           stage="waiting_for_human", url=getattr(page, "url", None))
+                        except Exception:
+                            pass
+                        keep_warm = True
+                    if mgr is not None and _tab_id and not _human_protected:
                         try:
                             mgr.mark_active(_tab_id, stage="session_end", url=page.url)
                         except Exception:
                             pass
+                    if mgr is not None and _tab_id:
                         try:
-                            if _tab_created and not failing:
+                            if _tab_created and not failing and not _human_protected:
                                 # One warm idle reusable tab per candidate; further tabs close.
                                 keep_warm = bool(mgr.keep_warm(_tab_id))
                         except Exception:
-                            keep_warm = False
+                            keep_warm = keep_warm or False
                     if mgr is not None and _tab_id and not keep_warm:
                         try:
                             mgr.release_tab(
@@ -445,7 +462,15 @@ def get_context(
             page.goto("about:blank")
             yield context, page
         finally:
-            context.close()
+            _protected = False
+            try:
+                from core.common.human_intervention import page_is_protected as _hi_protected
+
+                _protected = any(_hi_protected(pg) for pg in context.pages)
+            except Exception:
+                _protected = False
+            if not _protected:  # never destroy a tab a human is working in
+                context.close()
 
 
 def session_is_alive(page: Page) -> bool:
@@ -462,7 +487,7 @@ def goto_with_retry(
     page: Page,
     url: str,
     attempts: int = 3,
-    timeout: int = 30000,
+    timeout: int | None = None,
     wait_until: Literal["commit", "domcontentloaded", "load", "networkidle"] | None = "domcontentloaded",
 ) -> None:
     """page.goto with backoff, because navigation, not forms, was the top ATS failure.
@@ -470,7 +495,18 @@ def goto_with_retry(
     559 ledger failures were bare `Page.goto` errors — DNS blips, employer sites that
     stall past 30s, transient 502s. None are permanent, and a single retry recovers most.
     The final failure is re-raised so callers keep their existing error handling.
+
+    Default timeout comes from the human-intervention timing config
+    (PAGE_LOAD_TIMEOUT_SECONDS, default 60s) — a page that is merely slow is never
+    written off after a 1-2 second probe.
     """
+    if timeout is None:
+        try:
+            from core.common.human_intervention import page_load_timeout_ms
+
+            timeout = page_load_timeout_ms()
+        except Exception:
+            timeout = 60000
     last: Exception | None = None
     for attempt in range(1, attempts + 1):
         try:

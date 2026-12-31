@@ -18,6 +18,21 @@ from core.platforms.ats import ashby, greenhouse, lever, smartrecruiters, teamta
 
 logger = get_logger(__name__)
 _OVERFLOW_LOCK = threading.Lock()
+
+
+def _candidate_answers_path(unknown_answers_path: str | Path | None) -> Path | None:
+    """Locate the candidate's answers.json next to logs/unknown_questions.json."""
+    try:
+        if not unknown_answers_path:
+            return None
+        p = Path(str(unknown_answers_path)).resolve()
+        # .../<workspace>/logs/unknown_questions.json  ->  .../<workspace>/answers.json
+        cand = p.parent.parent / "answers.json"
+        return cand if cand.is_file() else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 _ATS_DRIVERS = {
     "greenhouse": greenhouse,
     "lever": lever,
@@ -145,6 +160,33 @@ def apply_overflow_item(
         return result
 
     try:
+        _retry_call = None
+        _answers_file = _candidate_answers_path(answers_path)
+
+        def _reload_bank() -> None:
+            """Pick up answer-bank edits made while the worker waited for a human."""
+            try:
+                if _answers_file is not None and _answers_file.is_file():
+                    fresh = json.loads(_answers_file.read_text("utf-8"))
+                    if isinstance(fresh, dict):
+                        answer_bank.update({str(k): str(v) for k, v in fresh.items() if v is not None})
+            except Exception:  # noqa: BLE001 - a bank reload must never break a run
+                pass
+
+        if send:
+            def _retry_call() -> dict[str, Any]:  # re-run the driver once the human cleared a wall
+                _reload_bank()
+                return driver.apply_to_job(
+                    page=page,
+                    job_url=url,
+                    answer_bank=answer_bank,
+                    profile=job_profile,
+                    send=send,
+                    answers_path=answers_path,
+                    job_title=title,
+                    company=company,
+                )
+
         result = driver.apply_to_job(
             page=page,
             job_url=url,
@@ -155,6 +197,24 @@ def apply_overflow_item(
             job_title=title,
             company=company,
         )
+        # Human-in-the-loop gate: a blocker a person can fix keeps the tab PROTECTED and
+        # pauses this worker until the owner answers (no tab close, no navigation away).
+        try:
+            from core.platforms.ats.human_gate import handle_result
+
+            result = handle_result(
+                result,
+                page=page,
+                company=company,
+                job_title=title,
+                job_url=url,
+                family=ats_type,
+                item={**item, "id": str(item.get("id") or "")},
+                driver=driver,
+                retry_call=_retry_call,
+            )
+        except Exception as _hg_exc:  # noqa: BLE001 - the gate must never break a run
+            logger.debug("human gate error: %s", type(_hg_exc).__name__)
         _finish_reservation(candidate_id, job_key, result)
         return result
     except Exception as exc:

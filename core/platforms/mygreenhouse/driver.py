@@ -417,8 +417,270 @@ def _fill_react_select(scope: Locator, page: Page, index_or_input: Locator, quer
         return False
 
 
-def setup_profile(page: Page, profile: dict[str, Any], resume_path: str = "./resume.pdf") -> dict[str, Any]:
-    """Populate all 9 MyGreenhouse /profile sections cleanly from profile.json and resume.pdf."""
+_OWNER_CANDIDATE_ID = "MK-0001"
+_OWNER_DEFAULT_EMPLOYMENT: dict[str, Any] = {
+    "company": "Independent AI & Digital Solutions",
+    "title": "Independent AI Engineer & Product Builder",
+    "start_month": "July",
+    "start_year": "2025",
+    "summary": (
+        "Architecting production Generative AI applications, autonomous agent workflows (LangGraph, MCP), "
+        "RAG pipelines, FastAPI services, and Next.js/TypeScript full-stack SaaS platforms."
+    ),
+    "is_current": True,
+}
+_OWNER_DEFAULT_SKILLS: tuple[str, ...] = (
+    "Python",
+    "Generative AI",
+    "LLMs",
+    "LangGraph",
+    "RAG",
+    "FastAPI",
+    "TypeScript",
+    "React",
+    "Next.js",
+    "Docker",
+    "PyTorch",
+    "MCP",
+)
+_OWNER_DEFAULT_WORK_PREFS: dict[str, Any] = {
+    "relocate": True,
+    "min_salary": "$100,000+",
+    "work_type": "Remote",
+    "employment_type": "Full time",
+    "language": "English",
+    "desired_titles": ("AI Engineer", "Applied AI Engineer", "Machine Learning Engineer"),
+}
+_OWNER_DEFAULT_EEO: dict[str, str] = {
+    "gender": "Male",
+    "hispanic": "No",
+    "race": "Asian",
+    "veteran": "I am not a protected veteran",
+    "disability": "No, I do not have a disability",
+}
+_PROFILE_SECTION_NAMES: tuple[str, ...] = (
+    "resume",
+    "contact_info",
+    "about_you",
+    "employment",
+    "online_profiles",
+    "skills",
+    "work_preferences",
+    "voluntary_self_identification",
+)
+
+
+def _is_verified_owner_profile(profile: dict[str, Any] | None) -> bool:
+    """Return True only when profile explicitly belongs to the verified owner MK-0001."""
+    prof = profile or {}
+    if "isOwner" in prof and not bool(prof.get("isOwner")):
+        return False
+    cid = str(prof.get("candidateId") or "").strip().upper()
+    if cid:
+        return cid == _OWNER_CANDIDATE_ID
+    return bool(prof.get("isOwner"))
+
+
+def _split_str_list(raw: Any) -> list[str]:
+    """Normalize a list or comma/semicolon-delimited string into deduplicated non-empty strings."""
+    if isinstance(raw, list):
+        items = [str(item).strip() for item in raw if str(item).strip()]
+    elif isinstance(raw, str):
+        items = [part.strip() for part in raw.replace(";", ",").split(",") if part.strip()]
+    else:
+        items = []
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        key = item.lower()
+        if key not in seen:
+            seen.add(key)
+            out.append(item)
+    return out
+
+
+def _resolve_employment_entry(prof: dict[str, Any], *, is_owner: bool) -> dict[str, Any] | None:
+    """Extract the primary employment entry strictly from candidate profile (or owner defaults for MK-0001)."""
+    entries = prof.get("employment") or prof.get("experience") or prof.get("workHistory")
+    first = entries[0] if isinstance(entries, list) and entries and isinstance(entries[0], dict) else (entries if isinstance(entries, dict) else {})
+    company = str(first.get("company") or prof.get("currentCompany") or "").strip()
+    title = str(first.get("title") or prof.get("currentTitle") or "").strip()
+    start_month = str(first.get("startMonth") or prof.get("currentStartMonth") or prof.get("startMonth") or "").strip()
+    start_year = str(first.get("startYear") or prof.get("currentStartYear") or prof.get("startYear") or "").strip()
+    summary = str(first.get("summary") or first.get("description") or prof.get("currentSummary") or prof.get("employmentSummary") or "").strip()
+    if "isCurrentRole" in first:
+        is_current = bool(first.get("isCurrentRole"))
+    elif "current" in first:
+        is_current = bool(first.get("current"))
+    else:
+        is_current = bool(prof.get("isCurrentRole", True))
+
+    if is_owner:
+        company = company or _OWNER_DEFAULT_EMPLOYMENT["company"]
+        title = title or _OWNER_DEFAULT_EMPLOYMENT["title"]
+        start_month = start_month or _OWNER_DEFAULT_EMPLOYMENT["start_month"]
+        start_year = start_year or _OWNER_DEFAULT_EMPLOYMENT["start_year"]
+        summary = summary or _OWNER_DEFAULT_EMPLOYMENT["summary"]
+
+    if not (company or title):
+        return None
+    return {
+        "company": company,
+        "title": title,
+        "start_month": start_month,
+        "start_year": start_year,
+        "summary": summary,
+        "is_current": is_current,
+    }
+
+
+def _resolve_mygreenhouse_profile_sections(
+    profile: dict[str, Any] | None,
+    resume_path: str = "",
+) -> dict[str, Any]:
+    """Resolve candidate-scoped MyGreenhouse profile sections without leaking owner defaults."""
+    prof = dict(profile or {})
+    is_owner = _is_verified_owner_profile(prof)
+
+    first_name = str(prof.get("firstName") or "").strip()
+    last_name = str(prof.get("lastName") or "").strip()
+    full_name = str(prof.get("fullName") or "").strip()
+    if full_name and (not first_name or not last_name):
+        parts = full_name.split(None, 1)
+        if not first_name:
+            first_name = parts[0]
+        if not last_name and len(parts) > 1:
+            last_name = parts[1]
+    phone = str((prof.get("phoneIndia") or prof.get("phone")) if is_owner else (prof.get("phone") or "")).strip()
+    location = ", ".join(
+        p
+        for p in (
+            str(prof.get("city") or "").strip(),
+            str(prof.get("state") or "").strip(),
+            str(prof.get("country") or "").strip(),
+        )
+        if p
+    ) or str(prof.get("location") or "").strip()
+    contact = {
+        "first_name": first_name,
+        "last_name": last_name,
+        "phone": phone,
+        "location": location,
+        "has_data": bool(first_name or last_name or phone or location),
+    }
+
+    bio = str(prof.get("bio") or prof.get("summary") or "").strip()[:500]
+    employment = _resolve_employment_entry(prof, is_owner=is_owner)
+    links = {
+        key: str(prof.get(key) or "").strip()
+        for key in ("linkedin", "github", "portfolio", "website")
+        if str(prof.get(key) or "").strip()
+    }
+
+    skills = _split_str_list(prof.get("skills"))
+    if not skills and is_owner:
+        skills = list(_OWNER_DEFAULT_SKILLS)
+
+    reloc_raw = prof.get(
+        "openToRelocation",
+        prof.get("willingToRelocate", prof.get("relocation", prof.get("relocateOk"))),
+    )
+    relocate = bool(reloc_raw) if reloc_raw is not None else (_OWNER_DEFAULT_WORK_PREFS["relocate"] if is_owner else False)
+    min_salary = str(
+        prof.get("minimumSalary") or prof.get("minSalary") or prof.get("desiredSalary") or prof.get("expectedSalary") or ""
+    ).strip()
+    if not min_salary and is_owner:
+        min_salary = str(_OWNER_DEFAULT_WORK_PREFS["min_salary"])
+    work_type = str(prof.get("workType") or prof.get("workPreference") or "").strip()
+    if not work_type:
+        if prof.get("remoteOnly") is True or prof.get("remoteOk") is True or is_owner:
+            work_type = str(_OWNER_DEFAULT_WORK_PREFS["work_type"])
+    employment_types = _split_str_list(prof.get("employmentType") or prof.get("employmentTypes"))
+    employment_type = employment_types[0] if employment_types else (str(_OWNER_DEFAULT_WORK_PREFS["employment_type"]) if is_owner else "")
+    languages = _split_str_list(prof.get("languages"))
+    language = languages[0] if languages else (str(_OWNER_DEFAULT_WORK_PREFS["language"]) if is_owner else "")
+    desired_titles = _split_str_list(prof.get("desiredJobTitles") or prof.get("targetRoles") or prof.get("roles"))
+    if not desired_titles and is_owner:
+        desired_titles = list(_OWNER_DEFAULT_WORK_PREFS["desired_titles"])
+    work_prefs = {
+        "relocate": relocate,
+        "min_salary": min_salary,
+        "work_type": work_type,
+        "employment_type": employment_type,
+        "language": language,
+        "desired_titles": desired_titles,
+        "has_data": bool(relocate or min_salary or work_type or employment_type or language or desired_titles),
+    }
+
+    eeo_src = prof.get("eeo") if isinstance(prof.get("eeo"), dict) else {}
+    eeo_raw = {
+        "gender": str(prof.get("gender") or eeo_src.get("gender") or "").strip(),
+        "hispanic": str(prof.get("hispanicOrLatino") or prof.get("hispanic") or eeo_src.get("hispanicOrLatino") or eeo_src.get("hispanic") or "").strip(),
+        "race": str(prof.get("race") or eeo_src.get("race") or eeo_src.get("ethnicity") or "").strip(),
+        "veteran": str(prof.get("veteranStatus") or prof.get("veteran") or eeo_src.get("veteranStatus") or eeo_src.get("veteran") or "").strip(),
+        "disability": str(prof.get("disabilityStatus") or prof.get("disability") or eeo_src.get("disabilityStatus") or eeo_src.get("disability") or "").strip(),
+    }
+    if is_owner:
+        for key, default_val in _OWNER_DEFAULT_EEO.items():
+            if not eeo_raw[key]:
+                eeo_raw[key] = default_val
+    eeo = {k: v for k, v in eeo_raw.items() if v}
+
+    role_hint = desired_titles[0] if desired_titles else (employment["title"] if employment else str(prof.get("headline") or "").strip())
+    if not role_hint and is_owner:
+        role_hint = "AI Engineer"
+    resolved_resume = select_resume_for_job(role_hint, prof)
+    if not resolved_resume:
+        if resume_path:
+            resolved_resume = resume_path
+        elif is_owner:
+            resolved_resume = "./resume.pdf"
+    if not is_owner and resolved_resume:
+        try:
+            if Path(resolved_resume).resolve() == Path("./resume.pdf").resolve():
+                resolved_resume = ""
+        except OSError:
+            resolved_resume = ""
+
+    has_any_data = any(
+        (
+            bool(resolved_resume),
+            contact["has_data"],
+            bool(bio),
+            employment is not None,
+            bool(links),
+            bool(skills),
+            work_prefs["has_data"],
+            bool(eeo),
+        )
+    )
+    return {
+        "is_owner": is_owner,
+        "candidate_id": str(prof.get("candidateId") or "").strip().upper(),
+        "resume": resolved_resume,
+        "contact": contact,
+        "bio": bio,
+        "employment": employment,
+        "links": links,
+        "skills": skills,
+        "work_prefs": work_prefs,
+        "eeo": eeo,
+        "has_any_data": has_any_data,
+    }
+
+
+def setup_profile(page: Page, profile: dict[str, Any], resume_path: str = "") -> dict[str, Any]:
+    """Populate MyGreenhouse /profile sections strictly from the candidate's verified profile."""
+    sections = _resolve_mygreenhouse_profile_sections(profile, resume_path=resume_path)
+    if not sections["is_owner"] and not sections["has_any_data"]:
+        return {
+            "ok": False,
+            "reason": "missing_candidate_profile",
+            "updated": [],
+            "skipped": list(_PROFILE_SECTION_NAMES),
+            "url": getattr(page, "url", "") or "",
+        }
+
     page.goto("https://my.greenhouse.io/profile", wait_until="domcontentloaded", timeout=30000)
     page.wait_for_timeout(2000)
     if is_blocked(page):
@@ -428,10 +690,11 @@ def setup_profile(page: Page, profile: dict[str, Any], resume_path: str = "./res
 
     _dismiss_mygreenhouse_cookie(page)
     updated: list[str] = []
+    skipped: list[str] = []
     initial_text = (page.locator("body").inner_text() or "")
 
     # 1. Resume upload (only when not yet uploaded so parser doesn't overwrite subsequent custom sections)
-    resolved_resume = select_resume_for_job("AI Engineer", profile) or resume_path
+    resolved_resume = sections["resume"]
     resume_name = Path(resolved_resume).name if resolved_resume else ""
     if resolved_resume and Path(resolved_resume).exists() and (not resume_name or resume_name not in initial_text):
         dlg = _open_profile_modal(page, "Resume")
@@ -448,44 +711,44 @@ def setup_profile(page: Page, profile: dict[str, Any], resume_path: str = "./res
                 page.keyboard.press("Escape")
     elif resume_name and resume_name in initial_text:
         updated.append("resume_already_present")
+    else:
+        skipped.append("resume")
 
     # 2. Contact Info
-    dlg = _open_profile_modal(page, "Contact info")
-    if dlg:
-        try:
-            first_name = str(profile.get("firstName") or "")
-            last_name = str(profile.get("lastName") or "")
-            phone_val = str(profile.get("phoneIndia") or profile.get("phone") or "")
-            fn = dlg.locator("#contact-first-name").first
-            ln = dlg.locator("#contact-last-name").first
-            ph = dlg.locator("#contact-phone").first
-            if fn.count():
-                fn.fill(first_name)
-            if ln.count():
-                ln.fill(last_name)
-            _select_country_combobox(dlg, page, phone_val)
-            if ph.count():
-                local_digits = re.sub(r"^\+\d+\s*", "", phone_val).strip()
-                ph.fill(local_digits or phone_val)
-            loc_combo = dlg.locator('input[id^="react-select-"]').last
-            loc_value = ", ".join(
-                p for p in (
-                    str(profile.get("city") or "").strip(),
-                    str(profile.get("state") or "").strip(),
-                    str(profile.get("country") or "").strip(),
-                )
-                if p
-            )
-            if loc_combo.count() and loc_combo.is_visible() and loc_value:
-                _fill_react_select(dlg, page, loc_combo, loc_value)
-            if _save_and_close_modal(page, dlg):
-                updated.append("contact_info")
-        except Exception as exc:
-            logger.warning("Contact info update failed: %s", exc)
-            page.keyboard.press("Escape")
+    contact = sections["contact"]
+    if contact["has_data"]:
+        dlg = _open_profile_modal(page, "Contact info")
+        if dlg:
+            try:
+                first_name = contact["first_name"]
+                last_name = contact["last_name"]
+                phone_val = contact["phone"]
+                loc_value = contact["location"]
+                fn = dlg.locator("#contact-first-name").first
+                ln = dlg.locator("#contact-last-name").first
+                ph = dlg.locator("#contact-phone").first
+                if fn.count() and first_name:
+                    fn.fill(first_name)
+                if ln.count() and last_name:
+                    ln.fill(last_name)
+                if phone_val:
+                    _select_country_combobox(dlg, page, phone_val)
+                    if ph.count():
+                        local_digits = re.sub(r"^\+\d+\s*", "", phone_val).strip()
+                        ph.fill(local_digits or phone_val)
+                loc_combo = dlg.locator('input[id^="react-select-"]').last
+                if loc_combo.count() and loc_combo.is_visible() and loc_value:
+                    _fill_react_select(dlg, page, loc_combo, loc_value)
+                if _save_and_close_modal(page, dlg):
+                    updated.append("contact_info")
+            except Exception as exc:
+                logger.warning("Contact info update failed: %s", exc)
+                page.keyboard.press("Escape")
+    else:
+        skipped.append("contact_info")
 
     # 3. About You bio (<= 500 chars)
-    bio_text = str(profile.get("bio") or profile.get("summary") or "").strip()
+    bio_text = sections["bio"]
     if bio_text:
         dlg = _open_profile_modal(page, "About you")
         if dlg:
@@ -497,150 +760,182 @@ def setup_profile(page: Page, profile: dict[str, Any], resume_path: str = "./res
                     updated.append("about_you")
             except Exception as exc:
                 logger.warning("About you update failed: %s", exc)
-            page.keyboard.press("Escape")
-
-    # 4. Employment (prepend current Independent AI Engineer role if not already listed)
-    if "Independent AI" not in initial_text:
-        dlg = _open_profile_modal(page, "Employment")
-        if dlg:
-            try:
-                add_role = dlg.locator('button:has-text("Add another role")').first
-                if add_role.count() and add_role.is_visible():
-                    add_role.click()
-                    page.wait_for_timeout(400)
-                comp_in = dlg.locator('input[aria-label="Company"]').last
-                title_in = dlg.locator('input[aria-label="Title"]').last
-                s_yr = dlg.locator('input[aria-label="Start date year"]').last
-                cur_cb = dlg.locator('input[type="checkbox"][name*="isCurrentRole"]').last
-                sum_box = dlg.locator('textarea[aria-label="Summary"]').last
-                if comp_in.count():
-                    comp_in.fill(str(profile.get("currentCompany") or "Independent AI & Digital Solutions"))
-                if title_in.count():
-                    title_in.fill(str(profile.get("currentTitle") or "Independent AI Engineer & Product Builder"))
-                start_month = dlg.locator('input[id^="react-select-"]').nth(-2) if dlg.locator('input[id^="react-select-"]').count() >= 2 else dlg.locator('input[id^="react-select-"]').first
-                if start_month.count():
-                    _fill_react_select(dlg, page, start_month, "July")
-                if s_yr.count():
-                    s_yr.fill("2025")
-                if cur_cb.count() and not cur_cb.is_checked():
-                    cur_cb.check(force=True)
-                if sum_box.count():
-                    sum_box.fill(
-                        "Architecting production Generative AI applications, autonomous agent workflows (LangGraph, MCP), "
-                        "RAG pipelines, FastAPI services, and Next.js/TypeScript full-stack SaaS platforms."
-                    )
-                if _save_and_close_modal(page, dlg):
-                    updated.append("employment")
-            except Exception as exc:
-                logger.warning("Employment update failed: %s", exc)
                 page.keyboard.press("Escape")
     else:
-        updated.append("employment_already_present")
+        skipped.append("about_you")
+
+    # 4. Employment (candidate-scoped; skipped when non-owner lacks employment data)
+    employment = sections["employment"]
+    if employment:
+        comp_marker = employment["company"]
+        already_listed = bool(
+            (comp_marker and comp_marker.lower() in initial_text.lower())
+            or (sections["is_owner"] and "independent ai" in initial_text.lower())
+        )
+        if not already_listed:
+            dlg = _open_profile_modal(page, "Employment")
+            if dlg:
+                try:
+                    add_role = dlg.locator('button:has-text("Add another role")').first
+                    if add_role.count() and add_role.is_visible():
+                        add_role.click()
+                        page.wait_for_timeout(400)
+                    comp_in = dlg.locator('input[aria-label="Company"]').last
+                    title_in = dlg.locator('input[aria-label="Title"]').last
+                    s_yr = dlg.locator('input[aria-label="Start date year"]').last
+                    cur_cb = dlg.locator('input[type="checkbox"][name*="isCurrentRole"]').last
+                    sum_box = dlg.locator('textarea[aria-label="Summary"]').last
+                    if comp_in.count() and employment["company"]:
+                        comp_in.fill(employment["company"])
+                    if title_in.count() and employment["title"]:
+                        title_in.fill(employment["title"])
+                    if employment["start_month"]:
+                        start_month = dlg.locator('input[id^="react-select-"]').nth(-2) if dlg.locator('input[id^="react-select-"]').count() >= 2 else dlg.locator('input[id^="react-select-"]').first
+                        if start_month.count():
+                            _fill_react_select(dlg, page, start_month, employment["start_month"])
+                    if s_yr.count() and employment["start_year"]:
+                        s_yr.fill(employment["start_year"])
+                    if cur_cb.count() and employment["is_current"] and not cur_cb.is_checked():
+                        cur_cb.check(force=True)
+                    if sum_box.count() and employment["summary"]:
+                        sum_box.fill(employment["summary"])
+                    if _save_and_close_modal(page, dlg):
+                        updated.append("employment")
+                except Exception as exc:
+                    logger.warning("Employment update failed: %s", exc)
+                    page.keyboard.press("Escape")
+        else:
+            updated.append("employment_already_present")
+    else:
+        skipped.append("employment")
 
     # 5. Online Profiles (LinkedIn, GitHub, Portfolio, Website)
-    dlg = _open_profile_modal(page, "Online profiles")
-    if dlg:
-        try:
-            for sel, key in (("#linkedin", "linkedin"), ("#github", "github"), ("#portfolio", "portfolio"), ("#website", "website")):
-                box = dlg.locator(sel).first
-                val = str(profile.get(key) or "")
-                if box.count() and val:
-                    box.fill(val)
-            if _save_and_close_modal(page, dlg):
-                updated.append("online_profiles")
-        except Exception as exc:
-            logger.warning("Online profiles update failed: %s", exc)
-            page.keyboard.press("Escape")
+    links = sections["links"]
+    if links:
+        dlg = _open_profile_modal(page, "Online profiles")
+        if dlg:
+            try:
+                for sel, key in (("#linkedin", "linkedin"), ("#github", "github"), ("#portfolio", "portfolio"), ("#website", "website")):
+                    box = dlg.locator(sel).first
+                    val = links.get(key, "")
+                    if box.count() and val:
+                        box.fill(val)
+                if _save_and_close_modal(page, dlg):
+                    updated.append("online_profiles")
+            except Exception as exc:
+                logger.warning("Online profiles update failed: %s", exc)
+                page.keyboard.press("Escape")
+    else:
+        skipped.append("online_profiles")
 
     # 6. Skills
-    dlg = _open_profile_modal(page, "Skills")
-    if dlg:
-        try:
-            skill_input = dlg.locator("#skills-input").first
-            add_btn = dlg.locator('button:has-text("Add")').first
-            for skill in ("Python", "Generative AI", "LLMs", "LangGraph", "RAG", "FastAPI", "TypeScript", "React", "Next.js", "Docker", "PyTorch", "MCP"):
-                if skill_input.count() and add_btn.count():
-                    skill_input.fill(skill)
-                    page.wait_for_timeout(150)
-                    if add_btn.is_enabled():
-                        add_btn.click()
+    skills = sections["skills"]
+    if skills:
+        dlg = _open_profile_modal(page, "Skills")
+        if dlg:
+            try:
+                skill_input = dlg.locator("#skills-input").first
+                add_btn = dlg.locator('button:has-text("Add")').first
+                for skill in skills:
+                    if skill_input.count() and add_btn.count():
+                        skill_input.fill(skill)
                         page.wait_for_timeout(150)
-            if _save_and_close_modal(page, dlg):
-                updated.append("skills")
-        except Exception as exc:
-            logger.warning("Skills update failed: %s", exc)
-            page.keyboard.press("Escape")
+                        if add_btn.is_enabled():
+                            add_btn.click()
+                            page.wait_for_timeout(150)
+                if _save_and_close_modal(page, dlg):
+                    updated.append("skills")
+            except Exception as exc:
+                logger.warning("Skills update failed: %s", exc)
+                page.keyboard.press("Escape")
+    else:
+        skipped.append("skills")
 
     # 7. Work Preferences
-    dlg = _open_profile_modal(page, "Work preferences")
-    if dlg:
-        try:
-            reloc = dlg.locator("#relocation_1").first
-            if reloc.count() and not reloc.is_checked():
-                reloc.check(force=True)
-            combos = dlg.locator('input[id^="react-select-"]')
-            # Known modal order: [0]=Location, [1]=Minimum salary, [2]=Work type, [3]=Employment types, [4]=Languages spoken
-            for c_idx, choice in ((1, "$100,000+"), (2, "Remote"), (3, "Full time"), (4, "English")):
-                if c_idx < combos.count():
-                    _fill_react_select(dlg, page, combos.nth(c_idx), choice)
-            title_box = dlg.locator("#desired_job_title").first
-            add_btn = dlg.locator('button:has-text("Add")').first
-            for jt in ("AI Engineer", "Applied AI Engineer", "Machine Learning Engineer"):
-                if title_box.count() and add_btn.count():
-                    title_box.fill(jt)
-                    page.wait_for_timeout(150)
-                    if add_btn.is_enabled():
-                        add_btn.click()
-                        page.wait_for_timeout(150)
-            if _save_and_close_modal(page, dlg):
-                updated.append("work_preferences")
-        except Exception as exc:
-            logger.warning("Work preferences update failed: %s", exc)
-            page.keyboard.press("Escape")
+    work_prefs = sections["work_prefs"]
+    if work_prefs["has_data"]:
+        dlg = _open_profile_modal(page, "Work preferences")
+        if dlg:
+            try:
+                if work_prefs["relocate"]:
+                    reloc = dlg.locator("#relocation_1").first
+                    if reloc.count() and not reloc.is_checked():
+                        reloc.check(force=True)
+                combos = dlg.locator('input[id^="react-select-"]')
+                # Known modal order: [0]=Location, [1]=Minimum salary, [2]=Work type, [3]=Employment types, [4]=Languages spoken
+                for c_idx, choice in (
+                    (1, work_prefs["min_salary"]),
+                    (2, work_prefs["work_type"]),
+                    (3, work_prefs["employment_type"]),
+                    (4, work_prefs["language"]),
+                ):
+                    if choice and c_idx < combos.count():
+                        _fill_react_select(dlg, page, combos.nth(c_idx), choice)
+                if work_prefs["desired_titles"]:
+                    title_box = dlg.locator("#desired_job_title").first
+                    add_btn = dlg.locator('button:has-text("Add")').first
+                    for jt in work_prefs["desired_titles"]:
+                        if title_box.count() and add_btn.count():
+                            title_box.fill(jt)
+                            page.wait_for_timeout(150)
+                            if add_btn.is_enabled():
+                                add_btn.click()
+                                page.wait_for_timeout(150)
+                if _save_and_close_modal(page, dlg):
+                    updated.append("work_preferences")
+            except Exception as exc:
+                logger.warning("Work preferences update failed: %s", exc)
+                page.keyboard.press("Escape")
+    else:
+        skipped.append("work_preferences")
 
     # 8. Voluntary Self-Identification (label-driven so dynamically revealed Race dropdown works reliably)
-    dlg = _open_profile_modal(page, "Voluntary self-identification")
-    if dlg:
-        try:
-            for _pass in range(2):
-                combos = dlg.locator('input[id^="react-select-"]')
-                for c_idx in range(combos.count()):
-                    cb = combos.nth(c_idx)
-                    lbl = str(
-                        cb.evaluate(
-                            "el => (el.closest('.select__container')?.querySelector('label')?.innerText || '').trim().toLowerCase()"
+    eeo = sections["eeo"]
+    if eeo:
+        dlg = _open_profile_modal(page, "Voluntary self-identification")
+        if dlg:
+            try:
+                for _pass in range(2):
+                    combos = dlg.locator('input[id^="react-select-"]')
+                    for c_idx in range(combos.count()):
+                        cb = combos.nth(c_idx)
+                        lbl = str(
+                            cb.evaluate(
+                                "el => (el.closest('.select__container')?.querySelector('label')?.innerText || '').trim().toLowerCase()"
+                            )
+                            or ""
                         )
-                        or ""
-                    )
-                    val_cur = str(
-                        cb.evaluate(
-                            "el => (el.closest('.select__control')?.querySelector('.select__single-value')?.innerText || '').trim()"
+                        val_cur = str(
+                            cb.evaluate(
+                                "el => (el.closest('.select__control')?.querySelector('.select__single-value')?.innerText || '').trim()"
+                            )
+                            or ""
                         )
-                        or ""
-                    )
-                    if val_cur:
-                        continue
-                    choice_opt: str | None = None
-                    if "gender" in lbl:
-                        choice_opt = "Male"
-                    elif "hispanic" in lbl:
-                        choice_opt = "No"
-                    elif "race" in lbl:
-                        choice_opt = "Asian"
-                    elif "veteran" in lbl:
-                        choice_opt = "I am not a protected veteran"
-                    elif "disability" in lbl:
-                        choice_opt = "No, I do not have a disability"
-                    if choice_opt:
-                        _fill_react_select(dlg, page, cb, choice_opt)
-                        page.wait_for_timeout(300)
-            if _save_and_close_modal(page, dlg):
-                updated.append("voluntary_self_identification")
-        except Exception as exc:
-            logger.warning("Voluntary self-ID update failed: %s", exc)
-            page.keyboard.press("Escape")
+                        if val_cur:
+                            continue
+                        choice_opt: str | None = None
+                        if "gender" in lbl:
+                            choice_opt = eeo.get("gender")
+                        elif "hispanic" in lbl:
+                            choice_opt = eeo.get("hispanic")
+                        elif "race" in lbl:
+                            choice_opt = eeo.get("race")
+                        elif "veteran" in lbl:
+                            choice_opt = eeo.get("veteran")
+                        elif "disability" in lbl:
+                            choice_opt = eeo.get("disability")
+                        if choice_opt:
+                            _fill_react_select(dlg, page, cb, choice_opt)
+                            page.wait_for_timeout(300)
+                if _save_and_close_modal(page, dlg):
+                    updated.append("voluntary_self_identification")
+            except Exception as exc:
+                logger.warning("Voluntary self-ID update failed: %s", exc)
+                page.keyboard.press("Escape")
+    else:
+        skipped.append("voluntary_self_identification")
 
-    return {"ok": True, "updated": updated, "url": page.url}
+    return {"ok": True, "updated": updated, "skipped": skipped, "url": page.url}
 
 
 def _fill_mygreenhouse_identity(form_root: Locator, page: Page, profile: dict[str, Any]) -> None:

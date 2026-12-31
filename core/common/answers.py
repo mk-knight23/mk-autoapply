@@ -22,6 +22,7 @@ _FUZZY_TOPIC_GUARDS: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
     (("city", "town"), ("city", "town", "location")),
     (("country",), ("country", "nationality")),
     (("address",), ("address",)),
+    (("resident of any", "these countries", "following countries"), ("resident of any", "these countries", "following countries")),
 )
 
 # Semantic intent matchers mapped to canonical keys in answers.json.
@@ -68,6 +69,77 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
     (
         re.compile(r"\b(desired salary|desired compensation|salary expectation\w*|salary range|salary requirement\w*|compensation expectation\w*|annual.*salary|yearly salary|expected yearly|salary for (?:this|the) role|total compensation|target compensation|current pay expectation|expected compensation|compensation range|please enter the amount|monthly compensation|gross .* compensation)\b", re.I),
         ("What is your expected salary?", "Desired Salary"),
+    ),
+    (
+        # Current/base pay variants ("Current Base /Fixed Salary", "current fixed pay").
+        # Never matches expected/desired salary wording.
+        re.compile(r"(?:current|most recent|last|present|existing)\s+(?:base|fixed)(?:\s*/\s*|\s+)?(?:fixed\s+)?(?:salary|pay|compensation)\b|\bbase\s*/?\s*fixed\s+(?:salary|pay|compensation)\b", re.I),
+        ("What is your most recent base salary?", "Current Salary"),
+    ),
+    (
+        # dbt is not among the candidate's verified skills — the canonical answer is No.
+        re.compile(r"\b(?:experience\s+(?:using|with|in)|worked\s+with|used)\s+dbt\b|\bdbt\s+(?:experience|skills)\b", re.I),
+        ("Do you have experience using DBT?",),
+    ),
+    (
+        # "Have you used / worked with <verified tech>?" phrasings (after the years rules).
+        re.compile(r"\b(?:used|worked\s+with|worked\s+on|hands-on\s+with)\s+(?:azure\s+data\s+factory|adf)\b", re.I),
+        ("Do you have experience with Azure Data Factory?",),
+    ),
+    (
+        re.compile(r"\b(?:used|worked\s+with|worked\s+on|hands-on\s+with)\s+(?:azure\s+)?databricks\b", re.I),
+        ("Do you have experience with Azure Databricks?", "Do you have experience with Databricks?"),
+    ),
+    (
+        re.compile(r"\b(?:used|worked\s+with|worked\s+on|hands-on\s+with)\s+(?:pyspark|apache\s+spark|spark)\b", re.I),
+        ("Do you have experience with PySpark?", "Do you have experience with Apache Spark?"),
+    ),
+    (
+        re.compile(r"\b(?:used|worked\s+with|worked\s+on|hands-on\s+with)\s+azure\s+data\s+lake\b", re.I),
+        ("Do you have experience with Azure Data Lake Storage Gen2?",),
+    ),
+    (
+        re.compile(r"\b(?:used|worked\s+with|worked\s+on|hands-on\s+with)\s+python\b", re.I),
+        ("Do you have experience with Python?",),
+    ),
+    (
+        re.compile(r"\b(?:used|worked\s+with|worked\s+on|hands-on\s+with)\s+sql\b", re.I),
+        ("Do you have experience with SQL?",),
+    ),
+    (
+        re.compile(r"\bexperience\s+(?:designing|building|developing|maintaining|implementing|creating)[^?]{0,40}\b(?:data\s+pipelines?|pipelines?|etl|elt)\b", re.I),
+        ("Do you have experience with ETL/ELT pipelines?",),
+    ),
+    (
+        # Current CTC / current pay must never resolve to the expected salary. Placed before the
+        # generic `ctc` rule below, which maps to expected salary.
+        re.compile(r"\b(?:current|present|existing|last\s+drawn|most\s+recent)\s+(?:annual\s+|fixed\s+)?(?:ctc|compensation|salary|pay)\b(?!\s*(?:expect\w*|desired|requirement\w*|range))\b|\bcurrent\s+ctc\b|\bctc\s+split\b", re.I),
+        ("What is your current CTC?", "Current CTC", "Current Salary", "What is your current salary?"),
+    ),
+    (
+        # "Years of hands-on <tech> production experience?" phrasings.
+        re.compile(r"\byears?\b[^?]{0,60}\bexperience\b[^?]{0,30}\bdatabricks\b|\bdatabricks\b[^?]{0,40}\bexperience\b", re.I),
+        ("Years of experience with Databricks", "Years of experience with Azure Databricks"),
+    ),
+    (
+        re.compile(r"\byears?\b[^?]{0,60}\bexperience\b[^?]{0,30}\b(?:azure data factory|adf)\b|\b(?:azure data factory|adf)\b[^?]{0,40}\bexperience\b", re.I),
+        ("Years of experience with Azure Data Factory",),
+    ),
+    (
+        re.compile(r"\byears?\b[^?]{0,60}\bexperience\b[^?]{0,30}\bpyspark\b|\bpyspark\b[^?]{0,40}\bexperience\b", re.I),
+        ("Years of experience with PySpark",),
+    ),
+    (
+        re.compile(r"\byears?\b[^?]{0,60}\bexperience\b[^?]{0,30}\bpython\b|\bpython\b[^?]{0,40}\bexperience\b", re.I),
+        ("Years of experience with Python",),
+    ),
+    (
+        re.compile(r"\byears?\b[^?]{0,60}\bexperience\b[^?]{0,30}\bsql\b|\bsql\b[^?]{0,40}\bexperience\b", re.I),
+        ("Years of experience with SQL",),
+    ),
+    (
+        re.compile(r"\byears?\b[^?]{0,60}\bdata engineering\b[^?]{0,30}\bexperience\b|\bdata engineering\b[^?]{0,40}\bexperience\b", re.I),
+        ("Years of experience in Data Engineering", "Relevant years of experience"),
     ),
     (
         re.compile(r"\b(when can you start|when are you available to start|timeline to start|preferred start date|date available|available to join|able to join|when would you be able to start|earliest start date|available for full time|notice period|earliest.*start|begin employment|realistically start)\b", re.I),
@@ -146,7 +218,9 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ("Undergraduate Institution",),
     ),
     (
-        re.compile(r"\b(time zone|timezone)\b", re.I),
+        # Timezone availability questions ("willing to work US PT timezone mornings?") are
+        # not answered with the home timezone string.
+        re.compile(r"^(?!.*\b(?:willing|able|work|shift|hours?|morning|evening|night|pacific|pst|pdt|est|edt|am|pm)\b).*\b(?:time zone|timezone)\b", re.I),
         ("What is your time zone?",),
     ),
     (
@@ -470,12 +544,25 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
     ),
     # --- 2026-12-23 mass-apply coverage (canonical answers added to the bank) ---
     (
-        re.compile(r"\b(earliest (?:date )?(?:you )?(?:can )?(?:join|start|available)|date you can join|when can you join|available to join|start date)\b", re.I),
+        # "Start date month/year/day" are structured date widgets for an experience or
+        # education entry — never an availability question. Without this guard the
+        # generic start-date rule answered them with the notice-period text, which no
+        # month/year picker accepts (and would be a false statement in a free-text field).
+        re.compile(r"\b(earliest (?:date )?(?:you )?(?:can )?(?:join|start|available)|date you can join|when can you join|available to join|start date(?!\s*(?:month|year|day)))\b", re.I),
         ("When can you start?", "What is the earliest date you can join us?"),
     ),
     (
         re.compile(r"\b(family member|family members|relatives?|relative of|related to anyone)\b.{0,80}\b(employ|work|work for)|family members? (?:are )?(?:currently )?employed|\bany relatives?\b", re.I),
         ("Are any of your family members currently employed by this company?",),
+    ),
+    (
+        # Recruiting WhatsApp / SMS marketing opt-in: a communication preference, not a
+        # privacy consent — answering Yes here would sign the candidate up for marketing
+        # messages. Conservative default: No opt-in (never derived from "Data Consent").
+        re.compile(r"\bopt[- ]?in\b.{0,60}\b(whatsapp|sms|text|messag\w+|recruit\w+|marketing|updates)\b|"
+                   r"\b(whatsapp|sms|text message|text messages)\b.{0,40}\bopt[- ]?in\b|"
+                   r"\breceive (?:whatsapp|sms|text|recruiting|marketing) messages\b", re.I),
+        ("Recruiting WhatsApp/SMS opt-in",),
     ),
     (
         re.compile(r"\b(do you agree|i agree|data consent|application consent|i consent|consent to (?:be|the|receive|process|store)|authorize the company to text|permission to contact me via text|contact me via (?:text|sms)|text message regarding my interest|i confirm that all information|i certify that|information i have provided is true)\b", re.I),
@@ -630,8 +717,10 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ("Do you have experience reviewing, testing, debugging and maintaining AI-generated code?",),
     ),
     (
+        # EEO self-identification (gender identity / race / veteran / disability): the only
+        # candidate-safe default is the decline option — never a fabricated characteristic.
         re.compile(r"\b(racial or ethnic|ethnicity or race|gender identity|veteran status|disability status|self identify|race or ethnicity)\b", re.I),
-        ("What is your race or ethnicity?",),
+        ("EEO self-identification (decline)",),
     ),
     (
         re.compile(r"^\s*(?:ethnicity|race)\s*$", re.I),
@@ -734,7 +823,7 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ("ML training and evaluation pipeline essay",),
     ),
     (
-        re.compile(r"\b(agree to privacy policy|privacy policy & terms of service|privacy policy and terms of service)\b", re.I),
+        re.compile(r"\b(agree to privacy policy|privacy policy & terms of service|privacy policy and terms of service|acknowledge and consent to the (?:data )?privacy polic|consent to the (?:data )?privacy polic)\b", re.I),
         ("Do you agree to the privacy policy and terms of service?",),
     ),
     (
@@ -843,6 +932,34 @@ def normalize(question: str) -> str:
     return cleaned.strip()
 
 
+# Fuzzy match must never transfer a "Do you have experience with X?" answer to a different
+# technology (X=java matched X=python at ratio 0.85 and answered Yes). The object phrase
+# after these lead-ins must share at least one content token between question and key.
+_FUZZY_OBJECT_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"\bexperience\s+(?:with|in|using|of|on)\s+(.+)$"),
+    re.compile(r"\b(?:proficiency|proficient|knowledge|familiar(?:ity)?|skilled|competency|expertise)\s+(?:with|in|of|using)\s+(.+)$"),
+    re.compile(r"\b(?:have|has)\s+you\s+(?:ever\s+)?used\s+(.+)$"),
+    re.compile(r"\bworked\s+with\s+(.+)$"),
+)
+_FUZZY_OBJECT_STOPWORDS = {
+    "the", "a", "an", "and", "or", "of", "in", "on", "with", "to", "for", "any", "some",
+    "this", "that", "your", "their", "production", "hands", "hand", "on", "using", "used",
+}
+
+
+def _fuzzy_object_tokens(norm_text: str) -> set[str]:
+    """Content tokens naming the object of an experience/used question, or empty."""
+    for pat in _FUZZY_OBJECT_PATTERNS:
+        m = pat.search(norm_text or "")
+        if m:
+            obj = m.group(1)
+            return {
+                t for t in re.findall(r"[a-z0-9+#.]+", obj)
+                if len(t) >= 2 and t not in _FUZZY_OBJECT_STOPWORDS
+            }
+    return set()
+
+
 def _fuzzy_topic_ok(norm_q: str, norm_key: str) -> bool:
     """Reject fuzzy bank matches whose topic differs from the question's topic.
 
@@ -851,6 +968,10 @@ def _fuzzy_topic_ok(norm_q: str, norm_key: str) -> bool:
     that names a distinct topic (email, phone, LinkedIn, address, salary…) may only
     fuzzy-match a bank key that names the same topic.
     """
+    q_obj = _fuzzy_object_tokens(norm_q)
+    k_obj = _fuzzy_object_tokens(norm_key)
+    if q_obj and k_obj and not (q_obj & k_obj):
+        return False
     for triggers, accepted in _FUZZY_TOPIC_GUARDS:
         q_has = any(t in norm_q for t in triggers)
         k_has = any(t in norm_key for t in triggers)

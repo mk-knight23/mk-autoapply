@@ -75,7 +75,8 @@ DEFAULT_CONFIRM_RE = re.compile(
     r"(thank you for applying|application has been received|your application was submitted|"
     r"your application has been submitted|thanks for applying|we have received your application|"
     r"we've received your application|received your application|application submitted|"
-    r"your application was sent|thanks for submitting|you(?:'ve| have) applied to)",
+    r"your application was sent|thanks for submitting|you(?:'ve| have) applied to|"
+    r"thanks for taking the time to apply|taking the time to apply to)",
     re.I,
 )
 
@@ -249,6 +250,12 @@ def capture_submission_baseline(
 ) -> SubmissionBaseline:
     """Capture pre-submit URL path and confirmation phrases before clicking Submit."""
     try:
+        from core.common.human_intervention import supervised_review_window
+
+        supervised_review_window(page)
+    except Exception:
+        pass
+    try:
         old_url = urlsplit(str(getattr(page, "url", "") or ""))
         old_path = old_url.path.rstrip("/").lower()
         origin = f"{old_url.scheme}://{old_url.netloc}".lower()
@@ -361,7 +368,10 @@ def _verify_post_submit_outcome_impl(
                 continue
 
         if verification_re.search(body_text):
-            return "skipped", f"{platform}_email_verification_required"
+            # The submit click landed, then the ATS asked the candidate to verify their
+            # email. That is an unconfirmed outcome that only a human can finish (click the
+            # link in the inbox): record it as uncertain — never as submitted, never re-sent.
+            return "submission_unknown", f"{platform}_email_verification_required"
 
         try:
             current = urlsplit(str(getattr(page, "url", "") or ""))

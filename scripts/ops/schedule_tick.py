@@ -54,6 +54,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from core.candidates.allowlist import load_allowlist  # noqa: E402
 from core.candidates.context import CandidateContext  # noqa: E402
 from core.candidates.scheduler import (  # noqa: E402
     _count_window_submissions,
@@ -324,6 +325,7 @@ def _candidate_entry(
             ctx,
             repo_root=repo_root,
             now_utc=now_utc,
+            allowlist=load_allowlist(root),
         )
     except Exception as exc:  # defensive: never let one bad row abort the tick
         eligible, reason = None, f"eligibility_error:{type(exc).__name__}"

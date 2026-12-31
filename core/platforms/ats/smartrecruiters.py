@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 from typing import Any
 from urllib.parse import urlparse
@@ -65,11 +66,13 @@ def _extract_company_from_url(job_url: str) -> str:
 def _fill_smartrecruiters_core_fields(page: Page, profile: dict[str, Any]) -> None:
     """Populate standard SmartRecruiters candidate fields strictly from candidate profile."""
     pairs = [
-        ('input[name="firstName"], input[name*="first_name"]', str(profile.get("firstName") or "").strip()),
-        ('input[name="lastName"], input[name*="last_name"]', str(profile.get("lastName") or "").strip()),
+        ('input[name="firstName"], input[name*="first_name"], input#first-name-input', str(profile.get("firstName") or "").strip()),
+        ('input[name="lastName"], input[name*="last_name"], input#last-name-input', str(profile.get("lastName") or "").strip()),
         ('input[name="email"], input[type="email"]', str(profile.get("email") or "").strip()),
-        ('input[name="phoneNumber"], input[name*="phone"], input[type="tel"]', str(profile.get("phone") or "").strip()),
-        ('input[name="city"], input[name="location"]', str(profile.get("city") or "").strip()),
+        ('input#confirm-email-input', str(profile.get("email") or "").strip()),
+        ('input[name="phoneNumber"], input[name*="phone"], input[type="tel"], input#spl-form-element_5', str(profile.get("phone") or "").strip()),
+        ('input[name="city"], input[name="location"], input#spl-form-element_10', str(profile.get("city") or "").strip()),
+        ('input#linkedin-input', str(profile.get("linkedin") or "").strip()),
     ]
     for selector, value in pairs:
         if not value:
@@ -80,6 +83,77 @@ def _fill_smartrecruiters_core_fields(page: Page, profile: dict[str, Any]) -> No
                 safe_fill_text(loc, value, page)
         except PlaywrightError:
             pass
+
+
+def _upload_smartrecruiters_resume(page: Page, profile: dict[str, Any]) -> bool:
+    """Attach the selected resume PDF to the Easy-Apply dropzone (the last file input).
+
+    oneclick-ui renders a photo/avatar dropzone first and the Resume dropzone after the
+    profile links; both are hidden <input type=file>. Without the resume the wizard's
+    Resume step stays required and Next never advances.
+    """
+    try:
+        from core.common.resumes import select_resume_for_job
+
+        resume_path = select_resume_for_job("", profile)
+    except Exception:
+        resume_path = ""
+    if not resume_path:
+        variants = profile.get("resumeVariants") or {}
+        resume_path = str(variants.get("primary") or "")
+    if not resume_path or not os.path.exists(resume_path):
+        return False
+    try:
+        inputs = page.locator('input[type="file"]')
+        if inputs.count() == 0:
+            return False
+        target = inputs.nth(inputs.count() - 1)
+        if target.evaluate("el => Boolean(el.files && el.files.length)"):
+            return True
+        target.set_input_files(os.path.abspath(resume_path), timeout=10000)
+        page.wait_for_timeout(1200)
+        return True
+    except (PlaywrightError, OSError):
+        return False
+
+
+def _advance_smartrecruiters_wizard(page: Page, answer_bank: dict[str, str], profile: dict[str, Any],
+                                    answers_path: str, title: str, comp: str, filled: int):
+    """Click through the Easy-Apply wizard (Personal info -> Experience -> ... -> Submit).
+
+    Returns (filled, ok, skip_reason). Stops before any button labelled submit/send; the
+    caller still owns the final submit. Custom elements are clicked via JS because
+    Playwright actionability hangs on oc-button/spl-button wrappers.
+    """
+    for _step in range(4):
+        if find_visible_submit_button(page, _SMARTRECRUITERS_SUBMIT_SELECTORS) is not None:
+            break
+        nxt = page.locator('oc-button[data-test="footer-next"], spl-button[data-test="footer-next"]').first
+        if not (nxt.count() and nxt.is_visible()):
+            break
+        label = (nxt.inner_text() or "").strip().lower()
+        if any(tok in label for tok in ("submit", "send application", "apply now")):
+            break
+        if first_empty_required(page):
+            break
+        try:
+            inner = nxt.locator("button").first
+            if inner.count():
+                inner.evaluate("el => el.click()")
+            else:
+                nxt.evaluate("el => el.click()")
+        except PlaywrightError:
+            break
+        page.wait_for_timeout(1500)
+        ok2, filled2, skip2 = fill_form_fields(
+            page, page, answer_bank, profile,
+            answers_path=answers_path, job_title=title, company=comp, require_all_required=False,
+        )
+        filled += filled2
+        if not ok2:
+            return filled, False, skip2 or "form_incomplete"
+        _upload_smartrecruiters_resume(page, profile)
+    return filled, True, ""
 
 
 def apply_to_job(
@@ -161,26 +235,26 @@ def apply_to_job(
         return {"status": "blocked", "reason": "captcha_challenge", "url": job_url, "filled": filled}
 
     if find_visible_submit_button(page, _SMARTRECRUITERS_SUBMIT_SELECTORS) is None:
-        next_btn = page.locator('oc-button[data-test="footer-next"], spl-button:has-text("Next"), button:has-text("Next")').first
-        if next_btn.count() and next_btn.is_visible() and not first_empty_required(page):
+        # Close any open dropdown or unsaved inline resume-parsed Education/Experience editor
+        # (e.g., Diploma lacking institution dates) that silently blocks SmartRecruiters' Next button.
+        try:
+            page.keyboard.press("Escape")
+        except PlaywrightError:
+            pass
+        for cancel_sel in ('oc-button[data-test="education-cancel"]', 'oc-button[data-test="experience-cancel"]'):
             try:
-                next_btn.click()
-                page.wait_for_timeout(1200)
-                ok2, filled2, skip2 = fill_form_fields(
-                    page,
-                    page,
-                    answer_bank,
-                    profile,
-                    answers_path=answers_path,
-                    job_title=title,
-                    company=comp,
-                    require_all_required=False,
-                )
-                filled += filled2
-                if not ok2:
-                    return {"status": "skipped", "reason": skip2 or "form_incomplete", "url": job_url, "filled": filled}
+                cb = page.locator(cancel_sel).first
+                if cb.count() and cb.is_visible():
+                    cb.click()
+                    page.wait_for_timeout(400)
             except PlaywrightError:
                 pass
+        _upload_smartrecruiters_resume(page, profile)
+        filled, ok2, skip2 = _advance_smartrecruiters_wizard(
+            page, answer_bank, profile, answers_path, title, comp, filled
+        )
+        if not ok2:
+            return {"status": "skipped", "reason": skip2 or "form_incomplete", "url": job_url, "filled": filled}
 
     empty_required = first_empty_required(page)
     if empty_required:

@@ -20,7 +20,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from core.candidates import CandidateContext, resolve_candidate_context
 from core.candidates.context import apply_candidate_preferences
-from core.common import company_guard
+from core.common import company_guard, human_intervention as _hi
 from core.common.pause import is_paused
 from core.direct.ats import is_supported_ats
 from core.platforms import indeed, wellfound, ziprecruiter
@@ -643,6 +643,8 @@ def run_ats(
         job_id = str(item.get("id") or hashlib.sha1(url.encode("utf-8"), usedforsecurity=False).hexdigest()[:16])
         if job_id in already:
             continue
+        if _hi.url_has_pending_intervention(url):
+            continue  # waiting on a human in a protected tab — never re-open it
         item_copy = dict(item)
         item_copy["id"] = job_id
         item_copy["ats"] = ats_kind
@@ -761,10 +763,9 @@ def run_ats(
                 company_guard.release_company(company, csv_path=csv_path, title=title, url=url, job_id=job_id)
             if status == "blocked":
                 log_health("ats", reason, f"Blocked on {url}")
-                if "captcha" in reason.lower():
-                    # A CAPTCHA gate cannot be automated (policy); mark the job done so the
-                    # run doesn't loop on it every round.
-                    state.mark_completed("ats", job_id)
+                # A CAPTCHA wall is NOT a completed application: the human-intervention gate
+                # already kept the tab open and paused this worker. Leaving the job pending
+                # (not mark_completed) is what the supervised mode requires.
             if status == "submitted":
                 state.mark_completed("ats", job_id)
                 throttle.record_apply()

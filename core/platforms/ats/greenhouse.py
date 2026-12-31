@@ -29,7 +29,7 @@ from core.common.resumes import select_resume_for_job
 logger = logging.getLogger(__name__)
 
 _CONFIRM_RE = re.compile(
-    r"(thank you for applying|application has been received|your application (?:was|has been) submitted|thanks for applying|we have received your application)",
+    r"(thank you for applying|application has been received|your application (?:was|has been) submitted|thanks for applying|we have received your application|thanks for taking the time to apply|taking the time to apply to|application is on its way|your application (?:has|was) been received)",
     re.I,
 )
 _GH_SUBMIT_SELECTORS = (
@@ -100,10 +100,29 @@ _RECAPTCHA_V2_SELECTORS = (
     # Google's v2 checkbox renders `.../recaptcha/api2/anchor?...&size=normal`; only the
     # `size=normal` anchor is a challenge — the v3 badge uses the same path without it.
     'iframe[src*="recaptcha/api2/anchor"][src*="size=normal"]:visible',
-    'iframe[title="reCAPTCHA"]:visible',
+    # Never match `iframe[title="reCAPTCHA"]:visible` alone: every Greenhouse page carries
+    # the invisible v3/enterprise badge, which is an iframe titled "reCAPTCHA" and reports
+    # as visible. Only a checkbox-sized widget (size=normal/large/compact) is a challenge.
+    'iframe[title="reCAPTCHA"][src*="size=normal"]:visible',
+    'iframe[title="reCAPTCHA"][src*="size=large"]:visible',
+    'iframe[title="reCAPTCHA"][src*="size=compact"]:visible',
     'textarea[name="g-recaptcha-response"]:visible',
     '[data-sitekey][class*="g-recaptcha"]:visible',
 )
+
+# reCAPTCHA anchor sizes that render the interactive checkbox widget. `size=invisible`
+# and the `/enterprise/anchor` badge are background v3 widgets, never a blocker.
+_RECAPTCHA_V2_SIZES = ("size=normal", "size=large", "size=compact")
+
+
+def _iframe_src_is_v2_challenge(src: str) -> bool:
+    """True only when a reCAPTCHA iframe src is the interactive v2 checkbox widget."""
+    low = (src or "").lower()
+    if "recaptcha" not in low or "anchor" not in low:
+        return False
+    if "size=invisible" in low:
+        return False
+    return any(tok in low for tok in _RECAPTCHA_V2_SIZES)
 # Slow React renders / embed iframes can appear after the first poll window; allow one
 # extra bounded wait instead of failing with form_not_ready immediately.
 _SECOND_WAIT_TIMEOUT_S = 18.0
@@ -147,13 +166,23 @@ def _poll_for_form_ready(root: Page | FrameLocator, page: Page, timeout_s: float
     return _greenhouse_form_ready(root)
 
 
-def _wait_for_form_ready(root: Page | FrameLocator, page: Page, timeout_s: float = 12.0) -> bool:
+def _wait_for_form_ready(root: Page | FrameLocator, page: Page, timeout_s: float | None = None) -> bool:
     """Poll until a VISIBLE Greenhouse form field exists inside `root` (embedded iframes render late).
 
     Counting DOM nodes alone matched hidden legacy forms on custom careers pages (Dropbox), so we
     require a visible first-name/file/combobox control before filling. If the first window
     expires, one extra bounded wait (up to ~18s) covers slow React/iframe renders.
+
+    With no explicit ``timeout_s`` the wait honours SLOW_PORTAL_TIMEOUT_SECONDS (default 120s)
+    from the human-intervention config: a slow portal is waited for, never written off in 1-2s.
     """
+    if timeout_s is None:
+        try:
+            from core.common.human_intervention import slow_portal_timeout_s
+
+            timeout_s = slow_portal_timeout_s()
+        except Exception:
+            timeout_s = 12.0
     if _poll_for_form_ready(root, page, timeout_s):
         return True
     if timeout_s >= _SECOND_WAIT_TIMEOUT_S:
@@ -227,6 +256,14 @@ def _recaptcha_v2_challenge(root: Page | FrameLocator, page: Page) -> bool:
         for sel in _RECAPTCHA_V2_SELECTORS:
             if _visible_locator(scope, sel):
                 return True
+        try:
+            frames = scope.locator('iframe[title="reCAPTCHA"]:visible')
+            for i in range(frames.count()):
+                src = frames.nth(i).get_attribute("src") or ""
+                if _iframe_src_is_v2_challenge(src):
+                    return True
+        except Exception:
+            pass
     return False
 
 
