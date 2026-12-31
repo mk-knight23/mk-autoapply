@@ -372,6 +372,10 @@ def _resolve_field_answer(
             "applicant privacy acknowledgement",
             "applicant privacy acknowledgment",
             "data protection notice",
+            "datenschutzerklärung",
+            "datenschutzerklarung",
+            "datenschutz",
+            "einverständnis",
             "please double-check all the information",
             "ensuring accuracy is crucial",
         )
@@ -1246,7 +1250,7 @@ def _option_matches(opt_txt: str, ans_low: str) -> bool:
         or ("bachelor" in ans_low and (("bachelor" in opt_txt) or ("college degree" in opt_txt) or ("undergraduate" in opt_txt)))
         or ("college degree" in ans_low and "bachelor" in opt_txt)
         or (first_word == "no" and any(p in opt_txt for p in ("do not", "don't", "decline", "prefer not", "i am not", "not a", "not authorized", "require", "sponsorship", "none of the above")))
-        or (first_word == "yes" and any(p in opt_txt for p in ("i agree", "agree", "acknowledge", "accept", "consent", "open to relocat", "willing to relocat")))
+        or (first_word == "yes" and (opt_txt.strip() == "ja" or any(p in opt_txt for p in ("i agree", "agree", "acknowledge", "accept", "consent", "open to relocat", "willing to relocat", "stimme zu", "einverstanden"))))
         or (ans_low == "asian" and any(p in opt_txt for p in ("asian", "decline", "prefer not", "do not wish", "not to disclose")))
         or (ans_low == "3" and (re.search(r"\b3\b", opt_txt) is not None or any(r in opt_txt for r in ("2-4", "2 - 4", "2 to 4", "3-4", "3 - 4", "3 to 4", "3-5", "3 - 5", "3 to 5", "1-3", "1 - 3", "1 to 3", "3+", "4 years", "2+ years"))))
         or sal_match

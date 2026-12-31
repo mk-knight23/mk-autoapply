@@ -121,6 +121,8 @@ class MassApplyAnswerTests(unittest.TestCase):
         self.assertEqual(resolve_field_answer("What is your expected monthly salary in USD?", {}, prof), "3000")
         self.assertEqual(resolve_field_answer("Have you owned back-end, API or platform products?", {}, prof), "Yes")
         self.assertTrue("LangGraph" in (resolve_field_answer("Have you built AI agents? If so, please elaborate.*", {}, prof) or ""))
+        self.assertEqual(resolve_field_answer("Bestätigung der Datenschutzerklärung*", {}, prof), "Yes")
+        self.assertTrue(_option_matches("Ja", "Yes"))
 
 
 if __name__ == "__main__":

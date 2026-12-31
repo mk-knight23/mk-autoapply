@@ -64,7 +64,7 @@ _REMOTE_BOARD_DOMAINS = (
     "jobspresso.co",
 )
 _BOARD_APPLY_SELECTOR = (
-    'a[href*="/l/"], a.action-apply, '
+    'a[href$="/apply"], a[href*="/apply?"], a[href*="/l/"], a.action-apply, '
     'a:has-text("Apply for this position"), a:has-text("Apply for this job"), '
     'a:has-text("Apply on company"), a:has-text("Apply directly"), '
     'a:has-text("Apply Now"), a:has-text("Apply now"), '
