@@ -39,7 +39,7 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ("Why do you want to work here?",),
     ),
     (
-        re.compile(r"\b(hourly rate|per hour|/hr|w2 rate)\b", re.I),
+        re.compile(r"\b(hourly rate|per hour|w2 rate)\b|(?:\b|_)hr\b", re.I),
         ("Expected hourly rate on W2?", "Expected Hourly Rate"),
     ),
     (
@@ -371,7 +371,11 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ("Are you a current or former employee of any government?",),
     ),
     (
-        re.compile(r"\bbound by any agreements?\b|\bnon-?compete\b|\brestrictive covenant\b|\bnon-?solicitation\b", re.I),
+        re.compile(r"\bcurrent legal address\b", re.I),
+        ("Legal Address", "Address"),
+    ),
+    (
+        re.compile(r"\bbound by any agreements?\b|\bnon[- ]?compete\b|\brestrictive covenant\b|\bnon[- ]?solicitation\b", re.I),
         ("Are you currently bound by any agreements with a current or former employer?", "Are you subject to any non-compete obligations?"),
     ),
     (
@@ -887,7 +891,7 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ("Have you listed your undergrad school(s) in your resume?",),
     ),
     (
-        re.compile(r"\b(interview recording consent|consent to (?:record|recording).*interview|recording of (?:the |my )?interview)\b", re.I),
+        re.compile(r"\b(interview recording consent|consent to (?:record|recording).*interview|recording of (?:the |my )?interview|consent to (?:your )?(?:video )?interviews? being recorded)\b", re.I),
         ("Interview Recording Consent",),
     ),
 )

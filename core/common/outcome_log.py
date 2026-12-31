@@ -53,7 +53,17 @@ def record_direct_result(
         application_id=str(dres.get("application_id") or ""), csv_path=csv_path,
     )
     counts[status] = counts.get(status, 0) + 1
-    if status in ("submitted", "submission_unknown"):
+    _terminal_direct_skip = status == "skipped" and (
+        reason in {
+            "expired_posting",
+            "no_submit_button",
+            "career_target_expired",
+            "career_target_not_found",
+            "already_applied",
+        }
+        or reason.startswith(("ineligible_eligibility:", "red_qualification_blocker:", "job_match_"))
+    )
+    if status in ("submitted", "submission_unknown") or _terminal_direct_skip:
         state.mark_completed(platform, job_id)
     if status == "submitted":
         throttle.record_apply()

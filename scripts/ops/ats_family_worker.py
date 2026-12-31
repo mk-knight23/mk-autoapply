@@ -18,7 +18,15 @@ from core.orchestration.ats_family import run_family_worker  # noqa: E402
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--family", required=True, choices=["greenhouse", "lever", "ashby"])
+    ap.add_argument(
+        "--family",
+        required=True,
+        choices=[
+            "greenhouse", "lever", "ashby",
+            "workable", "teamtailor", "smartrecruiters",
+            "recruitee", "breezy", "bamboohr", "jazzhr", "secondary",
+        ],
+    )
     ap.add_argument("--config", default="config.yaml")
     ap.add_argument("--candidate", default="MK-0001")
     ap.add_argument("--target-sent", type=int, default=None)

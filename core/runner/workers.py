@@ -10,7 +10,7 @@ from typing import Any, Callable
 
 import yaml
 
-from core.common import company_guard
+from core.common import company_guard, page_recovery
 from core.common.browser import get_context
 from core.common.lifecycle import is_ambiguous_outcome
 from core.common.logger import get_logger, get_submitted_job_ids, log_application, log_health
@@ -175,6 +175,21 @@ def run_linkedin(
     return counts
 
 
+def _recover_tab(ctx: Any, page: Any) -> Any | None:
+    """Open a replacement tab on the same browser context after mid-run tab closure."""
+    try:
+        if page is not None and hasattr(page, "is_closed") and not page.is_closed():
+            return page
+    except Exception:
+        pass
+    try:
+        if ctx is not None and hasattr(ctx, "new_page"):
+            return ctx.new_page()
+    except Exception:
+        return None
+    return None
+
+
 def _run_card_board(
     platform_name: str,
     driver_mod: Any,
@@ -235,16 +250,27 @@ def _run_card_board(
                 if platform_name == "dice":
                     url_kwargs["easy_apply_only"] = easy_apply_only
                 search_url = driver_mod.build_search_url(**url_kwargs)
-                page.goto(search_url, wait_until="domcontentloaded", timeout=30000)
-                page.wait_for_timeout(1500)
+                try:
+                    page.goto(search_url, wait_until="domcontentloaded", timeout=30000)
+                    page.wait_for_timeout(1500)
+                    blocked_now = driver_mod.is_blocked(page)
+                    cards = [] if blocked_now else driver_mod.extract_job_cards(page)
+                except Exception as exc:
+                    if page_recovery.is_closed_error(exc) or (hasattr(page, "is_closed") and page.is_closed()):
+                        new_page = _recover_tab(_ctx, page)
+                        if new_page is None:
+                            halted = True
+                            break
+                        page = new_page
+                        continue
+                    raise
 
-                if driver_mod.is_blocked(page):
+                if blocked_now:
                     log_health(platform_name, "blocked_captcha", f"Captcha challenge on {search_url}")
                     print(f"HALTED: {platform_name} challenge detected — resolve manually.", flush=True)
                     halted = True
                     break
 
-                cards = driver_mod.extract_job_cards(page)
                 if not cards:
                     break
 
@@ -292,14 +318,25 @@ def _run_card_board(
                         continue
 
                     throttle.wait()
-                    res = driver_mod.apply_to_job(
-                        page=page,
-                        job=card,
-                        answer_bank=answers,
-                        profile=profile,
-                        send=send,
-                        answers_path=answers_path,
-                    )
+                    try:
+                        res = driver_mod.apply_to_job(
+                            page=page,
+                            job=card,
+                            answer_bank=answers,
+                            profile=profile,
+                            send=send,
+                            answers_path=answers_path,
+                        )
+                    except Exception as exc:
+                        if page_recovery.is_closed_error(exc) or (hasattr(page, "is_closed") and page.is_closed()):
+                            company_guard.release_company(company, csv_path=csv_path, title=title, url=job_url, job_id=job_id)
+                            new_page = _recover_tab(_ctx, page)
+                            if new_page is None:
+                                halted = True
+                                break
+                            page = new_page
+                            continue
+                        res = {"status": "failed", "reason": f"apply_error: {str(exc).splitlines()[0][:120]}"}
                     processed += 1
                     status = str(res.get("status") or "failed")
                     reason = str(res.get("reason") or "")
@@ -427,38 +464,53 @@ def run_mygreenhouse(
                         page_num=page_num,
                         base_url=base_url,
                     )
-                    from core.common import page_recovery
-
                     nav_ok = False
                     for _attempt in range(2):
                         try:
                             work_page.goto(search_url, wait_until="domcontentloaded", timeout=30000)
+                            work_page.wait_for_timeout(850)
                             nav_ok = True
                             break
                         except Exception as exc:
                             logger.warning("MyGreenhouse search nav error (%s): %s", search_url, str(exc).splitlines()[0])
                             if page_recovery.is_closed_error(exc) or work_page.is_closed():
-                                halted = True
-                                break
+                                recovered = _recover_tab(_ctx, work_page)
+                                if recovered is None:
+                                    halted = True
+                                    break
+                                work_page = recovered
+                                continue
                             work_page.wait_for_timeout(1200)
                     if halted:
                         break
                     if not nav_ok:
                         continue
-                    work_page.wait_for_timeout(850)
 
-                    if mygreenhouse.is_blocked(work_page):
+                    try:
+                        mg_blocked = mygreenhouse.is_blocked(work_page)
+                        mg_logged_in = False if mg_blocked else mygreenhouse.is_logged_in(work_page)
+                        cards = [] if (mg_blocked or not mg_logged_in) else mygreenhouse.extract_job_cards(work_page, scroll_batches=0)
+                    except Exception as exc:
+                        if page_recovery.is_closed_error(exc) or work_page.is_closed():
+                            recovered = _recover_tab(_ctx, work_page)
+                            if recovered is None:
+                                halted = True
+                                break
+                            work_page = recovered
+                            continue
+                        raise
+
+                    if mg_blocked:
                         log_health("mygreenhouse", "blocked_captcha", f"Captcha challenge on {search_url}")
                         print("HALTED: MyGreenhouse challenge detected — resolve manually.", flush=True)
                         halted = True
                         break
-                    if not mygreenhouse.is_logged_in(work_page):
+                    if not mg_logged_in:
                         log_health("mygreenhouse", "needs_login", "Session signed out on my.greenhouse.io")
                         print("HALTED: MyGreenhouse sign-in required — run setup_mygreenhouse_profile.py.", flush=True)
                         halted = True
                         break
 
-                    cards = mygreenhouse.extract_job_cards(work_page, scroll_batches=0)
                     if not cards:
                         break
 
@@ -509,15 +561,26 @@ def run_mygreenhouse(
                             continue
 
                         throttle.wait()
-                        res = mygreenhouse.apply_to_job(
-                            page=work_page,
-                            job=card,
-                            answer_bank=answers,
-                            profile=profile,
-                            send=send,
-                            answers_path=answers_path,
-                            csv_path=csv_path,
-                        )
+                        try:
+                            res = mygreenhouse.apply_to_job(
+                                page=work_page,
+                                job=card,
+                                answer_bank=answers,
+                                profile=profile,
+                                send=send,
+                                answers_path=answers_path,
+                                csv_path=csv_path,
+                            )
+                        except Exception as exc:
+                            if page_recovery.is_closed_error(exc) or work_page.is_closed():
+                                company_guard.release_company(company, csv_path=csv_path, title=title, url=job_url, job_id=job_id)
+                                recovered = _recover_tab(_ctx, work_page)
+                                if recovered is None:
+                                    halted = True
+                                    break
+                                work_page = recovered
+                                continue
+                            res = {"status": "failed", "reason": f"apply_error: {str(exc).splitlines()[0][:120]}"}
                         processed += 1
                         status = str(res.get("status") or "failed")
                         reason = str(res.get("reason") or "")

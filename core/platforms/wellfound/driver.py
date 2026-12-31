@@ -435,6 +435,7 @@ def answer_questions(
     answer_bank: dict[str, str],
     answers_path: str | None = "answers.json",
     profile: dict[str, Any] | None = None,
+    missing_out: list[str] | None = None,
 ) -> tuple[bool, list[dict[str, Any]]]:
     """Match screening questions against answer_bank; record unknowns and block if required."""
     all_required_answered = True
@@ -481,6 +482,8 @@ def answer_questions(
                         entry["jobListingQuestionOptionId"] = opt_id
                 elif required:
                     record_unknown(f"{q_text} [options: {', '.join(opt_map.keys())}]", answer_bank, path=answers_path)
+                    if missing_out is not None:
+                        missing_out.append(q_text)
                     all_required_answered = False
                     continue
                 else:
@@ -492,6 +495,8 @@ def answer_questions(
 
         record_unknown(q_text, answer_bank, path=answers_path)
         if required:
+            if missing_out is not None:
+                missing_out.append(q_text)
             all_required_answered = False
 
     return all_required_answered, answers_payload
@@ -659,11 +664,13 @@ def apply_to_job(
     # browser form to fill for Wellfound — answers go in the GraphQL mutation), so try it
     # first and only return the deterministic `has_custom_questions` skip when required
     # questions remain unanswered or the listing uses opaque applicationQuestionSets.
+    missing_questions: list[str] = []
     all_required, answers_payload = answer_questions(
         modal["questions"],
         answer_bank=answer_bank,
         answers_path=answers_path,
         profile=profile,
+        missing_out=missing_questions,
     )
     if cover_letter_only and (modal["question_sets"] or (has_required_questions and not all_required)):
         logger.info("Skipping Wellfound job %s: has_custom_questions_cover_letter_only", job_id)
@@ -676,12 +683,10 @@ def apply_to_job(
         }
 
     if not all_required:
-        missing = [
+        missing = missing_questions or [
             str(q.get("question") or "").strip()
             for q in modal["questions"]
             if q.get("required")
-            and lookup(str(q.get("question") or ""), answer_bank) is None
-            and _wellfound_builtin_fallback(str(q.get("question") or ""), profile=profile) is None
         ]
         reason = f"unanswered_required_question: {'; '.join(missing)}"
         logger.info("Skipping Wellfound job %s: %s", job_id, reason)

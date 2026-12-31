@@ -279,6 +279,9 @@ def essay_fallback(
             "influence your decision to apply",
             "what types of agents",
             "dream project",
+            "hardest thing",
+            "most challenging",
+            "challenging technical",
         )
     ):
         prof = profile or {}
@@ -449,12 +452,18 @@ def _resolve_field_answer(
         or "state of residence" in low
         or "residing state" in low
         or "province of residence" in low
+        or "select a state" in low
+        or bool(re.search(r"(?:^|\n)\s*state(?:\s*/\s*province)?\s*\*?$", low))
     ):
         if _is_us:
             return _state or None
         if _country:
             return f"Outside US ({_country})"
         return None
+    if _is_legacy_owner and "azure" in low and ("gcp" in low or "aws" in low) and "years" in low and "experience" in low:
+        return "2"
+    if _is_legacy_owner and "which cloud" in low and "ai" in low and "platform" in low:
+        return "Azure, OpenAI API, Anthropic Claude, Gemini"
     # TS/SCI eligibility requires U.S. citizenship; the candidate holds no clearance.
     if any(k in low for k in ("sci access", "ts/sci", "sci eligible", "eligible for sci")):
         return "No"

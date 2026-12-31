@@ -1,3 +1,17 @@
+## [1.0.73] — 2027-01-01
+
+Closed-tab recovery for MyGreenhouse and card-board runners, Wellfound direct terminal-skip checkpointing and accurate missing-question attribution, Paylocity/BambooHR/Greenhouse/Recruitee Q&A fixes, The Hub queue locking, and secondary ATS family worker support.
+
+- **Runner Tab-Loss Recovery & Secondary ATS Workers** (`core/runner/workers.py`, `scripts/ops/ats_family_worker.py`):
+  - Added `_recover_tab()` recovery across `run_mygreenhouse` and `_run_card_board` so mid-run `TargetClosedError` page closures open a replacement tab instead of crashing `rc=1`.
+  - Expanded `scripts/ops/ats_family_worker.py --family` choices to include `workable`, `teamtailor`, `smartrecruiters`, `recruitee`, `breezy`, `bamboohr`, `jazzhr`, and `secondary`.
+- **Wellfound & Direct Outcome Checkpointing** (`core/common/outcome_log.py`, `core/platforms/wellfound/driver.py`, `scripts/tools/discover_thehub.py`):
+  - Updated `record_direct_result()` to mark deterministic terminal direct skips (`expired_posting`, `no_submit_button`, `career_target_expired`, `career_target_not_found`, `already_applied`, eligibility/qualification/match blockers) completed in `QueueState` so repeated restarts do not re-burn dead offsite URLs.
+  - Propagated `missing_out` through `answer_questions()` so `unanswered_required_question` always names unmatched required or option-mismatch labels.
+  - Wrapped `discover_thehub.py` queue reads/writes with `core.common.filelock.locked_path`.
+- **Screening Q&A & Essay Improvements** (`core/common/answers.py`, `core/common/form_filler.py`, `tests/test_audit_fixes_v1066.py`):
+  - Fixed normalized punctuation regexes (`(?:\b|_)hr\b`, `non[- ]?compete`), added `Current Legal Address` and video-interview recording consent rules, handled multi-line `"State\nSelect a state"`, `"Years of experience GCP/AWS/ or Azure?"` (`2`), `"Which cloud AI platforms"`, and `"hardest thing"` / `"challenging technical"` essay prompts.
+
 ## [1.0.72] — 2027-01-01
 
 Recruitee `/c/new` + `Send` button support, Breezy `href` entry navigation, `direct_apply_pass.py --queue` multi-queue CLI support, and additional screening Q&A rules.

@@ -22,6 +22,7 @@ if str(ROOT) not in sys.path:
 
 import yaml  # noqa: E402
 
+from core.common.filelock import locked_path  # noqa: E402
 from core.common.target_roles import filter_records, load_target_roles, normalize  # noqa: E402
 from core.platforms.thehub.client import fetch_job, search_jobs  # noqa: E402
 
@@ -49,90 +50,91 @@ def main() -> int:
 
     out = ROOT / "queue" / "portal_thehub.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
-    existing: set[str] = set()
-    if out.exists():
-        for line in out.read_text(encoding="utf-8").splitlines():
+    with locked_path(out):
+        existing: set[str] = set()
+        if out.exists():
+            for line in out.read_text(encoding="utf-8").splitlines():
+                try:
+                    existing.add(json.loads(line).get("job_id", ""))
+                except json.JSONDecodeError:
+                    continue
+
+        seen: dict[str, dict] = {}
+        fetched = 0
+        for role in roles:
             try:
-                existing.add(json.loads(line).get("job_id", ""))
-            except json.JSONDecodeError:
+                cards = search_jobs(role, limit=max(args.limit * 3, 30), fetch_details=False)
+            except Exception as exc:  # noqa: BLE001 - discovery must not crash the run
+                print(f"[thehub:{role}] search failed: {str(exc)[:90]}")
                 continue
+            fetched += len(cards)
+            for card in cards:
+                seen.setdefault(card["job_id"], card)
+            print(f"[thehub:{role}] cards={len(cards)}")
 
-    seen: dict[str, dict] = {}
-    fetched = 0
-    for role in roles:
-        try:
-            cards = search_jobs(role, limit=max(args.limit * 3, 30), fetch_details=False)
-        except Exception as exc:  # noqa: BLE001 - discovery must not crash the run
-            print(f"[thehub:{role}] search failed: {str(exc)[:90]}")
-            continue
-        fetched += len(cards)
-        for card in cards:
-            seen.setdefault(card["job_id"], card)
-        print(f"[thehub:{role}] cards={len(cards)}")
+        records = list(seen.values())
+        kept = records if args.all_roles else filter_records(records)
 
-    records = list(seen.values())
-    kept = records if args.all_roles else filter_records(records)
+        # Listing cards carry no date/description: fetch the detail page only for role-matched jobs.
+        detailed: list[dict] = []
+        for rec in kept[: max(args.limit * 3, 30)]:
+            detail = fetch_job(rec["job_id"])
+            if detail:
+                detail["company"] = rec.get("company") or detail.get("company", "")
+                detail["location"] = rec.get("location") or detail.get("location", "")
+                detailed.append(detail)
+            else:
+                detailed.append(rec)
+        kept = detailed
 
-    # Listing cards carry no date/description: fetch the detail page only for role-matched jobs.
-    detailed: list[dict] = []
-    for rec in kept[: max(args.limit * 3, 30)]:
-        detail = fetch_job(rec["job_id"])
-        if detail:
-            detail["company"] = rec.get("company") or detail.get("company", "")
-            detail["location"] = rec.get("location") or detail.get("location", "")
-            detailed.append(detail)
-        else:
-            detailed.append(rec)
-    kept = detailed
+        if args.posted_within:
+            from datetime import date, timedelta
 
-    if args.posted_within:
-        from datetime import date, timedelta
+            cutoff = (date.today() - timedelta(days=args.posted_within)).isoformat()
+            kept = [r for r in kept if not r.get("posted_at") or (r.get("posted_at") or "") >= cutoff]
 
-        cutoff = (date.today() - timedelta(days=args.posted_within)).isoformat()
-        kept = [r for r in kept if not r.get("posted_at") or (r.get("posted_at") or "") >= cutoff]
+        # Cross-source dedupe against everything already submitted (normalised company+title).
+        submitted_pairs: set[tuple[str, str]] = set()
+        ledger = ROOT / "applications.csv"
+        if ledger.exists():
+            with ledger.open(encoding="utf-8", newline="") as fh:
+                for row in csv.DictReader(fh):
+                    if (row.get("status") or "") == "submitted":
+                        submitted_pairs.add(
+                            (normalize(row.get("company") or ""), normalize(row.get("title") or ""))
+                        )
+        duplicates = [r for r in kept if (normalize(r.get("company", "")), normalize(r.get("title", ""))) in submitted_pairs]
+        if duplicates:
+            print(f"cross-source dedupe: {len(duplicates)} already submitted elsewhere")
+        kept = [r for r in kept if (normalize(r.get("company", "")), normalize(r.get("title", ""))) not in submitted_pairs]
 
-    # Cross-source dedupe against everything already submitted (normalised company+title).
-    submitted_pairs: set[tuple[str, str]] = set()
-    ledger = ROOT / "applications.csv"
-    if ledger.exists():
-        with ledger.open(encoding="utf-8", newline="") as fh:
-            for row in csv.DictReader(fh):
-                if (row.get("status") or "") == "submitted":
-                    submitted_pairs.add(
-                        (normalize(row.get("company") or ""), normalize(row.get("title") or ""))
+        fresh = [r for r in kept if r["job_id"] not in existing and r["url"] not in existing]
+        print(f"\nfunnel: fetched={fetched} unique={len(records)} role-matched={len(kept)} new={len(fresh)}")
+
+        if args.dry_run:
+            for r in fresh[:12]:
+                print(f"  {r['posted_at']}  {r['title'][:46]:48} {r['company'][:24]:26} {r['location'][:28]}")
+            return 0
+
+        with out.open("a", encoding="utf-8") as fh:
+            for r in fresh:
+                fh.write(
+                    json.dumps(
+                        {
+                            "source": "thehub",
+                            "job_id": r["job_id"],
+                            "title": r["title"],
+                            "company": r.get("company", ""),
+                            "location": r.get("location", ""),
+                            "posted_at": r.get("posted_at", ""),
+                            "url": r["url"],
+                            "apply_destination": "thehub_job_page",
+                        },
+                        ensure_ascii=False,
                     )
-    duplicates = [r for r in kept if (normalize(r.get("company", "")), normalize(r.get("title", ""))) in submitted_pairs]
-    if duplicates:
-        print(f"cross-source dedupe: {len(duplicates)} already submitted elsewhere")
-    kept = [r for r in kept if (normalize(r.get("company", "")), normalize(r.get("title", ""))) not in submitted_pairs]
-
-    fresh = [r for r in kept if r["job_id"] not in existing and r["url"] not in existing]
-    print(f"\nfunnel: fetched={fetched} unique={len(records)} role-matched={len(kept)} new={len(fresh)}")
-
-    if args.dry_run:
-        for r in fresh[:12]:
-            print(f"  {r['posted_at']}  {r['title'][:46]:48} {r['company'][:24]:26} {r['location'][:28]}")
-        return 0
-
-    with out.open("a", encoding="utf-8") as fh:
-        for r in fresh:
-            fh.write(
-                json.dumps(
-                    {
-                        "source": "thehub",
-                        "job_id": r["job_id"],
-                        "title": r["title"],
-                        "company": r.get("company", ""),
-                        "location": r.get("location", ""),
-                        "posted_at": r.get("posted_at", ""),
-                        "url": r["url"],
-                        "apply_destination": "thehub_job_page",
-                    },
-                    ensure_ascii=False,
+                    + "\n"
                 )
-                + "\n"
-            )
-    print(f"queued {len(fresh)} -> {out.name}")
+        print(f"queued {len(fresh)} -> {out.name}")
     return 0
 
 

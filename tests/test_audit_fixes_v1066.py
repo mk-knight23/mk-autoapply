@@ -167,6 +167,41 @@ class AuditFixesV1066Tests(unittest.TestCase):
         self.assertEqual(ff.resolve_field_answer("Do you have native-level or JLPT N1-level proficiency in Japanese conversation, reading, and writing?*", {}, prof), "No")
         self.assertEqual(ff.resolve_field_answer("What location do you intend to work out of?*", {}, prof), "Pune, Maharashtra, India")
 
+    def test_v1073_state_select_cloud_hardest_and_direct_terminal_completion(self) -> None:
+        from types import SimpleNamespace
+        from core.common import outcome_log
+        from core.platforms.wellfound import driver as wf
+
+        prof = {"candidateId": "MK-0001", "country": "India", "city": "Pune", "state": "Maharashtra"}
+        self.assertEqual(ff.resolve_field_answer("State\nSelect a state", {}, prof), "Outside US (India)")
+        self.assertEqual(ff.resolve_field_answer("Years of experience GCP/AWS/ or Azure? *", {}, prof), "2")
+        self.assertIn("Azure", ff.resolve_field_answer("Which cloud AI platforms have you used hands-on?*", {}, prof) or "")
+        self.assertIsNotNone(ff.essay_fallback("What is the hardest thing you have built?", company="Powerprozesse", job_title="AI Engineer", profile=prof))
+
+        missing: list[str] = []
+        ok, _ = wf.answer_questions(
+            [{"id": "q1", "question": "Pick track", "required": True, "kind": "select", "options": [{"id": "o1", "label": "Frontend"}]}],
+            answer_bank={"Pick track": "UnknownTrackOption"},
+            answers_path=None,
+            missing_out=missing,
+        )
+        self.assertFalse(ok)
+        self.assertEqual(missing, ["Pick track"])
+
+        marked: list[tuple[str, str]] = []
+        state = SimpleNamespace(mark_completed=lambda p, j: marked.append((p, j)))
+        throttle = SimpleNamespace(record_apply=lambda: None)
+        outcome_log.record_direct_result(
+            {"status": "skipped", "reason": "no_submit_button", "ats": "custom"},
+            platform="wellfound", job_id="wf-123", title="AI", company="Co",
+            listing_url="https://wellfound.com/jobs/123", target_url="https://co.example/job",
+            csv_path="/tmp/nonexistent_v1073.csv", counts={}, state=state, throttle=throttle,
+            log_application=lambda **kw: None,
+        )
+        self.assertEqual(marked, [("wellfound", "wf-123")])
+        # Verify ats_family_worker accepts secondary and specialized ATS families
+        self.assertIn("secondary", Path(ROOT / "scripts/ops/ats_family_worker.py").read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
