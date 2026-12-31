@@ -24,6 +24,10 @@ FAMILY_HOST_MARKERS = {
     "workable": ("workable.com",),
     "teamtailor": ("teamtailor.com",),
     "smartrecruiters": ("smartrecruiters.com",),
+    "recruitee": ("recruitee.com",),
+    "jazzhr": ("applytojob.com", "jazzhr.com"),
+    "breezy": ("breezy.hr",),
+    "bamboohr": ("bamboohr.com",),
     "secondary": (
         "workable.com", "teamtailor.com", "smartrecruiters.com",
         "bamboohr.com", "applytojob.com", "jazzhr.com", "personio.",

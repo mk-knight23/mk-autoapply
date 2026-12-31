@@ -1049,7 +1049,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--ats-family",
-        choices=["greenhouse", "lever", "ashby", "workable", "teamtailor", "smartrecruiters", "secondary"],
+        choices=["greenhouse", "lever", "ashby", "workable", "teamtailor", "smartrecruiters", "recruitee", "jazzhr", "breezy", "bamboohr", "secondary"],
         default=None,
         help="ATS mode: one family only + per-family lock.",
     )

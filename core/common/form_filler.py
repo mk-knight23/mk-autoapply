@@ -1871,7 +1871,8 @@ def _fill_form_fields_impl(
                     # A text input may be a searchable select: typing only filters,
                     # so the matching option still has to be chosen.
                     if len(fill_val) <= 30:
-                        _commit_dropdown_choice(page, root, fill_val)
+                        if _commit_dropdown_choice(page, root, fill_val):
+                            verified = True
                     if verified:
                         filled += 1
                     else:
