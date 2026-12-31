@@ -284,7 +284,8 @@ class TestRemoteBoardDomains(unittest.TestCase):
 
         self.assertIn("remoteok.com", direct_apply_pass._REMOTE_BOARD_DOMAINS)
         self.assertIn("remotive.com", direct_apply_pass._REMOTE_BOARD_DOMAINS)
-        self.assertIn("arbeitnow.com", direct_apply_pass._REMOTE_BOARD_DOMAINS)
+        self.assertTrue(any(d in "https://www.arbeitnow.co.uk/jobs/1" for d in direct_apply_pass._REMOTE_BOARD_DOMAINS))
+        self.assertTrue(any(d in "https://www.arbeitnow.nl/jobs/1" for d in direct_apply_pass._REMOTE_BOARD_DOMAINS))
 
 
 if __name__ == "__main__":

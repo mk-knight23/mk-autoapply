@@ -347,6 +347,7 @@ def _resolve_field_answer(
         for k in (
             "privacy policy",
             "privacy notice",
+            "recruitment privacy",
             "terms of service",
             "applicant’s statement",
             "applicant's statement",
@@ -2084,7 +2085,7 @@ def _fill_form_fields_impl(
                     except Exception:
                         pass
                     opts = _menu_options(root, page=page, cb_id=cb_id)
-            for j, opt_txt in enumerate(_option_texts(opts)[:40]):
+            for j, opt_txt in enumerate(_option_texts(opts)[:300]):
                 if _option_matches(opt_txt.lower(), ans_low):
                     _click_option(opts.nth(j), root)
                     page.wait_for_timeout(180)
