@@ -193,9 +193,9 @@ def apply_to_job(
         baseline,
         platform="lever",
         confirm_re=_CONFIRM_RE,
-        confirm_path_suffixes=("/thanks", "/confirmation"),
-        poll_attempts=3,
-        poll_interval_ms=900,
+        confirm_path_suffixes=("/thanks", "/confirmation", "/submitted", "/application-submitted"),
+        poll_attempts=10,
+        poll_interval_ms=1000,
     )
     if status == "submitted":
         evidence.save_submission_evidence(page, job_url, "lever", "lever_submitted")

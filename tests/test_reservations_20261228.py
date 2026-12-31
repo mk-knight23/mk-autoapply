@@ -21,6 +21,8 @@ class _TempStoreMixin:
         self._env = dict(os.environ)
         os.environ["MK_APPLICATION_RESERVATIONS"] = "1"
         os.environ["MK_RESERVATIONS_DB"] = str(self.db)
+        os.environ["MK_INTERVENTION_ROOT"] = str(self.tmp / "interventions")
+        os.environ["MK_HUMAN_INTERVENTION_ENABLED"] = "0"
 
     def tearDown(self) -> None:
         os.environ.clear()

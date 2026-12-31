@@ -99,6 +99,19 @@ def handle_result(
         )
         if rec is None:
             return result
+        if os.environ.get("MK_NONBLOCKING_INTERVENTION") == "1":
+            # Keep the exact tab PROTECTED & preserved for the human, persist the
+            # checkpoint, and release this worker's execution lane immediately so
+            # other jobs on the same ATS family continue uninterrupted.
+            return {
+                "status": "blocked",
+                "reason": f"human_intervention_queued:{rec['id']}:{issue}",
+                "human_intervention_id": rec["id"],
+                "issue_type": issue,
+                "url": job_url,
+                "tab_protected": True,
+                "filled": int(result.get("filled") or 0),
+            }
         outcome = HI.wait_for_resolution(str(rec["id"]), stop_when=_stop_requested)
         rec = HI.get(str(rec["id"])) or rec
         resolution = str(rec.get("resolution") or "")

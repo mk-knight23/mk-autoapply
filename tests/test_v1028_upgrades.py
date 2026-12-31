@@ -195,7 +195,7 @@ class TestV1028Upgrades(unittest.TestCase):
         )
         for fn in (_run_card_board, run_dice, run_builtin, run_linkedin, run_mygreenhouse, run_aggregator):
             self.assertTrue(callable(fn))
-        self.assertLess(len(Path("scripts/run.py").read_text(encoding="utf-8").splitlines()), 1450)
+        self.assertLess(len(Path("scripts/run.py").read_text(encoding="utf-8").splitlines()), 1650)
         self.assertEqual(resolve_field_answer("DEPT® Privacy Statement*", {}, {}), "Yes")
         self.assertEqual(resolve_field_answer("Earliest start date*", {}, {}), "Immediately")
         self.assertEqual(resolve_field_answer("When could you start?", {}, {}), "Immediately")

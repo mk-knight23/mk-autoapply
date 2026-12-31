@@ -249,6 +249,43 @@ class TestGenericFormConfirmation(unittest.TestCase):
         self.assertEqual(res["status"], "needs_review")
         self.assertEqual(res["reason"], "submission_unverified")
 
+    def test_embedded_ats_iframe_is_navigated_before_form_fill(self) -> None:
+        from unittest.mock import MagicMock, patch
+        from core.direct import generic
+
+        iframe_loc = MagicMock()
+        iframe_loc.count.return_value = 1
+        iframe_item = MagicMock()
+        iframe_item.get_attribute.return_value = "https://job-boards.greenhouse.io/embed/job_app?for=acme&token=99"
+        iframe_loc.nth.return_value = iframe_item
+
+        empty_loc = MagicMock()
+        empty_loc.count.return_value = 0
+
+        page = MagicMock()
+        page.url = "https://careers.acme.com/apply"
+        page.locator.side_effect = lambda sel: iframe_loc if sel == "iframe[src]" else empty_loc
+        submit_btn = MagicMock()
+
+        with patch.object(generic, "is_visible_captcha", return_value=False), \
+                patch.object(generic, "dismiss_cookie_banner"), \
+                patch.object(generic, "fill_form_fields", return_value=(True, 3, "")), \
+                patch.object(generic, "find_visible_submit_button", side_effect=[None, None, submit_btn]):
+            res = generic.apply_generic_form(page, "https://careers.acme.com/apply", {}, {}, send=False)
+
+        self.assertEqual(res["status"], "dry_run")
+        visited = [call.args[0] for call in page.goto.call_args_list]
+        self.assertIn("https://job-boards.greenhouse.io/embed/job_app?for=acme&token=99", visited)
+
+
+class TestRemoteBoardDomains(unittest.TestCase):
+    def test_remote_board_domains_classified(self) -> None:
+        from scripts.ops import direct_apply_pass
+
+        self.assertIn("remoteok.com", direct_apply_pass._REMOTE_BOARD_DOMAINS)
+        self.assertIn("remotive.com", direct_apply_pass._REMOTE_BOARD_DOMAINS)
+        self.assertIn("arbeitnow.com", direct_apply_pass._REMOTE_BOARD_DOMAINS)
+
 
 if __name__ == "__main__":
     unittest.main()

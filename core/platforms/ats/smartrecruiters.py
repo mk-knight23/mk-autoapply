@@ -189,12 +189,26 @@ def apply_to_job(
         return {"status": "skipped", "reason": f"ineligible_eligibility: {_elig.get('verdict')}", "url": job_url, "filled": 0}
 
     if find_visible_submit_button(page, _SMARTRECRUITERS_SUBMIT_SELECTORS) is None:
+        from urllib.parse import urljoin
+
         apply_cta = page.locator(
-            '#st-apply, a[href*="oneclick-ui"], a[data-test="apply-button"], a[href*="/application"]'
+            '#st-apply, a[href*="oneclick-ui"], a[href*="smartr.me"], a[data-test="apply-button"], a[href*="/application"]'
         ).first
         if apply_cta.count() and apply_cta.is_visible():
             try:
-                apply_cta.click()
+                cta_href = (apply_cta.get_attribute("href") or "").strip()
+                if cta_href and not cta_href.startswith("#"):
+                    dest = urljoin(target_url, cta_href)
+                    goto_with_retry(page, dest)
+                else:
+                    apply_cta.click()
+                try:
+                    page.wait_for_selector(
+                        'input[name="firstName"], input[type="email"], oc-button, spl-button, button[type="submit"]',
+                        timeout=8000,
+                    )
+                except PlaywrightError:
+                    pass
                 page.wait_for_timeout(1200)
             except PlaywrightError:
                 pass
@@ -202,8 +216,12 @@ def apply_to_job(
             interested = page.get_by_role("link", name=re.compile("interested|apply", re.I)).first
             try:
                 if interested.count() and interested.is_visible():
-                    interested.click()
-                    page.wait_for_timeout(1200)
+                    cta_href = (interested.get_attribute("href") or "").strip()
+                    if cta_href and not cta_href.startswith("#"):
+                        goto_with_retry(page, urljoin(target_url, cta_href))
+                    else:
+                        interested.click()
+                    page.wait_for_timeout(2000)
             except PlaywrightError:
                 pass
 

@@ -69,6 +69,9 @@ def record_overflow_url(
     clean_url = (url or "").strip()
     if not clean_url or not clean_url.startswith("http"):
         return False
+    low_url = clean_url.lower()
+    if any(b in low_url for b in ("evil.test", "example.com", "localhost", "indeed.com/onboarding", "indeed.com/thirdpartysignin")):
+        return False
 
     target = Path(queue_path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -138,9 +141,11 @@ def apply_overflow_item(
 
     driver = _ATS_DRIVERS.get(ats_type)
     if not driver:
-        if ats_type == "other":
-            # Unknown employer career site: try the direct-career engine's generic handler
-            # (shared form filler + submit detection) before giving up.
+        from core.direct.engine import GENERIC_FALLBACK_ATS
+
+        if ats_type == "other" or ats_type in GENERIC_FALLBACK_ATS:
+            # Unknown employer career site or generic-form ATS (BambooHR, Breezy, Recruitee,
+            # JazzHR/ApplyToJob, Personio, Jobvite): route through direct-career generic handler.
             try:
                 direct_res = apply_direct_job(
                     page=page,

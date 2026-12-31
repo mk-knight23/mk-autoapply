@@ -69,6 +69,10 @@ def _visible_validation_text(page: Any) -> str:
 
 # Career sites that hide the form behind an entry control ("Apply now", "I'm interested", ...).
 _ENTRY_SELECTORS = (
+    'button:has-text("Apply for This Job")',
+    'a:has-text("Apply for This Job")',
+    'button:has-text("Apply Manually")',
+    'a:has-text("Apply Manually")',
     'button:has-text("I\'m interested")',
     'button:has-text("Apply now")',
     'a:has-text("Apply now")',
@@ -76,6 +80,19 @@ _ENTRY_SELECTORS = (
     'a:has-text("Apply for this job")',
     'button:has-text("Apply")',
     'a:has-text("Apply")',
+)
+
+_EMBEDDED_ATS_FRAME_HINTS = (
+    "greenhouse.io",
+    "lever.co",
+    "ashbyhq.com",
+    "workable.com",
+    "smartrecruiters.com",
+    "teamtailor.com",
+    "bamboohr.com",
+    "breezy.hr",
+    "applytojob.com",
+    "recruitee.com",
 )
 
 
@@ -150,7 +167,15 @@ def _apply_generic_form_impl(
     """Open a career-page form, fill it with shared rules, and optionally submit."""
     try:
         page.goto(job_url, wait_until="domcontentloaded", timeout=30000)
-        page.wait_for_timeout(1500)
+        try:
+            page.wait_for_selector(
+                'form, input[type="email"], input[type="file"], button[type="submit"], '
+                'button:has-text("Apply"), a:has-text("Apply"), iframe[src]',
+                timeout=3500,
+            )
+        except Exception:
+            pass
+        page.wait_for_timeout(1200)
     except Exception as exc:
         return {"status": "failed", "reason": f"navigation_error: {str(exc).splitlines()[0][:140]}", "application_id": "", "url": job_url}
 
@@ -158,12 +183,27 @@ def _apply_generic_form_impl(
         return {"status": "skipped", "reason": "blocked_captcha", "application_id": "", "url": job_url}
 
     dismiss_cookie_banner(page)
+    # Check for embedded ATS iframes (e.g. company career portals embedding Greenhouse/Lever/Ashby)
+    # when top-level page does not already expose a submit button or form fields.
+    try:
+        if find_visible_submit_button(page, _SUBMIT_SELECTORS) is None and page.locator(
+            'input[type="file"], input[name*="email" i], input[name*="name" i], textarea:visible'
+        ).count() == 0:
+            frames_loc = page.locator("iframe[src]")
+            for fi in range(min(frames_loc.count(), 6)):
+                fsrc = (frames_loc.nth(fi).get_attribute("src") or "").strip()
+                if fsrc.startswith("http") and any(h in fsrc.lower() for h in _EMBEDDED_ATS_FRAME_HINTS):
+                    page.goto(fsrc, wait_until="domcontentloaded", timeout=30000)
+                    page.wait_for_timeout(1200)
+                    break
+    except Exception:
+        pass
     # Some career sites (e.g. Zoho Recruit) keep the application form closed until an entry
     # control ("I'm interested" / "Apply now") is clicked. Open it before filling, but only
     # when no visible form inputs exist yet so a normal form is never disturbed.
     try:
         if find_visible_submit_button(page, _SUBMIT_SELECTORS) is None and page.locator(
-            'input:visible:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), textarea:visible'
+            'input[type="file"], input[name*="email" i], input[name*="name" i], input[id*="name" i], textarea:visible'
         ).count() == 0:
             for sel in _ENTRY_SELECTORS:
                 entry = page.locator(sel).first

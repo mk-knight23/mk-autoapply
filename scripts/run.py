@@ -625,6 +625,10 @@ def run_ats(
         | build_ats_exclusion_set(csv_path, answers=answers, profile=profile)
     )
 
+    from core.direct.engine import GENERIC_FALLBACK_ATS
+    _SECONDARY_ATS = frozenset({
+        "workable", "teamtailor", "smartrecruiters", *GENERIC_FALLBACK_ATS,
+    })
     pending: list[dict[str, Any]] = []
     for item in items:
         url = str(item.get("url") or "").strip()
@@ -632,9 +636,12 @@ def run_ats(
             continue
         raw_ats = str(item.get("ats") or "").strip().lower()
         ats_kind = overflow.classify_ats(url) if raw_ats in ("", "other") else raw_ats
-        if not is_supported_ats(ats_kind):
+        if not (is_supported_ats(ats_kind) or ats_kind in GENERIC_FALLBACK_ATS or ats_kind in ("custom", "other")):
             continue
-        if _family and ats_kind != _family:
+        if _family == "secondary":
+            if ats_kind not in _SECONDARY_ATS:
+                continue
+        elif _family and ats_kind != _family:
             continue
         _excluded = {str(e).strip().lower() for e in (config.get("_excluded_employers") or []) if str(e).strip()}
         _comp_low = str(item.get("company") or "").strip().lower()
@@ -737,6 +744,16 @@ def run_ats(
             processed += 1
             status = str(res.get("status") or "failed")
             reason = str(res.get("reason") or "")
+            _low_reason = reason.lower()
+            if status == "failed" and any(
+                m in _low_reason for m in ("connection closed", "has been closed", "targetclosederror")
+            ):
+                company_guard.release_company(company, csv_path=csv_path, title=title, url=url, job_id=job_id)
+                print(
+                    f"[ATS] browser connection closed at {title} @ {company}; remaining {len(pending) - processed} stay pending",
+                    flush=True,
+                )
+                break
             csv_status = "skipped" if status == "blocked" else status
             log_application(
                 platform="ats",
@@ -768,6 +785,44 @@ def run_ats(
                 # (not mark_completed) is what the supervised mode requires.
             if status == "submitted":
                 state.mark_completed("ats", job_id)
+            if status == "blocked" or _hi.page_is_protected(ats_page):
+                if os.environ.get("MK_NONBLOCKING_INTERVENTION") == "1":
+                    print(
+                        f"[ATS] preserved protected HITL tab for {title} @ {company} ({reason}); opening fresh tab to continue",
+                        flush=True,
+                    )
+                    try:
+                        from core.common.tab_registration import new_driver_tab
+
+                        fresh_tab = new_driver_tab(
+                            _ctx, old_page=None, kind="application", platform="ats", origin="ats_hitl_continue"
+                        )
+                    except Exception:
+                        fresh_tab = None
+                    if fresh_tab is None:
+                        print("[ATS] tab admission refused after HITL; halting loop cleanly", flush=True)
+                        break
+                    ats_page = fresh_tab
+                    continue
+                print(
+                    f"[ATS] stopping worker loop to preserve protected tab for {title} @ {company} ({reason})",
+                    flush=True,
+                )
+                break
+            # ats_page is a reusable loop tab: reactivate it immediately so the supervisor
+            # watchdog does not close it for terminal_state between consecutive applications.
+            try:
+                from core.common.tab_registration import reactivate_loop_tab
+
+                reactivate_loop_tab(ats_page, owner=os.environ.get("MK_WORKER_ID") or "ats")
+            except Exception:
+                pass
+            if callable(getattr(ats_page, "is_closed", None)) and ats_page.is_closed():
+                try:
+                    ats_page = _ctx.new_page()
+                except Exception:
+                    print("[ATS] shared browser closed and reopen failed; halting loop", flush=True)
+                    break
                 throttle.record_apply()
             elif is_ambiguous_outcome(status, reason):
                 # The submit click may already have landed; retrying risks a duplicate
@@ -992,7 +1047,12 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Stop after this many submitted applications (ignoring skipped jobs).",
     )
-    parser.add_argument("--ats-family", choices=["greenhouse", "lever", "ashby"], default=None, help="ATS mode: one family only + per-family lock.")
+    parser.add_argument(
+        "--ats-family",
+        choices=["greenhouse", "lever", "ashby", "workable", "teamtailor", "smartrecruiters", "secondary"],
+        default=None,
+        help="ATS mode: one family only + per-family lock.",
+    )
     parser.add_argument(
         "--linkedin-driver",
         choices=["extension", "python"],
@@ -1342,11 +1402,21 @@ def main() -> int:
         )
 
     def _run_hiringcafe() -> None:
-        """Discovery only: HiringCafe exposes a read-only MCP endpoint and no apply API."""
+        """Discover HiringCafe jobs and, with --send, route them through direct_apply_pass."""
         import subprocess as _sp
+        repo_root = Path(__file__).resolve().parent.parent
         script = Path(__file__).resolve().parent / "tools" / "discover_hiringcafe.py"
-        _sp.run([sys.executable, "-u", str(script)], cwd=str(Path(__file__).resolve().parent.parent),
-                check=False)
+        _sp.run([sys.executable, "-u", str(script)], cwd=str(repo_root), check=False)
+        if args.send:
+            apply_script = Path(__file__).resolve().parent / "ops" / "direct_apply_pass.py"
+            cmd = [
+                sys.executable, "-u", str(apply_script),
+                "--config", str(args.config),
+                "--candidate", str(candidate_id),
+                "--limit", str(int(args.limit or 50)),
+                "--send",
+            ]
+            _sp.run(cmd, cwd=str(repo_root), check=False)
 
     def _run_simplyhired() -> None:
         """SimplyHired: discover into candidate queues, then apply via candidate-scoped portal_batch."""

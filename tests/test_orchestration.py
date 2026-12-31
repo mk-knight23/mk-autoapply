@@ -104,7 +104,8 @@ class SupervisorParallelTest(unittest.TestCase):
             workers = [_make_worker("w1", 0.7, "apply", "p1"), _make_worker("w2", 0.7, "apply", "p2"),
                        _make_worker("w3", 0.7, "apply", "p3")]
             cfg = ExecutionConfig(mode="parallel", application_tab_concurrency=3,
-                                  max_active_application_tabs=3, reconcile_interval_sec=30)
+                                  max_active_application_tabs=3, reconcile_interval_sec=30,
+                                  resource_guard=False)
             sup = Supervisor(root, execution=cfg, workers=workers, allow_existing=True,
                              tick_interval=0.05, max_seconds=6, printer=lambda _m: None)
             t0 = time.monotonic()
@@ -119,7 +120,8 @@ class SupervisorParallelTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             workers = [_make_worker(f"a{i}", 0.5, "apply", f"p{i}") for i in range(4)]
-            cfg = ExecutionConfig(application_tab_concurrency=2, max_active_application_tabs=2)
+            cfg = ExecutionConfig(application_tab_concurrency=2, max_active_application_tabs=2,
+                                  resource_guard=False)
             sup = Supervisor(root, execution=cfg, workers=workers, allow_existing=True,
                              tick_interval=0.05, max_seconds=8, printer=lambda _m: None)
             t0 = time.monotonic()
@@ -137,7 +139,8 @@ class SupervisorParallelTest(unittest.TestCase):
             workers = [_make_worker("bad", 0.2, "apply", "p1", rc=1),
                        _make_worker("good", 0.4, "apply", "p2", rc=0)]
             cfg = ExecutionConfig(worker_restart_limit=0, application_tab_concurrency=2,
-                                  max_active_application_tabs=2, fail_independently=True)
+                                  max_active_application_tabs=2, fail_independently=True,
+                                  resource_guard=False)
             sup = Supervisor(root, execution=cfg, workers=workers, allow_existing=True,
                              tick_interval=0.05, max_seconds=5, printer=lambda _m: None)
             self.assertEqual(sup.run(), 0)
@@ -161,7 +164,7 @@ class SupervisorParallelTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             workers = [_make_worker("stuck", 30.0, "apply")]
-            sup = Supervisor(root, execution=ExecutionConfig(), workers=workers,
+            sup = Supervisor(root, execution=ExecutionConfig(resource_guard=False), workers=workers,
                              allow_existing=True, tick_interval=0.05, max_seconds=6,
                              stop_grace_sec=0.5, printer=lambda _m: None)
             import threading

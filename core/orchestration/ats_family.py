@@ -21,6 +21,14 @@ FAMILY_HOST_MARKERS = {
     "greenhouse": ("greenhouse.io", "greenhouse.com", "mygreenhouse"),
     "lever": ("lever.co", "lever.com", "jobs.lever"),
     "ashby": ("ashbyhq.com", "ashby"),
+    "workable": ("workable.com",),
+    "teamtailor": ("teamtailor.com",),
+    "smartrecruiters": ("smartrecruiters.com",),
+    "secondary": (
+        "workable.com", "teamtailor.com", "smartrecruiters.com",
+        "bamboohr.com", "applytojob.com", "jazzhr.com", "personio.",
+        "recruitee.com", "breezy.hr", "jobvite.com",
+    ),
 }
 
 
@@ -150,7 +158,7 @@ def run_family_worker(
             _queue_has_rows = _qp.exists() and _qp.stat().st_size > 0
         except Exception:
             _queue_has_rows = False
-        if _queue_has_rows and (_now - _last) < 600:
+        if _queue_has_rows and ((_now - _last) < 600 or family == "secondary"):
             stats: dict[str, Any] = {"skipped": "fresh_queue", "seconds_since_scrape": int(_now - _last)}
             echo(f"[ats-{family}] scrape skipped — queue fresh ({int(_now - _last)}s since last scrape)")
         else:

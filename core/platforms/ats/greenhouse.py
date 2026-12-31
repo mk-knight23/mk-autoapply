@@ -29,7 +29,7 @@ from core.common.resumes import select_resume_for_job
 logger = logging.getLogger(__name__)
 
 _CONFIRM_RE = re.compile(
-    r"(thank you for applying|application has been received|your application (?:was|has been) submitted|thanks for applying|we have received your application|thanks for taking the time to apply|taking the time to apply to|application is on its way|your application (?:has|was) been received)",
+    r"(thank you for applying|thanks for submitting|application (?:has been |was |is )?(?:received|submitted|complete)|your application (?:was|has been) submitted|thanks for applying|we(?:'ve| have) received your application|successfully submitted|thanks for taking the time to apply|taking the time to apply to|application is on its way|your application (?:has|was) been received|we(?:'ll| will) be in touch)",
     re.I,
 )
 _GH_SUBMIT_SELECTORS = (
@@ -490,7 +490,9 @@ def apply_to_job(
         baseline,
         platform="greenhouse",
         confirm_re=_CONFIRM_RE,
-        confirm_path_suffixes=("/confirmation",),
+        confirm_path_suffixes=("/confirmation", "/thanks", "/submitted", "/application-submitted", "/post-apply"),
+        poll_attempts=12,
+        poll_interval_ms=1000,
     )
     if status == "submitted":
         evidence.save_submission_evidence(page, job_url, "greenhouse", "greenhouse_submitted")

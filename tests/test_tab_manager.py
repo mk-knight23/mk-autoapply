@@ -409,7 +409,8 @@ class GetContextWiringTests(_Base):
                     pass
             self.assertIn("tab limit reached", str(ctx.exception))
 
-        self._run(body)
+        with mock.patch.dict(os.environ, {"MK_TAB_MAX_APPLICATION_TABS": "2"}, clear=False):
+            self._run(body)
 
 
 if __name__ == "__main__":

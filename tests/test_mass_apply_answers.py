@@ -3,7 +3,7 @@
 import unittest
 
 from core.common.answers import lookup
-from core.common.form_filler import _fallback_option_text, _guess_binary_answer
+from core.common.form_filler import _fallback_option_text, _guess_binary_answer, _option_matches, resolve_field_answer
 
 
 BANK = {
@@ -79,13 +79,30 @@ class MassApplyAnswerTests(unittest.TestCase):
 
     def test_fallback_option_text(self):
         profile = {"city": "Remote", "country": "India"}
-        self.assertEqual(_fallback_option_text(["Yes", "No"], "Do you authorize the company to text you?", profile), "Yes")
+        self.assertEqual(_fallback_option_text(["Yes", "No"], "Do you authorize the company to text you?", profile), "No")
         self.assertEqual(_fallback_option_text(["", "Remote", "Mumbai", "Pune"], "Which location are you applying for?", profile), "Remote")
         self.assertEqual(_fallback_option_text(["I agree", "No, I do not agree"], "Data Consent — Do you agree to allow us to contact you?", profile), "I agree")
         self.assertEqual(_fallback_option_text(["No, I do not agree", "I agree"], "Do you agree to allow Apollo to contact you?", profile), "I agree")
         self.assertEqual(_fallback_option_text(["Yes", "No"], "Are you legally authorized to work in the country where this role is located?", profile), "No")
         self.assertEqual(_fallback_option_text(["Alpha", "Beta"], "Pick a team", profile), "Alpha")
         self.assertIsNone(_fallback_option_text(["Select one", "--"], "Pick a team", profile))
+
+    def test_outside_us_and_ashby_consent_upgrades(self):
+        self.assertTrue(_option_matches("Outside of the U.S. & Canada", "Outside US (India)"))
+        self.assertTrue(_option_matches("Not in the US", "Outside US (India)"))
+        self.assertTrue(_option_matches("International", "Outside US (India)"))
+        self.assertEqual(
+            resolve_field_answer(
+                "Trust is one of Sierra's values, please acknowledge our terms", {}, {}
+            ),
+            "Yes",
+        )
+        self.assertEqual(
+            resolve_field_answer(
+                "I certify the information provided is true, complete, and reflects my own experience.", {}, {}
+            ),
+            "Yes",
+        )
 
 
 if __name__ == "__main__":

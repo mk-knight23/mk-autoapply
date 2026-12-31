@@ -58,6 +58,7 @@ def is_visible_captcha(page: Page) -> bool:
         vis_frames = page.locator(
             'iframe[src*="challenges.cloudflare.com"]:visible, '
             'iframe[src*="hcaptcha.com/captcha"]:visible, '
+            'iframe[src*="recaptcha"][src*="bframe"]:visible, '
             '[class*="cf-turnstile"]:visible'
         ).count()
         if vis_frames > 0:
@@ -358,6 +359,9 @@ def _resolve_field_answer(
             "brighthire",
             "i certify that all information",
             "true and complete",
+            "true, complete",
+            "reflects my own experience",
+            "trust is one of",
             "give my consent to these statements",
             "arbitration",
             "agreement to arbitrate",
@@ -367,6 +371,9 @@ def _resolve_field_answer(
             "candidate privacy",
             "applicant privacy acknowledgement",
             "applicant privacy acknowledgment",
+            "data protection notice",
+            "please double-check all the information",
+            "ensuring accuracy is crucial",
         )
     ):
         return "Yes"
@@ -823,7 +830,7 @@ def _resolve_field_answer(
         return "Professional / Fluent (C1)" if _is_legacy_owner else None
     if "which of these have you used" in low or "ai language/framework" in low:
         return "Python, TypeScript/JavaScript, OpenAI/Anthropic/Gemini APIs, LangGraph, RAG, FastAPI, Docker" if _is_legacy_owner else None
-    if "how did you hear" in low or "first hear" in low or "see or hear" in low or "hear about this" in low:
+    if "how did you hear" in low or "first hear" in low or "see or hear" in low or "hear about this" in low or "wie bist du auf" in low:
         return "Job Board"
     if "relocation" in low or "willing to relocate" in low or "open to relocat" in low:
         reloc = profile.get("willingToRelocate")
@@ -857,7 +864,9 @@ def _resolve_field_answer(
         if onsite_pref and (reloc_ok or "acceptable" in onsite_pref or "open" in onsite_pref or "yes" in onsite_pref or onsite_pref == "preferred"):
             return "Yes"
         return None
-    if "office" in low and ("days per week" in low or "days/week" in low):
+    if ("office" in low or "onsite" in low or "on-site" in low) and (
+        "days per week" in low or "days/week" in low or "days onsite" in low or "days on-site" in low
+    ):
         if _is_india or (_city and _city.lower() == "remote"):
             return "No"
     # A "describe/explain…" work-authorisation prompt is free text, not a yes/no question.
@@ -883,10 +892,10 @@ def _resolve_field_answer(
         if _requires_sponsorship is False:
             return "No"
         return None
-    if "ethnic" in low or low.strip(" *:") == "race" or "race or ethnicity" in low:
+    if "ethnic" in low or low.strip(" *:") == "race" or "race or ethnicity" in low or "identify your race" in low:
         val = str(profile.get("race") or profile.get("ethnicity") or "").strip()
         return val or ("Asian" if _is_legacy_owner else None)
-    if "sex/gender" in low or low.strip(" *:") == "gender":
+    if "sex/gender" in low or _label_clean == "gender" or "identify your sex" in low or re.search(r"\byour sex\b", low):
         val = str(profile.get("gender") or "").strip()
         return val or ("Male" if _is_legacy_owner else None)
     if _guard_category:
@@ -1037,10 +1046,14 @@ def extract_field_label(root: Page | FrameLocator | Locator, field: Locator) -> 
               const aq = el.closest('.application-question');
               const aqLbl = aq ? aq.querySelector('.application-label') : null;
               if (aqLbl && aqLbl.innerText && aqLbl.innerText.trim()) return aqLbl.innerText.trim();
-              const p = el.closest('.select__container, .select, [class*="fieldEntry"], .ashby-application-form-field-entry, .field, .application-question, [data-field-id], fieldset, label, div');
-              const l = p ? p.querySelector('label, legend') : null;
+              const p = el.closest('.select__container, .select, [class*="fieldEntry"], .ashby-application-form-field-entry, [class*="_fieldEntry"], .field, .application-question, [data-field-id], fieldset, label')
+                || el.closest('div:has(> label)');
+              if (!p) return '';
+              const ctrls = p.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), select, textarea');
+              if (ctrls.length > 1 && p.tagName !== 'LABEL') return '';
+              const l = p.querySelector('label, legend');
               if (l && l.innerText && l.innerText.trim()) return l.innerText.trim();
-              const sp = p ? p.querySelector('span') : null;
+              const sp = p.querySelector('span');
               return sp ? (sp.innerText || '').trim() : '';
             }"""
         )
@@ -1112,6 +1125,11 @@ _NEVER_SKIP_BLOCKLIST = (
     "ethnic",
     "veteran",
     "disability",
+    "spam",
+    "what is",
+    "solve",
+    "equation",
+    "calculate",
 )
 
 
@@ -1136,6 +1154,8 @@ def never_skip_text_allowed(label_text: str, ftype: str = "") -> bool:
 
 def _option_matches(opt_txt: str, ans_low: str) -> bool:
     """Return True if a dropdown or radio option text semantically matches the intended answer."""
+    opt_txt = (opt_txt or "").lower()
+    ans_low = (ans_low or "").lower()
     if ans_low in {"no", "false"} and re.match(r"^no\b", opt_txt.strip()):
         # Long-form negative options: "No, I do not require adjustments", "No - I prefer not".
         return True
@@ -1180,6 +1200,11 @@ def _option_matches(opt_txt: str, ans_low: str) -> bool:
         or (ans_low == "india" and (
             re.search(r"^india(\b|\s|\+)", opt_txt) is not None
             or re.search(r"\boutside (?:of )?(?:the )?(?:u\.?s\.?|united states)\b", opt_txt) is not None
+        ))
+        or ((ans_low.startswith("outside us") or ans_low == "not in the us") and (
+            re.search(r"\boutside (?:of )?(?:the )?(?:u\.?s\.?|united states|north america)(?!\w)", opt_txt) is not None
+            or re.search(r"\bnot in (?:the )?(?:u\.?s\.?|united states)(?!\w)", opt_txt) is not None
+            or opt_txt in {"international", "non-us", "non us", "other"}
         ))
         or (first_word in {"yes", "no", "india", "3", "email", "asian", "annually"} and opt_txt.startswith(first_word))
         or (ans_low == "job board" and any(p in opt_txt for p in ("job board", "greenhouse", "career", "online", "other")))
@@ -1298,11 +1323,25 @@ def _guess_binary_answer(question: str, profile: dict[str, Any] | None = None) -
                 return "Yes" if req_spons else "No"
             return None
         return "Yes"
-    if re.search(r"\b(agree|consent|acknowledge|permission|drug screen|drug screening|relocat|comfortable|willing|open to|authorize the company to text|contact me via text)\b", q):
+    if re.search(r"\b(authorize the company to text|contact me via text|sms notifications?)\b", q):
+        return "No"
+    if re.search(r"\b(experience|proficien\w*|familiar|built|worked with|understanding of)\b", q) and not re.search(
+        r"\b(years?|yrs?|clearance|citizen|visa|sponsor|phd|doctorate|manager|lead a team|people management|healthcare|clinical|hipaa|aem|sap|salesforce|oracle|net|c\+\+|rust|golang|go\b|ruby|php|swift|kotlin|ios|android)\b",
+        q,
+    ):
+        _skills = [str(s).strip().lower() for s in (profile or {}).get("skills") or [] if str(s).strip()]
+        _skill_tokens = set(_skills) | {
+            "sql", "relational database", "relational databases", "web application", "web applications",
+            "frontend", "backend", "full stack", "full-stack", "testing", "debugging", "git",
+            "github", "rest api", "rest apis", "api", "apis", "llm", "llms", "ai", "rag",
+        }
+        if any(re.search(rf"\b{re.escape(sk)}\b", q) for sk in _skill_tokens if len(sk) >= 2):
+            return "Yes"
+    if re.search(r"\b(agree|consent|acknowledge|permission|drug screen|drug screening|comfortable|willing|open to)\b", q):
         return "Yes"
     if re.search(r"\b(are you|do you|have you|did you|will you|can you|were you|is this|would you)\b", q):
         return "No"
-    return "Yes"
+    return None
 
 
 def _fallback_option_text(options: list[str], question: str, profile: dict[str, Any]) -> str | None:
@@ -1341,8 +1380,9 @@ def _fallback_option_text(options: list[str], question: str, profile: dict[str, 
     if _is_legacy_owner_profile(profile):
         prefs += ["india", "pune", "maharashtra", "bengaluru", "bangalore", "hyderabad"]
     for pref in prefs:
+        pat = re.compile(rf"(?<!\w){re.escape(pref)}(?!\w)")
         for o, lw in zip(non_ph, lows):
-            if pref in lw:
+            if pat.search(lw):
                 return o
     for token in ("other", "n/a", "prefer not", "no preference", "none"):
         for o, lw in zip(non_ph, lows):
@@ -1768,6 +1808,12 @@ def _fill_form_fields_impl(
                 fill_val = str(val)
                 ftype = (field.get_attribute("type", timeout=1500) or "").lower()
                 ph_low = (field.get_attribute("placeholder", timeout=1500) or "").lower()
+                if ftype == "email" and "@" not in fill_val:
+                    _prof_email = str(profile.get("email") or "").strip()
+                    if "@" in _prof_email:
+                        fill_val = _prof_email
+                    else:
+                        continue
                 if ftype == "date" or "pick date" in ph_low:
                     from datetime import date as _date
                     fill_val = _date.today().isoformat()
@@ -1941,6 +1987,7 @@ def _fill_form_fields_impl(
                 cb.get_attribute("aria-required") == "true"
                 or cb.get_attribute("required") is not None
                 or "*" in label_text
+                or "✱" in label_text
             )
             if require_all_required and is_req:
                 logger.debug("[DBG combo] label=%r id=%r aria-label=%r", label_text, cb.get_attribute("id"), cb.get_attribute("aria-label"))
@@ -2071,7 +2118,7 @@ def _fill_form_fields_impl(
                 # non-claiming fallback — never a fabricated fact — so take it when the
                 # list offers one.
                 low_lbl2 = (label_text or "").lower()
-                if not any(k in low_lbl2 for k in ("salary", "compensation", "hourly", "rate", "amount", "currency", "visa", "sponsor")):
+                if not any(k in low_lbl2 for k in ("salary", "compensation", "hourly", "rate", "amount", "currency", "visa", "sponsor", "country", "state", "degree")):
                     try:
                         cb.fill("")
                         page.wait_for_timeout(150)
@@ -2082,9 +2129,10 @@ def _fill_form_fields_impl(
                             ot = _ot_raw.lower()
                             if ot == "other" or ot.startswith("other ") or ot.startswith("other,") or ot.startswith("other ("):
                                 _click_option(opts3.nth(j), root)
-                                filled += 1
-                                picked = True
                                 page.wait_for_timeout(150)
+                                if _combo_value_text(cb):
+                                    filled += 1
+                                    picked = True
                                 break
                     except Exception:
                         pass
@@ -2094,6 +2142,7 @@ def _fill_form_fields_impl(
                     cb.get_attribute("aria-required") == "true"
                     or cb.get_attribute("required") is not None
                     or "*" in label_text
+                    or "✱" in label_text
                 )
                 if require_all_required and is_req:
                     return False, filled, f"unanswered_required_question: {label_text}"
@@ -2114,8 +2163,8 @@ def _fill_form_fields_impl(
             except Exception:
                 pass
 
-    # 5. Radio groups (fieldset + [role="radiogroup"] with aria-labelledby div[role="radio"])
-    groups = root.locator('fieldset, [role="radiogroup"]')
+    # 5. Radio groups (fieldset + [role="radiogroup"] + Ashby custom fieldEntry radio groups)
+    groups = root.locator('fieldset, [role="radiogroup"], .ashby-application-form-field-entry, [class*="_fieldEntry"]')
     for idx in range(groups.count()):
         if idx >= groups.count():
             break
@@ -2137,6 +2186,8 @@ def _fill_form_fields_impl(
                 """el => {
                   const leg = el.querySelector('legend');
                   if (leg && leg.innerText.trim()) return leg.innerText.trim();
+                  const qTitle = el.querySelector('label[class*="question-title"], label[class*="_heading"]');
+                  if (qTitle && qTitle.innerText && qTitle.innerText.trim()) return qTitle.innerText.trim();
                   const aria = (el.getAttribute('aria-label') || '').trim();
                   if (aria) return aria;
                   const lblId = el.getAttribute('aria-labelledby');
@@ -2187,7 +2238,13 @@ def _fill_form_fields_impl(
                         const le = lid ? document.getElementById(lid) : null;
                         const forEl = r.id ? document.querySelector(`label[for="${r.id}"]`) : null;
                         const txt = (le?.innerText || forEl?.innerText || r.getAttribute('aria-label') || r.closest('label')?.innerText || r.closest('div')?.parentElement?.innerText || '').trim().toLowerCase();
-                        if (hit(txt)) { r.click(); return true; }
+                        if (hit(txt)) {
+                          r.click();
+                          if (r.tagName === 'INPUT' && !r.checked) {
+                            (forEl || r.closest('label') || r.parentElement)?.click();
+                          }
+                          return true;
+                        }
                       }
                       for (const l of el.querySelectorAll('label')) {
                         if (hit((l.innerText || '').trim().toLowerCase())) { l.click(); return true; }

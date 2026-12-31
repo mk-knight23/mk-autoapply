@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import threading
 import time
 import uuid
 from contextlib import contextmanager
@@ -166,19 +167,36 @@ class ReservationError(RuntimeError):
 class ReservationStore:
     """SQLite-backed reservation store; safe to share across processes."""
 
+    _init_lock = threading.Lock()
+    _initialized_paths: set[str] = set()
+
     def __init__(self, path: str | Path, *, timeout: float = 5.0) -> None:
         self.path = Path(path)
         self.timeout = timeout
+        self._ensure_initialized()
+
+    def _ensure_initialized(self) -> None:
+        key = str(self.path.resolve())
+        with self._init_lock:
+            if key in self._initialized_paths:
+                return
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            conn = sqlite3.connect(str(self.path), timeout=self.timeout, isolation_level=None)
+            try:
+                conn.execute("PRAGMA busy_timeout=%d" % int(self.timeout * 1000))
+                conn.execute("PRAGMA journal_mode=WAL")
+                conn.execute("PRAGMA synchronous=NORMAL")
+                conn.executescript(SCHEMA)
+            finally:
+                conn.close()
+            self._initialized_paths.add(key)
 
     # -- plumbing ---------------------------------------------------------
     def _connect(self) -> sqlite3.Connection:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._ensure_initialized()
         conn = sqlite3.connect(str(self.path), timeout=self.timeout, isolation_level=None)
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA busy_timeout=%d" % int(self.timeout * 1000))
-        conn.execute("PRAGMA synchronous=NORMAL")
-        conn.executescript(SCHEMA)
         return conn
 
     @contextmanager
@@ -369,6 +387,20 @@ class ReservationStore:
         if not cur:
             raise ReservationError("no reservation to reconcile")
         target = VERIFIED_SUBMITTED if submitted else FAILED_RECOVERABLE
+        if submitted and str(cur.get("state") or "").upper() == FAILED_RECOVERABLE:
+            # Allow human-intervention / external confirmation reconciliation to upgrade a
+            # previously released pre-submit failure directly to VERIFIED_SUBMITTED.
+            now = time.time()
+            with self._tx() as conn:
+                conn.execute(
+                    "UPDATE application_reservations SET state = ?, updated_at = ?, lease_expires_at = 0.0, "
+                    "reason = 'reconciled', evidence = CASE WHEN ? != '' THEN ? ELSE evidence END, "
+                    "worker_id = CASE WHEN ? != '' THEN ? ELSE worker_id END "
+                    "WHERE candidate_id = ? AND job_key = ?",
+                    (VERIFIED_SUBMITTED, now, evidence, evidence[:500], worker_id, worker_id, candidate_id, job_key),
+                )
+                self._event(conn, candidate_id, job_key, VERIFIED_SUBMITTED, worker_id, f"reconciled:{evidence}")
+                return self._fetch(conn, candidate_id, job_key) or {}
         return self.transition(candidate_id, job_key, target, worker_id=worker_id, evidence=evidence,
                                reason="reconciled")
 

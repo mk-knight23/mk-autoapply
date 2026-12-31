@@ -989,8 +989,13 @@ def _resolve_tab_after_submission(page: Page, result: dict[str, Any]) -> None:
     try:
         from core.common.lifecycle import resolve_submission_tab
 
-        resolve_submission_tab(page, status=str((result or {}).get("status") or ""),
+        _st = str((result or {}).get("status") or "")
+        resolve_submission_tab(page, status=_st,
                                reason=str((result or {}).get("reason") or ""))
+        if _st in ("submitted", "skipped", "failed", "dry_run"):
+            from core.common.tab_registration import reactivate_loop_tab
+
+            reactivate_loop_tab(page, owner="mygreenhouse")
     except Exception:  # noqa: BLE001 - protection bookkeeping must never break a driver
         pass
 
@@ -1032,6 +1037,8 @@ def _apply_to_job_impl(
         if _pre_elig["decision"] == "ineligible":
             return {"status": "skipped", "reason": _pre_elig["reason"], "url": job_url, "filled": 0}
 
+    from core.common import page_recovery
+
     last_nav_err: Exception | None = None
     for _attempt in range(2):
         try:
@@ -1039,6 +1046,8 @@ def _apply_to_job_impl(
             last_nav_err = None
             break
         except Exception as exc:
+            if page_recovery.is_closed_error(exc) or (getattr(page, "is_closed", lambda: False)() is True):
+                raise
             last_nav_err = exc
             page.wait_for_timeout(1200)
     if last_nav_err is not None:

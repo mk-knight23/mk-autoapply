@@ -226,7 +226,14 @@ def driver_tab(page: Any, *, kind: str = "application", platform: str = "", job_
         yield page
     finally:
         try:
-            if not tab_is_protected(page):
+            _hi_prot = False
+            try:
+                from core.common import human_intervention as _hi
+
+                _hi_prot = bool(_hi.page_is_protected(page))
+            except Exception:
+                _hi_prot = False
+            if not tab_is_protected(page) and not _hi_prot:
                 release_driver_page(page, reason=f"{origin}_done")
                 try:
                     if not page.is_closed():
@@ -235,6 +242,40 @@ def driver_tab(page: Any, *, kind: str = "application", platform: str = "", job_
                     pass
         except Exception:
             pass
+
+
+def reactivate_loop_tab(page: Any, *, owner: str = "ats", lease_seconds: float = 90.0) -> bool:
+    """Reset a reusable worker loop tab back to ACTIVE after a completed/failed item."""
+    tid = tab_id_for_page(page)
+    mgr = _manager()
+    if mgr is None or not tid:
+        return False
+    try:
+        import os
+
+        from core.browser.tab_manager import TabState
+
+        now = mgr.clock()
+
+        def _upd(data: dict[str, Any]) -> None:
+            rec = (data.get("tabs") or {}).get(tid)
+            if not rec or rec.get("protected") or rec.get("submission_pending") or rec.get("manual_review"):
+                return
+            if rec.get("state") == TabState.CLOSED.value:
+                return
+            rec["state"] = TabState.ACTIVE.value
+            rec["stage"] = "loop_active"
+            rec["reusable"] = True
+            rec["owner"] = owner
+            rec["owner_pid"] = os.getpid()
+            rec["last_activity_at"] = now
+            rec["heartbeat_at"] = now
+            rec["lease_expires_at"] = now + max(15.0, float(lease_seconds))
+
+        mgr._mutate(_upd)
+        return True
+    except Exception:
+        return False
 
 
 def release_driver_page(page: Any, *, reason: str = "driver_done") -> None:

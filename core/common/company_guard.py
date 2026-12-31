@@ -587,8 +587,9 @@ def guard_reason(
     ``company_already_applied``; then requisition checks → ``requisition_already_applied``.
     Earlier attempts without submission evidence are retry-eligible (approved 2026-12-23).
     """
-    if is_company_applied(company, csv_path, url=url, company_domain=company_domain):
-        return BLOCK_REASON
+    if os.environ.get("MK_JOB_LEVEL_DEDUP") != "1":
+        if is_company_applied(company, csv_path, url=url, company_domain=company_domain):
+            return BLOCK_REASON
     if (title or url or job_id) and is_requisition_applied(
         company, csv_path, title=title, url=url, job_id=job_id, platform=platform
     ):
@@ -604,8 +605,14 @@ def _claim_dir(csv_path: str | Path) -> Path:
 
 
 def _claim_key(company: str, *, title: str = "", url: str = "", job_id: str = "") -> str:
-    """One claim per company (mandatory one-company rule: no concurrent second role)."""
+    """One claim per company by default, or per requisition when MK_JOB_LEVEL_DEDUP=1."""
     norm = normalize_company(company)
+    if os.environ.get("MK_JOB_LEVEL_DEDUP") == "1" and (job_id or url or title):
+        import hashlib
+
+        ident = f"{norm}|{job_id}|{canonicalize_job_url(url) if url else ''}|{normalize_title(title)}"
+        digest = hashlib.sha1(ident.encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
+        return f"{norm or 'unknown'}__{digest}"
     if norm:
         return norm
     if url:

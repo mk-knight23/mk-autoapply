@@ -481,17 +481,35 @@ def _main() -> int:
                 if args.send and "rate_limit" in reason.lower():
                     record_indeed_cooldown(ROOT)
                     print("rate limit recorded — 10 minute Indeed/SmartApply cooldown saved")
-                print("\n!! platform block or account gate — stopping this batch")
+                print("\n!! platform block or account gate — stopping this batch (preserving tab)")
+                _protected = False
                 try:
-                    page.close()
+                    from core.common import human_intervention as _hi
+                    from core.common.tab_registration import tab_is_protected
+
+                    _protected = bool(_hi.page_is_protected(page) or tab_is_protected(page))
                 except Exception:
-                    pass
+                    _protected = True
+                if not _protected:
+                    try:
+                        page.close()
+                    except Exception:
+                        pass
                 return 2
-            if status != "awaiting_submit":
+            if status not in ("awaiting_submit", "submission_unknown", "blocked"):
+                _protected = False
                 try:
-                    page.close()
+                    from core.common import human_intervention as _hi
+                    from core.common.tab_registration import tab_is_protected
+
+                    _protected = bool(_hi.page_is_protected(page) or tab_is_protected(page))
                 except Exception:
-                    pass
+                    _protected = False
+                if not _protected:
+                    try:
+                        page.close()
+                    except Exception:
+                        pass
         # never browser.close() on a CDP attach
     print("\nSummary:", counts)
     return 0

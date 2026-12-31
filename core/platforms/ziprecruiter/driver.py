@@ -996,21 +996,6 @@ def _fill_container_questions(
         except Exception:
             pass
         record_unknown(q_text, answer_bank, path=answers_path)
-        if os.environ.get("MK_NEVER_SKIP") == "1":
-            # Only free-text gets the neutral non-claim. A radio group asks a factual
-            # yes/no question (clearance, employment history, authorisation) — picking
-            # one at random would be fabricating an answer, so that still stops.
-            try:
-                _txt = container.locator('input[type="text"], input:not([type]), textarea')
-                for _i in range(min(_txt.count(), 12)):
-                    _f = _txt.nth(_i)
-                    if _f.is_visible(timeout=800) and not (_f.input_value(timeout=800) or "").strip():
-                        _f.fill("N/A")
-                        print(f"[never-skip] filled N/A: {q_text[:60]!r}", flush=True)
-                        break
-            except Exception:
-                pass
-            continue
         return False, f"unanswered_required_question: {q_text}"
 
     # Handle custom <button role="combobox" aria-label="..."> dropdowns inside ZipRecruiter modals
@@ -1335,7 +1320,7 @@ def _submit_opened_modal_or_verify(
     submitted_clicked = False
     prev_txt = ""
     repair_attempted = False
-    for _step in range(4):
+    for _step in range(8):
         try:
             page.wait_for_function(
                 """() => {
@@ -1517,23 +1502,39 @@ def _submit_opened_modal_or_verify(
 
         break
 
-    # Dismiss any remaining post-submit confirmation/upsell/exit modal
-    _close_any_modal(page)
-
-    # Verify post-submit state on right pane
+    # Verify post-submit state before closing any confirmation modal
     apply_now = page.locator('[data-testid="apply-now-button"]').first
     btn_label = ""
     if apply_now.count() > 0:
-        btn_label = f"{apply_now.inner_text() or ''} {apply_now.get_attribute('aria-label') or ''}".lower()
+        try:
+            btn_label = f"{apply_now.inner_text() or ''} {apply_now.get_attribute('aria-label') or ''}".lower()
+        except Exception:
+            btn_label = ""
+    if submitted_clicked and not re.match(r"^applied\b", btn_label.strip()):
+        for _ in range(4):
+            try:
+                page.wait_for_timeout(750)
+                if apply_now.count() > 0:
+                    btn_label = f"{apply_now.inner_text() or ''} {apply_now.get_attribute('aria-label') or ''}".lower()
+                    if re.match(r"^applied\b", btn_label.strip()):
+                        break
+            except Exception:
+                break
+    # Dismiss any remaining post-submit confirmation/upsell/exit modal
+    _close_any_modal(page)
     if submitted_clicked and re.match(r"^applied\b", btn_label.strip()):
         evidence.save_submission_evidence(page, job_url, "ziprecruiter", "ziprecruiter_submitted")
         return {"status": "submitted", "reason": "", "application_id": job_id, "url": job_url}
 
     if not submitted_clicked:
+        # Check if 1-Click Apply completed immediately without opening a dialog
+        if re.match(r"^applied\b", btn_label.strip()):
+            evidence.save_submission_evidence(page, job_url, "ziprecruiter", "ziprecruiter_1click_submitted")
+            return {"status": "submitted", "reason": "ziprecruiter_1click_submitted", "application_id": job_id, "url": job_url}
         _close_any_modal(page)
         return {
             "status": "skipped",
-            "reason": "modal_incomplete_after_submit",
+            "reason": "modal_incomplete_before_submit",
             "application_id": "",
             "url": job_url,
         }
@@ -1734,11 +1735,16 @@ def apply_from_search_pages(
                       const titleBtn = c.querySelector('[data-testid="job-card-activation"]');
                       const compEl = c.querySelector('[data-testid="job-card-company"], a[href*="/co/"], span[class*="company"]');
                       const text = (c.innerText || '').toLowerCase();
+                      const titleLow = ((titleBtn?.innerText || '').trim()).toLowerCase();
+                      const isTest = titleLow.includes('do not apply') || titleLow.includes('[test') || titleLow.startsWith('test -');
+                      const isLocalOnly = titleLow.includes('local candidates only') || titleLow.includes('local to ') || titleLow.includes('onsite') || titleLow.includes('on-site') || titleLow.includes('[hybrid');
+                      const cardOnsite = (text.includes('• on-site') || text.includes('· on-site')) && !text.includes('remote');
                       return {
                         idx,
                         title: (titleBtn?.innerText || '').trim(),
                         company: (compEl?.innerText || '').trim(),
                         hasOneClick: text.includes('1-click apply') || text.includes('quick apply'),
+                        skipMismatch: isTest || (isLocalOnly && !titleLow.includes('remote')) || cardOnsite,
                       };
                     })
                     """
@@ -1758,7 +1764,9 @@ def apply_from_search_pages(
 
             eligible_cards = [
                 c for c in page_cards
-                if c.get("title") and (not quick_apply_only or c.get("hasOneClick"))
+                if c.get("title")
+                and (not quick_apply_only or c.get("hasOneClick"))
+                and not (remote_only and c.get("skipMismatch"))
             ]
             if not eligible_cards:
                 continue
@@ -1938,7 +1946,7 @@ def apply_from_search_pages(
                             res = {"status": "failed", "reason": str(exc), "application_id": "", "url": current_url}
 
                 log_status = "dry_run" if res["status"] == "ready" else res["status"]
-                counts[log_status] += 1
+                counts[log_status] = counts.get(log_status, 0) + 1
                 already.add(dedupe_key)
                 already.add(job_id)
 

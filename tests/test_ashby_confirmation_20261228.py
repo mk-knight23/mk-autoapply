@@ -208,7 +208,7 @@ class ConfirmTextSignalTests(unittest.TestCase):
         self.assertEqual(result["url"], "https://jobs.ashbyhq.com/acme/123")
         self.assertEqual(result["filled"], 4)
         self.assertEqual(len(page.waits), 1 + ashby._CONFIRM_POLL_ATTEMPTS)
-        self.assertLessEqual(len(page.waits), 12)
+        self.assertLessEqual(len(page.waits), 16)
 
     def test_heading_fallback_when_body_unreadable(self):
         page = FakeAshbyPage(body_text=PRE_FORM_TEXT, body_error=ashby.PlaywrightError("detached"))

@@ -47,6 +47,19 @@ from core.common.target_roles import load_target_roles, title_matches  # noqa: E
 from core.direct.engine import apply_direct_job, load_direct_config  # noqa: E402
 
 APPLY_BTN = '[data-testid="job-page-apply"]'
+_REMOTE_BOARD_DOMAINS = (
+    "remoteok.com",
+    "remotive.com",
+    "himalayas.app",
+    "jobicy.com",
+    "workingnomads.com",
+    "arbeitnow.com",
+)
+_BOARD_APPLY_SELECTOR = (
+    'a:has-text("Apply for this position"), a:has-text("Apply on company"), '
+    'a:has-text("Apply Now"), a:has-text("Apply now"), a:has-text("Apply"), '
+    'button:has-text("Apply for this position"), button:has-text("Apply Now"), button:has-text("Apply")'
+)
 
 
 def _load_json(path: Path) -> dict[str, Any]:
@@ -86,8 +99,11 @@ def _ledger_seen(csv_path: Path, *, retry_reasons: set[str] | None = None) -> se
     for jid, (status, reason) in last.items():
         if status == "dry_run":
             continue
-        # Retry once: only when the job has exactly one earlier row (the initial skip).
-        if retry and status == "skipped" and reason in retry and counts.get(jid, 0) <= 1:
+        # Retry once: only when the job has exactly one earlier row (the initial skip/transient crash).
+        if retry and counts.get(jid, 0) <= 2 and (
+            (status == "skipped" and reason in retry)
+            or (status == "failed" and any(t in reason.lower() for t in ("connection closed", "has been closed", "targetclosederror", "navigation_error")))
+        ):
             continue
         seen.add(jid)
         seen.add(urls.get(jid, ""))
@@ -171,8 +187,8 @@ def main() -> int:
 
     # Newest first: posted_at is ISO date on hiringcafe records.
     candidates = sorted(
-        [r for r in queue if str(r.get("job_id") or "") and str(r.get("url") or "")],
-        key=lambda r: str(r.get("posted_at") or ""),
+        [r for r in queue if str(r.get("job_id") or r.get("id") or r.get("url") or "") and str(r.get("url") or "")],
+        key=lambda r: str(r.get("posted_at") or r.get("discovered_at") or ""),
         reverse=True,
     )
     counts = {"submitted": 0, "skipped": 0, "failed": 0, "dry_run": 0, "needs_review": 0, "submission_unknown": 0}
@@ -194,15 +210,21 @@ def main() -> int:
                 if not allowed:
                     print(f"[direct-pass] Candidate no longer authorized ({gate_reason}) — exiting", flush=True)
                     return 2
-            job_id = str(rec.get("job_id") or "")
+            job_id = str(rec.get("job_id") or rec.get("id") or "")
             url = str(rec.get("url") or "")
+            if not job_id and url:
+                import hashlib as _hl
+                job_id = _hl.sha1(url.encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
             title = str(rec.get("title") or "")
             company = str(rec.get("company") or "")
+            src_platform = str(rec.get("source") or "hiringcafe").split(":")[0]
+            if src_platform not in ("hiringcafe", "remote_feed", "direct"):
+                src_platform = "direct"
             if job_id in seen or url in seen:
                 continue
 
             if not title_matches(title, target_roles):
-                log_application(platform="hiringcafe", job_id=job_id, title=title, company=company,
+                log_application(platform=src_platform, job_id=job_id, title=title, company=company,
                                 url=url, status="skipped", reason="outside_target_roles", csv_path=csv_path)
                 seen.add(job_id)
                 seen.add(url)
@@ -211,7 +233,7 @@ def main() -> int:
                 continue
             elig = evaluate_posting_eligibility(title, "", profile=profile, min_description_chars=0)
             if elig.get("decision") == "ineligible":
-                log_application(platform="hiringcafe", job_id=job_id, title=title, company=company,
+                log_application(platform=src_platform, job_id=job_id, title=title, company=company,
                                 url=url, status="skipped", reason=f"ineligible_eligibility: {elig.get('reason','')}",
                                 csv_path=csv_path)
                 seen.add(job_id)
@@ -220,11 +242,11 @@ def main() -> int:
                 handled += 1
                 continue
             gate = company_guard.claim_for_application(
-                company, csv_path=csv_path, owner="hiringcafe-direct", title=title, url=url,
-                job_id=job_id, platform="hiringcafe",
+                company, csv_path=csv_path, owner=f"{src_platform}-direct", title=title, url=url,
+                job_id=job_id, platform=src_platform,
             )
             if gate:
-                log_application(platform="hiringcafe", job_id=job_id, title=title, company=company,
+                log_application(platform=src_platform, job_id=job_id, title=title, company=company,
                                 url=url, status="skipped", reason=gate, csv_path=csv_path)
                 seen.add(job_id)
                 seen.add(url)
@@ -237,69 +259,148 @@ def main() -> int:
             status = "failed"
             reason = ""
             try:
-                page.goto(url, wait_until="domcontentloaded", timeout=30000)
-                page.wait_for_timeout(1800)
-                btn = page.locator(APPLY_BTN).first
-                if btn.count() == 0:
-                    status, reason = "skipped", "hiringcafe_no_apply_button"
-                else:
-                    try:
-                        with ctx_browser.expect_page(timeout=12000) as np_info:
-                            btn.click(timeout=5000)
-                        popup = np_info.value
-                        try:
-                            popup.wait_for_load_state("domcontentloaded", timeout=20000)
-                        except Exception:
-                            pass
-                        # The popup often opens about:blank and navigates a beat later.
-                        deadline = time.time() + 10.0
-                        while time.time() < deadline:
-                            cur_url = str(popup.url or "")
-                            if cur_url.startswith("http") and "hiringcafe.com" not in cur_url.lower():
-                                break
-                            if popup.is_closed():
-                                break
-                            try:
-                                popup.wait_for_timeout(400)
-                            except Exception:
-                                break
-                        employer_url = str(popup.url or "")
-                        if not employer_url.startswith("http") or "hiringcafe.com" in employer_url.lower():
-                            # Last chance: the apply flow may have navigated the original tab.
-                            page_url = str(page.url or "")
-                            if page_url.startswith("http") and "hiringcafe.com" not in page_url.lower():
-                                employer_url = page_url
-                    except Exception as exc:  # noqa: BLE001
-                        # Some employers open in-place rather than a new tab.
-                        cur = str(page.url or "")
-                        if "hiringcafe.com" not in cur.lower() and cur.startswith("http"):
-                            employer_url = cur
+                low_url = url.lower()
+                is_hc = "hiringcafe.com" in low_url
+                is_board = any(dom in low_url for dom in _REMOTE_BOARD_DOMAINS)
+                if not is_hc and not is_board:
+                    # Direct career URL: pass directly to direct-career engine.
+                    employer_url = url
+                    res = apply_direct_job(
+                        page=page,
+                        job={"title": title, "company": company, "external_url": employer_url,
+                             "listing_url": url, "source": src_platform, "job_id": job_id},
+                        answer_bank=answers, profile=profile, send=args.send,
+                        answers_path=unknown_path, config=dcfg,
+                    )
+                    status = str(res.get("status") or "failed")
+                    reason = str(res.get("reason") or "")
+                    if "has been closed" in reason.lower() or "connection closed" in reason.lower() or page.is_closed():
+                        company_guard.release_company(company, csv_path=csv_path, title=title, url=url, job_id=job_id)
+                        print(f"[direct-pass] browser closed during {title[:40]} @ {company[:25]}; halting pass cleanly", flush=True)
+                        break
+                elif is_board:
+                    page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                    page.wait_for_timeout(1500)
+                    board_host = next((dom for dom in _REMOTE_BOARD_DOMAINS if dom in low_url), "")
+                    btn = page.locator(_BOARD_APPLY_SELECTOR).first
+                    if btn.count() == 0:
+                        status, reason = "skipped", "board_no_apply_button"
+                    else:
+                        href = (btn.get_attribute("href") or "").strip()
+                        if href.startswith("http") and board_host and board_host not in href.lower():
+                            employer_url = href
                         else:
-                            status, reason = "skipped", f"hiringcafe_no_external_target: {type(exc).__name__}"
-                    if employer_url and "hiringcafe.com" in employer_url.lower():
-                        status, reason = "skipped", "hiringcafe_apply_stayed_on_portal"
+                            try:
+                                with ctx_browser.expect_page(timeout=8000) as np_info:
+                                    btn.click(timeout=5000)
+                                popup = np_info.value
+                                try:
+                                    popup.wait_for_load_state("domcontentloaded", timeout=15000)
+                                except Exception:
+                                    pass
+                                cur_u = str(popup.url or "")
+                                if cur_u.startswith("http") and (not board_host or board_host not in cur_u.lower()):
+                                    employer_url = cur_u
+                            except Exception:
+                                cur_u = str(page.url or "")
+                                if cur_u.startswith("http") and (not board_host or board_host not in cur_u.lower()):
+                                    employer_url = cur_u
+                        if not employer_url:
+                            status, reason = "skipped", "board_apply_stayed_on_portal"
+                        else:
+                            try:
+                                from core.platforms.ats.overflow import record_overflow_url
+                                record_overflow_url(src_platform, title, company, employer_url)
+                            except Exception:
+                                pass
+                            res = apply_direct_job(
+                                page=popup if popup is not None else page,
+                                job={"title": title, "company": company, "external_url": employer_url,
+                                     "listing_url": url, "source": src_platform, "job_id": job_id},
+                                answer_bank=answers, profile=profile, send=args.send,
+                                answers_path=unknown_path, config=dcfg,
+                            )
+                            status = str(res.get("status") or "failed")
+                            reason = str(res.get("reason") or "")
+                            if "has been closed" in reason.lower() or "connection closed" in reason.lower() or page.is_closed():
+                                company_guard.release_company(company, csv_path=csv_path, title=title, url=url, job_id=job_id)
+                                print(f"[direct-pass] browser closed during {title[:40]} @ {company[:25]}; halting pass cleanly", flush=True)
+                                break
+                else:
+                    page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                    page.wait_for_timeout(1800)
+                    btn = page.locator(APPLY_BTN).first
+                    if btn.count() == 0:
+                        status, reason = "skipped", "hiringcafe_no_apply_button"
+                    else:
+                        try:
+                            with ctx_browser.expect_page(timeout=12000) as np_info:
+                                btn.click(timeout=5000)
+                            popup = np_info.value
+                            try:
+                                popup.wait_for_load_state("domcontentloaded", timeout=20000)
+                            except Exception:
+                                pass
+                            deadline = time.time() + 10.0
+                            while time.time() < deadline:
+                                cur_url = str(popup.url or "")
+                                if cur_url.startswith("http") and "hiringcafe.com" not in cur_url.lower():
+                                    break
+                                if popup.is_closed():
+                                    break
+                                try:
+                                    popup.wait_for_timeout(400)
+                                except Exception:
+                                    break
+                            employer_url = str(popup.url or "")
+                            if not employer_url.startswith("http") or "hiringcafe.com" in employer_url.lower():
+                                page_url = str(page.url or "")
+                                if page_url.startswith("http") and "hiringcafe.com" not in page_url.lower():
+                                    employer_url = page_url
+                        except Exception as exc:  # noqa: BLE001
+                            cur = str(page.url or "")
+                            if "hiringcafe.com" not in cur.lower() and cur.startswith("http"):
+                                employer_url = cur
+                            else:
+                                status, reason = "skipped", f"hiringcafe_no_external_target: {type(exc).__name__}"
+                        if employer_url and "hiringcafe.com" in employer_url.lower():
+                            status, reason = "skipped", "hiringcafe_apply_stayed_on_portal"
 
-                    if not status.startswith("skipped"):
-                        res = apply_direct_job(
-                            page=popup if popup is not None else page,
-                            job={"title": title, "company": company, "external_url": employer_url,
-                                 "listing_url": url, "source": "hiringcafe", "job_id": job_id},
-                            answer_bank=answers, profile=profile, send=args.send,
-                            answers_path=unknown_path, config=dcfg,
-                        )
-                        status = str(res.get("status") or "failed")
-                        reason = str(res.get("reason") or "")
+                        if not status.startswith("skipped"):
+                            res = apply_direct_job(
+                                page=popup if popup is not None else page,
+                                job={"title": title, "company": company, "external_url": employer_url,
+                                     "listing_url": url, "source": "hiringcafe", "job_id": job_id},
+                                answer_bank=answers, profile=profile, send=args.send,
+                                answers_path=unknown_path, config=dcfg,
+                            )
+                            status = str(res.get("status") or "failed")
+                            reason = str(res.get("reason") or "")
             except Exception as exc:  # noqa: BLE001
-                status, reason = "failed", f"direct_pass_error: {type(exc).__name__}: {str(exc).splitlines()[0][:120]}"
+                _emsg = f"{type(exc).__name__}: {str(exc).splitlines()[0][:120]}"
+                if any(m in _emsg.lower() for m in ("connection closed", "has been closed", "targetclosederror")):
+                    company_guard.release_company(company, csv_path=csv_path, title=title, url=url, job_id=job_id)
+                    print(f"[direct-pass] browser connection closed at {title[:40]} @ {company[:25]}; halting pass cleanly", flush=True)
+                    break
+                status, reason = "failed", f"direct_pass_error: {_emsg}"
             finally:
                 if popup is not None:
+                    _keep_pop = False
                     try:
-                        popup.close()
+                        from core.common import human_intervention as _hi
+                        from core.common.tab_registration import tab_is_protected
+
+                        _keep_pop = bool(_hi.page_is_protected(popup) or tab_is_protected(popup))
                     except Exception:
-                        pass
+                        _keep_pop = False
+                    if not _keep_pop:
+                        try:
+                            popup.close()
+                        except Exception:
+                            pass
 
             csv_status = "skipped" if status == "blocked" else status
-            log_application(platform="hiringcafe", job_id=job_id, title=title, company=company,
+            log_application(platform=src_platform, job_id=job_id, title=title, company=company,
                             url=url, status=csv_status, reason=reason[:200], csv_path=csv_path)
             ambiguous = status in ("submission_unknown", "needs_review", "captcha_after_submit")
             if status != "submitted" and not ambiguous:

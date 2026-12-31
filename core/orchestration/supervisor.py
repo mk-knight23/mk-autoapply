@@ -308,7 +308,7 @@ class Supervisor:
             except Exception:
                 port = None
             mgr = TabManager(self.root, candidate=self.candidate, port=port)
-            rep = mgr.watchdog_sweep(apply=True)
+            rep = mgr.watchdog_sweep(apply=True, skip_live_owners=True)
             closed = rep.get("closed") or []
             if closed:
                 self.printer(f"[tabs] watchdog closed {len(closed)} tab(s): {rep.get('reasons')}")

@@ -60,7 +60,7 @@ _ASHBY_SUBMIT_SELECTORS = (
     'button[type="submit"]:has-text("Submit")',
 )
 # Bounded post-submit polling: never loop unbounded, early-exit on any clear signal.
-_CONFIRM_POLL_ATTEMPTS = 10
+_CONFIRM_POLL_ATTEMPTS = 14
 _CONFIRM_POLL_INTERVAL_MS = 1000
 # Read the whole body: a long job description can push the success view past any
 # small head window, which silently hid valid confirmations before.
@@ -207,7 +207,7 @@ def _select_known_city(page: Page, answers: dict[str, str], profile: dict[str, A
         options.first.wait_for(state="visible", timeout=3500)
         if country:
             filtered = options.filter(has_text=_country_filter(country))
-            if filtered.count() == 1:
+            if filtered.count() >= 1:
                 options = filtered
             elif options.count() == 1:
                 # Country labels rarely match textually ("United States" vs
@@ -216,7 +216,7 @@ def _select_known_city(page: Page, answers: dict[str, str], profile: dict[str, A
                 logger.info("ashby: country label mismatch for %r; using unique city match", country)
             else:
                 return False
-        if options.count() != 1:
+        if options.count() < 1:
             return False
         options.first.click(timeout=2500)
         page.wait_for_timeout(550)
@@ -376,10 +376,12 @@ def apply_to_job(
     result = _apply_to_job_impl(page, job_url, answer_bank, profile, send=send,
                                 answers_path=answers_path, job_title=job_title, company=company)
     try:
-        from core.common.lifecycle import resolve_submission_tab
+        _st = str((result or {}).get("status") or "")
+        if _st in ("submitted", "dry_run"):
+            from core.common.lifecycle import resolve_submission_tab
 
-        resolve_submission_tab(page, status=str((result or {}).get("status") or ""),
-                               reason=str((result or {}).get("reason") or ""))
+            resolve_submission_tab(page, status=_st,
+                                   reason=str((result or {}).get("reason") or ""))
     except Exception:  # noqa: BLE001
         pass
     return result
@@ -475,6 +477,10 @@ def _apply_to_job_impl(
     try:
         if paused_before_submit(page):
             return {"status": "skipped", "reason": "paused_before_submit", "url": page.url, "application_id": ""}
+        try:
+            submit_btn.scroll_into_view_if_needed()
+        except Exception:
+            pass
         submit_btn.click()
     except PlaywrightError as exc:
         logger.warning("Ashby submit click outcome unknown (%s)", type(exc).__name__)

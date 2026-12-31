@@ -104,14 +104,15 @@ class TestAuditRemediationRedGreen(unittest.TestCase):
             old_cwd = os.getcwd()
             os.chdir(str(tmp_dir))
             try:
-                res_overflow = overflow.apply_overflow_item(
-                    page=fake_page,
-                    item={"url": "https://jobs.lever.co/stripe/req2", "title": "Support", "company": "Stripe", "ats": "lever"},
-                    answer_bank={},
-                    profile={"candidateId": "MK-0002", "firstName": "Maya"},
-                    send=False,
-                    csv_path=cand_b_csv,
-                )
+                with patch.dict(os.environ, {"MK_HUMAN_INTERVENTION_ENABLED": "0"}):
+                    res_overflow = overflow.apply_overflow_item(
+                        page=fake_page,
+                        item={"url": "https://jobs.lever.co/stripe/req2", "title": "Support", "company": "Stripe", "ats": "lever"},
+                        answer_bank={},
+                        profile={"candidateId": "MK-0002", "firstName": "Maya"},
+                        send=False,
+                        csv_path=cand_b_csv,
+                    )
                 self.assertNotEqual(res_overflow.get("reason"), company_guard.BLOCK_REASON)
 
                 res_in = indeed_driver.apply_to_job(

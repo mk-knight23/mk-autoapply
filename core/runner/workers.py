@@ -427,6 +427,8 @@ def run_mygreenhouse(
                         page_num=page_num,
                         base_url=base_url,
                     )
+                    from core.common import page_recovery
+
                     nav_ok = False
                     for _attempt in range(2):
                         try:
@@ -435,7 +437,12 @@ def run_mygreenhouse(
                             break
                         except Exception as exc:
                             logger.warning("MyGreenhouse search nav error (%s): %s", search_url, str(exc).splitlines()[0])
+                            if page_recovery.is_closed_error(exc) or work_page.is_closed():
+                                halted = True
+                                break
                             work_page.wait_for_timeout(1200)
+                    if halted:
+                        break
                     if not nav_ok:
                         continue
                     work_page.wait_for_timeout(850)

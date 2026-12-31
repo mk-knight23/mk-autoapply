@@ -111,19 +111,22 @@ class ProviderCapacityTests(unittest.TestCase):
 
 class GovernorCapacityWiringTests(unittest.TestCase):
     def test_governor_capacity_maps_engine_limit(self):
+        from unittest.mock import patch
+
         g = ResourceGovernor()
         cap = governor_capacity(g)
         self.assertIsNotNone(cap)
-        g.state = "green"
-        self.assertEqual(cap(4), 4)
-        g.state = "yellow"
-        self.assertEqual(cap(4), 3)
-        g.state = "orange"
-        self.assertEqual(cap(4), 2)
-        g.state = "red"
-        self.assertEqual(cap(4), 0)
-        g.state = "recovery"
-        self.assertEqual(cap(4), 2)
+        with patch.object(g, "sample", return_value=None):
+            g.state = "green"
+            self.assertEqual(cap(4), 4)
+            g.state = "yellow"
+            self.assertEqual(cap(4), 3)
+            g.state = "orange"
+            self.assertEqual(cap(4), 2)
+            g.state = "red"
+            self.assertEqual(cap(4), 0)
+            g.state = "recovery"
+            self.assertEqual(cap(4), 2)
 
     def test_governor_capacity_none_for_legacy_governor(self):
         class Legacy:

@@ -619,6 +619,13 @@ class TabManager:
                 continue
             if state == TabState.RESERVED.value and float(rec.get("reservation_expires_at") or 0) < now:
                 continue  # expired reservation no longer consumes capacity
+            if (
+                state in UNCLOSABLE_STATES
+                or rec.get("protected")
+                or rec.get("manual_review")
+                or rec.get("submission_pending")
+            ):
+                continue  # protected HITL / pending-confirmation tabs release execution slots
             global_total += 1
             if rec.get("candidate") == self.candidate:
                 candidate_total += 1
@@ -1169,7 +1176,13 @@ class TabManager:
             return TabState.IDLE.value
         return TabState.ACTIVE.value
 
-    def watchdog_sweep(self, *, now: float | None = None, apply: bool = True) -> dict[str, Any]:
+    def watchdog_sweep(
+        self,
+        *,
+        now: float | None = None,
+        apply: bool = True,
+        skip_live_owners: bool = False,
+    ) -> dict[str, Any]:
         """Classify every registered tab and (apply=True) close policy-eligible ones."""
         now = self.clock() if now is None else now
         report: dict[str, Any] = {"at": now, "classified": {}, "closed": [], "protected": [], "reasons": {}}
@@ -1186,6 +1199,16 @@ class TabManager:
                 if eff in (TabState.PROTECTED.value, TabState.SUBMISSION_PENDING.value, TabState.MANUAL_REVIEW.value):
                     report["protected"].append(tid)
                     continue
+                if skip_live_owners:
+                    owner_pid = int(rec.get("owner_pid") or 0)
+                    if owner_pid > 0 and _pid_alive(owner_pid) and eff in (
+                        TabState.COMPLETED.value,
+                        TabState.FAILED.value,
+                        TabState.IDLE.value,
+                        TabState.ABANDONED.value,
+                    ):
+                        report["protected"].append(tid)
+                        continue
                 if eff in (TabState.COMPLETED.value, TabState.FAILED.value):
                     to_close.append((tid, "terminal_state"))
                 elif eff == TabState.BLANK.value:

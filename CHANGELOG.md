@@ -1,3 +1,21 @@
+## [1.0.63] — 2026-12-31
+
+Platform reliability upgrades, ATS form-filler repairs, reservation locking fix, and test suite hardening.
+
+- **Form filler & Ashby/Breezy fixes** (`core/common/form_filler.py`, `core/platforms/ats/ashby.py`):
+  - Fixed Ashby custom radio-group selector (`.ashby-application-form-field-entry`, `[class*="_fieldEntry"]`) with checked-state label/parent click fallback so screening & consent radios commit reliably.
+  - Added EEO/consent/location recognizers (`"true, complete"`, `"reflects my own experience"`, `"trust is one of"`, `"Data Protection Notice"`, `"Please double-check all the information"`, `"identify your sex"`, `"identify your race"`, `"days onsite"`/`"days on-site"`, `"Outside US (<country>)"` matching `"Outside of the U.S. & Canada"` / `"International"`, and `react-datepicker` start-date entry), and fixed `'india' in 'indiana'` substring false positive.
+  - Fixed Breezy HR multi-control container label leakage and Ashby `_select_known_city` multi-variant acceptance (`>= 1` match) plus bumped Ashby confirmation polling (`10 -> 14`).
+- **SmartRecruiters, MyGreenhouse, Direct & Portal fixes** (`core/platforms/ats/smartrecruiters.py`, `core/platforms/mygreenhouse/driver.py`, `core/direct/generic.py`, `core/platforms/portal_handoff.py`, `scripts/ops/direct_apply_pass.py`, `core/runner/workers.py`):
+  - Added direct CTA `href` navigation (`oneclick-ui` / `smartr.me`) and 8s hydration wait in SmartRecruiters.
+  - Added SPA hydration waits, `"Apply for This Job"` / `"Apply Manually"` entry controls, and embedded ATS `<iframe>` extraction (`_EMBEDDED_ATS_FRAME_HINTS`) in `core/direct/generic.py`.
+  - Added remote-board external Apply extraction (`_REMOTE_BOARD_DOMAINS`), `overflow` recording, and closed-browser halt guards in `scripts/ops/direct_apply_pass.py`; added expanded SimplyHired CTA selectors in `core/platforms/portal_handoff.py`.
+  - Prevented calling `page.wait_for_timeout` on closed Playwright pages in `mygreenhouse/driver.py` and `core/runner/workers.py`.
+- **Browser CDP & Reservation SQLite hardening** (`core/common/browser.py`, `core/verification/reservations.py`, `tests/`):
+  - Protected human-intervention tabs during non-warm tab sweeps, added `skip_live_owners=True` admission sweep guard, 0-page Chrome CDP recovery (`PUT /json/new?about:blank`), and `ps` timeout bump (`2s -> 5s` + retry).
+  - Moved SQLite `WAL` mode + schema initialization into lock-guarded `_ensure_initialized()` in `ReservationStore` to eliminate lock contention.
+  - Verified full suite (`1,243` tests passing, `0` failures/errors) including new tests for embedded ATS iframes, `Outside US` matching, Ashby consent rules, and remote board domain routing.
+
 ## [1.0.62] — 2026-12-30
 
 Phase 8 production entry-point hardening, simulation accounting reconciliation, and historical

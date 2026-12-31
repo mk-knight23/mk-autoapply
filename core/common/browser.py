@@ -86,9 +86,14 @@ def is_chrome_running(port: int | None = None) -> bool:
 def verify_cdp_profile_ownership(port: int, expected_profile_dir: str | Path) -> tuple[bool, str]:
     """Verify a running Chrome on `port` was not launched with a different candidate's user_data_dir."""
     expected = Path(expected_profile_dir).resolve()
-    try:
-        out = subprocess.check_output(["ps", "-ax", "-o", "command="], text=True, timeout=2.0)
-    except (OSError, subprocess.SubprocessError):
+    out = ""
+    for _attempt in range(2):
+        try:
+            out = subprocess.check_output(["ps", "-ax", "-o", "command="], text=True, timeout=5.0)
+            break
+        except (OSError, subprocess.SubprocessError):
+            time.sleep(0.25)
+    if not out:
         return False, "ps_unavailable"
     port_pattern = re.compile(r"(?:^|\s)--remote-debugging-port=" + str(int(port)) + r"(?=\s|$)")
     matches = [line for line in out.splitlines() if port_pattern.search(line)]
@@ -152,6 +157,16 @@ def ensure_chrome_open(
         ok, reason = verify_cdp_profile_ownership(resolved_port, profile_dir)
         if not ok:
             raise RuntimeError(f"Refusing cross-candidate browser attach: {reason}")
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{resolved_port}/json/list", timeout=1.0) as _resp:
+                _targets = json.loads(_resp.read().decode("utf-8", "replace") or "[]")
+            if not any(isinstance(t, dict) and t.get("type") == "page" for t in _targets):
+                _req = urllib.request.Request(
+                    f"http://127.0.0.1:{resolved_port}/json/new?about:blank", method="PUT"
+                )
+                urllib.request.urlopen(_req, timeout=2.0).read()
+        except Exception:
+            pass
         return False
 
     profile_path = Path(profile_dir).resolve()
@@ -277,7 +292,7 @@ def _managed_pick_or_open(
                 mgr.close_completed_tabs()
                 mgr.close_abandoned_tabs()
                 try:
-                    mgr.watchdog_sweep(apply=True)
+                    mgr.watchdog_sweep(apply=True, skip_live_owners=True)
                 except Exception:
                     pass
                 allowed, reason = mgr.admit_new_tab(purpose)
@@ -433,7 +448,8 @@ def get_context(
                             pass
                     if _tab_created and not keep_warm:
                         try:
-                            if not page.is_closed():
+                            from core.common.human_intervention import page_is_protected as _hi_protected
+                            if not page.is_closed() and not _hi_protected(page):
                                 page.close()
                         except Exception:
                             pass

@@ -1868,10 +1868,19 @@ def apply_from_search_pages(
                                             if _unavail:
                                                 direct_res = {**direct_res, "reason": _unavail}
                                     finally:
+                                        _keep_off = False
                                         try:
-                                            _off_tab.close()
+                                            from core.common import human_intervention as _hi
+                                            from core.common.tab_registration import tab_is_protected
+
+                                            _keep_off = bool(tab_is_protected(_off_tab) or _hi.page_is_protected(_off_tab))
                                         except Exception:
-                                            pass
+                                            _keep_off = False
+                                        if not _keep_off:
+                                            try:
+                                                _off_tab.close()
+                                            except Exception:
+                                                pass
                             except Exception as _direct_exc:
                                 direct_res = {
                                     "status": "failed",

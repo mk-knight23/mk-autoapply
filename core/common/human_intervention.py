@@ -690,9 +690,14 @@ def request_intervention(
     try:
         tid = protect_tab(page, platform=platform, candidate_id=candidate_id) if page is not None else ""
         tref = target_id_for_page(page) if page is not None else ""
+        cid_eff = candidate_id or os.environ.get("MK_CANDIDATE", "")
+        norm_url = str(job_url or "").split("?")[0].rstrip("/").lower()
         for existing in pending():
+            ex_cid = str(existing.get("candidate_id") or "")
+            ex_url = str(existing.get("job_url") or "").split("?")[0].rstrip("/").lower()
+            same_job = bool(norm_url and ex_url and ex_url == norm_url and (not cid_eff or not ex_cid or cid_eff == ex_cid))
             if (tref and existing.get("tab_ref") == tref and existing.get("issue_type") == issue_type) or (
-                not tref and existing.get("job_url") == job_url and existing.get("issue_type") == issue_type
+                same_job and existing.get("issue_type") == issue_type
             ):
                 if page is not None:
                     try:

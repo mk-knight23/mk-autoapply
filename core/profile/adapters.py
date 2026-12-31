@@ -269,7 +269,12 @@ class ZipRecruiterProfileAdapter(ProfileAdapter):
             _fill_if_empty(page, self._ABOUT_IDS["phone"], payload.get("phone", ""), filled, "phone")
             _fill_if_empty(page, self._ABOUT_IDS["headline"], payload.get("headline", "") or payload.get("bio", ""), filled, "headline")
             # Job-preference radios: only click when unanswered (never flip an existing choice).
-            for name, want in (("jobPreferences.remoteOk", "true"), ("jobPreferences.relocateOk", "true")):
+            pref_pairs = []
+            if isinstance(payload.get("remote_ok"), bool):
+                pref_pairs.append(("jobPreferences.remoteOk", "true" if payload["remote_ok"] else "false"))
+            if isinstance(payload.get("relocate_ok"), bool):
+                pref_pairs.append(("jobPreferences.relocateOk", "true" if payload["relocate_ok"] else "false"))
+            for name, want in pref_pairs:
                 try:
                     els = page.locator(f'input[name="{name}"]')
                     if els.count() > 0:
@@ -398,7 +403,7 @@ class MyGreenhouseProfileAdapter(ProfileAdapter):
 
     def populate(self, page: Any, payload: dict[str, Any], answers: dict[str, str] | None = None, send: bool = False) -> ProfileStatus:
         before = self.verify(page, payload)
-        if before.status != "ready" or not send:
+        if before.status not in ("ready", "incomplete") or not send:
             if not send:
                 before.notes.append("dry-run: pass --send to sync the 9 /profile sections")
             return before

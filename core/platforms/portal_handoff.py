@@ -62,6 +62,12 @@ PORTALS: dict[str, dict[str, Any]] = {
         "apply_selectors": (
             'button:has-text("One Touch Apply")',
             'a:has-text("One Touch Apply")',
+            'button:has-text("Quick Apply")',
+            'a:has-text("Quick Apply")',
+            'button:has-text("Apply Now")',
+            'a:has-text("Apply Now")',
+            'button[data-testid*="apply" i]',
+            'a[data-testid*="apply" i]',
             'button:has-text("Apply")',
             'a:has-text("Apply")',
         ),
@@ -204,6 +210,49 @@ def apply_via_portal(
                 offsite_url = cand
         except Exception:
             offsite_url = ""
+        if send and offsite_url:
+            try:
+                from core.direct.engine import apply_direct_job, load_direct_config
+
+                dres = apply_direct_job(
+                    page=target,
+                    job={
+                        "title": job_title,
+                        "company": company,
+                        "external_url": offsite_url,
+                        "listing_url": url,
+                        "source": portal,
+                    },
+                    answer_bank=answer_bank,
+                    profile=profile,
+                    send=True,
+                    answers_path=answers_path,
+                    config=load_direct_config({}),
+                )
+                dstatus = str((dres or {}).get("status") or "")
+                dreason = str((dres or {}).get("reason") or "")
+                if dstatus in ("submitted", "submission_unknown", "blocked") or (
+                    dstatus == "skipped" and not dreason.startswith("unsupported_ats_")
+                ):
+                    if target is not None and target is not page:
+                        try:
+                            from core.common import human_intervention as _hi
+                            from core.common.tab_registration import release_and_close_if_safe, tab_is_protected
+                            if not _hi.page_is_protected(target) and not tab_is_protected(target):
+                                release_and_close_if_safe(target, reason=dreason or dstatus, status=dstatus)
+                        except Exception:
+                            pass
+                    return {**dres, "offsite_url": offsite_url, "portal_click": label}
+            except Exception:
+                pass
+        if target is not None and target is not page:
+            try:
+                from core.common import human_intervention as _hi
+                from core.common.tab_registration import release_and_close_if_safe, tab_is_protected
+                if not _hi.page_is_protected(target) and not tab_is_protected(target):
+                    release_and_close_if_safe(target, reason="unavailable_offsite_ats", status="skipped")
+            except Exception:
+                pass
         # Employer-site destinations feed the ATS overflow queue so direct-company workers can
         # apply through the employer's ATS (mirrors the Indeed offsite handling).
         if portal == "simplyhired" and offsite_url:
