@@ -1,11 +1,13 @@
-"""Fetch international remote AI/Software job URLs from public Remotive & Himalayas feeds into queue/browser.jsonl."""
+"""Fetch international remote AI/Software job URLs from Remotive, Himalayas & Arbeitnow into queue/browser.jsonl and ats_overflow.jsonl."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
+from urllib.parse import urljoin
 
 from curl_cffi import requests as curl_requests
 
@@ -18,12 +20,82 @@ from core.platforms.ats.overflow import classify_ats, record_overflow_url
 
 logger = get_logger(__name__)
 
-KEYWORDS = ("ai", "llm", "agent", "python", "full stack", "full-stack", "software", "backend", "automation")
+KEYWORDS = ("ai", "llm", "agent", "python", "full stack", "full-stack", "software", "backend", "automation", "solutions engineer", "support engineer")
+
+ROUTABLE_ATS = frozenset({"greenhouse", "lever", "ashby", "workable", "recruitee", "teamtailor", "smartrecruiters", "jazzhr"})
+
+_DIRECT_ATS_HREF_RE = re.compile(
+    r"https?://(?:boards(?:-api)?\.greenhouse\.io|job-boards(?:\.eu)?\.greenhouse\.io|jobs\.lever\.co|"
+    r"jobs\.ashbyhq\.com|apply\.workable\.com|[a-z0-9-]+\.recruitee\.com|[a-z0-9-]+\.teamtailor\.com|"
+    r"jobs\.smartrecruiters\.com|app\.jazz\.co)/[^\s\"'<>)]+",
+    re.I,
+)
 
 
 def _matches_keywords(title: str) -> bool:
     lowered = title.lower()
     return any(kw in lowered for kw in KEYWORDS)
+
+
+def resolve_ats_destination(url: str, timeout: int = 8) -> str:
+    """Resolve remote-board wrapper links (/l/, /apply, HTML apply anchors) to their final ATS URL."""
+    raw = str(url or "").strip()
+    if not raw or classify_ats(raw) in ROUTABLE_ATS:
+        return raw
+    try:
+        resp = curl_requests.get(raw, impersonate="chrome124", timeout=timeout, allow_redirects=True)
+        final_url = str(getattr(resp, "url", "") or raw).strip()
+        if classify_ats(final_url) in ROUTABLE_ATS:
+            return final_url
+        body = str(getattr(resp, "text", "") or "")
+        match = _DIRECT_ATS_HREF_RE.search(body)
+        if match:
+            return match.group(0).rstrip(".,;\"'")
+        m_apply = re.search(r'<a[^>]+href=["\']([^"\']+/apply[^"\']*)["\']', body, re.I)
+        if m_apply:
+            hop = urljoin(final_url, m_apply.group(1))
+            r2 = curl_requests.get(hop, impersonate="chrome124", timeout=timeout, allow_redirects=True)
+            hop_final = str(getattr(r2, "url", "") or hop).strip()
+            if classify_ats(hop_final) in ROUTABLE_ATS:
+                return hop_final
+    except Exception:
+        return raw
+    return raw
+
+
+def fetch_arbeitnow(limit: int = 80, pages: int = 4) -> list[dict[str, str]]:
+    """Fetch remote engineering/AI roles from Arbeitnow's public JSON API."""
+    out: list[dict[str, str]] = []
+    for page in range(1, max(1, pages) + 1):
+        resp = curl_requests.get(
+            f"https://www.arbeitnow.com/api/job-board-api?page={page}",
+            impersonate="chrome124",
+            timeout=20,
+        )
+        resp.raise_for_status()
+        jobs = (resp.json() or {}).get("data") or []
+        if not jobs:
+            break
+        for job in jobs:
+            title = str(job.get("title") or "")
+            url = str(job.get("url") or "").strip()
+            if not url or not _matches_keywords(title):
+                continue
+            remote_flag = bool(job.get("remote"))
+            loc = str(job.get("location") or ("Remote" if remote_flag else "")).strip() or "Remote"
+            out.append(
+                {
+                    "platform": "arbeitnow",
+                    "id": str(job.get("slug") or url),
+                    "title": title,
+                    "company": str(job.get("company_name") or ""),
+                    "location": loc,
+                    "url": url,
+                }
+            )
+            if len(out) >= limit:
+                return out
+    return out
 
 
 def fetch_remotive(limit: int = 50) -> list[dict[str, str]]:
@@ -90,6 +162,7 @@ def scrape_remote_boards(
     queue_path: str = "queue/browser.jsonl",
     limit_per_board: int = 40,
     ats_queue: str = "queue/ats_overflow.jsonl",
+    resolve_ats: bool = True,
 ) -> int:
     """Append deduplicated international remote job URLs to queue/browser.jsonl and ATS links to ats_overflow.jsonl."""
     target = Path(queue_path)
@@ -106,7 +179,7 @@ def scrape_remote_boards(
                 seen_urls.add(raw)
 
     collected: list[dict[str, str]] = []
-    for name, fn in (("remotive", fetch_remotive), ("himalayas", fetch_himalayas)):
+    for name, fn in (("remotive", fetch_remotive), ("himalayas", fetch_himalayas), ("arbeitnow", fetch_arbeitnow)):
         try:
             collected.extend(fn(limit=limit_per_board))
         except Exception as exc:
@@ -118,19 +191,21 @@ def scrape_remote_boards(
             url = item["url"]
             if not url:
                 continue
-            ats_kind = classify_ats(url)
-            if ats_kind in {"greenhouse", "lever", "ashby", "workable"}:
+            resolved_url = resolve_ats_destination(url) if resolve_ats else url
+            ats_kind = classify_ats(resolved_url)
+            if ats_kind in ROUTABLE_ATS:
                 record_overflow_url(
                     source=item.get("platform", "remote_board"),
                     title=item.get("title", ""),
                     company=item.get("company", ""),
-                    url=url,
+                    url=resolved_url,
                     queue_path=ats_queue,
                 )
-            if url in seen_urls:
+            item_out = {**item, "url": resolved_url}
+            if resolved_url in seen_urls:
                 continue
-            seen_urls.add(url)
-            handle.write(json.dumps(item, ensure_ascii=False) + "\n")
+            seen_urls.add(resolved_url)
+            handle.write(json.dumps(item_out, ensure_ascii=False) + "\n")
             added += 1
 
     return added

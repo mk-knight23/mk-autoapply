@@ -1463,16 +1463,20 @@ def _menu_options(scope, page: Page | None = None, cb_id: str = ""):
     if page is not None and scope is not page and not isinstance(scope, FrameLocator):
         scopes.append(page)
 
-    m_cb = re.match(r"^([A-Za-z0-9_-]+)-input$", (cb_id or "").strip())
-    if m_cb:
-        lb_sel = f'#{m_cb.group(1)}-listbox:visible [role="option"]'
-        for sc in scopes:
-            try:
-                loc = sc.locator(lb_sel)
-                if loc.count() > 0:
-                    return loc
-            except Exception:
-                pass
+    _cb = (cb_id or "").strip()
+    if _cb:
+        _base = re.sub(r"-input$", "", _cb)
+        for lb_sel in (
+            f'#{_base}-listbox:visible [role="option"]',
+            f'#react-select-{_base}-listbox:visible [role="option"]',
+        ):
+            for sc in scopes:
+                try:
+                    loc = sc.locator(lb_sel)
+                    if loc.count() > 0:
+                        return loc
+                except Exception:
+                    pass
 
     for sc in scopes:
         try:
@@ -1624,12 +1628,19 @@ def _commit_dropdown_choice(page: Page, root: Page | FrameLocator | Locator, ans
     for attempt in range(3):
         try:
             opts = _menu_options(root, page=page)
+            if opts.count() == 0 and attempt == 0:
+                try:
+                    page.keyboard.press("ArrowDown")
+                except Exception:
+                    pass
+                page.wait_for_timeout(200)
+                opts = _menu_options(root, page=page)
             if opts.count() == 0:
                 page.wait_for_timeout(250 + attempt * 150)
                 opts = _menu_options(root, page=page)
             if opts.count() == 0:
                 continue
-            for j, opt_txt in enumerate(_option_texts(opts)[:30]):
+            for j, opt_txt in enumerate(_option_texts(opts)[:300]):
                 if _option_matches(opt_txt.lower(), ans_low):
                     _click_option(opts.nth(j), root)
                     page.wait_for_timeout(120)
@@ -1763,23 +1774,43 @@ def _fill_form_fields_impl(
     # 1. File uploads (title-aware resume variant)
     resume_path = select_resume_for_job(job_title, profile)
     file_inputs = root.locator('input[type="file"]')
+    resume_uploaded = False
     for idx in range(file_inputs.count()):
         fi = file_inputs.nth(idx)
         try:
-            if fi.evaluate("el => Boolean(el.files && el.files.length)"):
-                continue
             fid_low = (_attr(fi, "id", 3000) or "").lower()
             fname_low = (_attr(fi, "name", 3000) or "").lower()
             accept_low = (_attr(fi, "accept", 3000) or "").lower()
-            ctx_lbl = str(fi.evaluate("el => (el.closest('div')?.parentElement?.innerText || '').slice(0, 120)") or "").lower()
+            ctx_lbl = str(
+                fi.evaluate(
+                    "el => (el.closest('div')?.parentElement?.innerText || el.closest('div')?.parentElement?.textContent || '').slice(0, 140)"
+                )
+                or ""
+            ).lower()
             _is_img_only = bool(accept_low) and any(
                 tok in accept_low for tok in ("image/", ".jpg", ".jpeg", ".png", ".gif", ".bmp")
             ) and not any(tok in accept_low for tok in (".pdf", ".doc", "application/pdf"))
-            if (
-                "autofill" in ctx_lbl or "cover" in fid_low or "cover" in fname_low or "cover letter" in ctx_lbl
-                or "photo" in fid_low or "photo" in fname_low or "avatar" in fid_low or "avatar" in fname_low
+            _is_aux_or_template = (
+                "{{" in accept_low
+                or "{{" in ctx_lbl
+                or "covershot" in accept_low
+                or "covershot" in ctx_lbl
+                or "covershot" in fid_low
+                or "covershot" in fname_low
+                or "autofill" in ctx_lbl
+                or "cover" in fid_low
+                or "cover" in fname_low
+                or "cover" in ctx_lbl
+                or "photo" in fid_low
+                or "photo" in fname_low
+                or "avatar" in fid_low
+                or "avatar" in fname_low
                 or _is_img_only
-            ):
+            )
+            if _is_aux_or_template:
+                continue
+            if fi.evaluate("el => Boolean(el.files && el.files.length)"):
+                resume_uploaded = True
                 continue
         except Exception:
             pass
@@ -1790,15 +1821,17 @@ def _fill_form_fields_impl(
                 except TypeError:  # simple test doubles accept only the path
                     fi.set_input_files(str(Path(resume_path).resolve()))
                 filled += 1
+                resume_uploaded = True
                 page.wait_for_timeout(400)
             except (PlaywrightError, OSError) as exc:
                 logger.warning("Form file upload failed (%s)", type(exc).__name__)
                 # A re-rendered or detached file input makes get_attribute time out — never let
                 # that escape and abort the whole pass (one bad Greenhouse form otherwise
-                # re-fails as the head of the queue on every cycle).
+                # re-fails as the head of the queue on every cycle). Also do not abort on an
+                # optional secondary attachment input once the resume is already attached.
                 is_req_file = (_attr(fi, "required", 2500) is not None
                                or _attr(fi, "aria-required", 2500) == "true")
-                if require_all_required or is_req_file:
+                if is_req_file or (require_all_required and not resume_uploaded):
                     return False, filled, "resume_upload_failed"
         elif require_all_required:
             if _attr(fi, "required", 2500) is not None:

@@ -1,3 +1,15 @@
+## [1.0.65] — 2026-12-31
+
+Recruitee upload & multi-option combobox fixes, expanded React-Select listbox lookup, and permanent Arbeitnow/ATS redirect discovery.
+
+- **Form filler fixes** (`core/common/form_filler.py`, `tests/test_remote_boards_scraper.py`):
+  - Skipped unrendered Angular/template (`{{...}}`) and `covershot`/`cover` auxiliary file inputs (evaluating `textContent` alongside `innerText`), and avoided aborting forms as `resume_upload_failed` when an optional secondary file input fails after the resume is already attached.
+  - Expanded `_commit_dropdown_choice` option scan slice (`[:30] -> [:300]`) with an `ArrowDown` open fallback for long year/country dropdowns (`End date year*`).
+  - Normalized `_menu_options` `cb_id` matching so React-Select comboboxes without a `-input` suffix (`#react-select-<id>-listbox`) resolve reliably.
+- **Permanent Remote Board Discovery Upgrade** (`scripts/scrape/scrape_remote_boards.py`, `tests/test_remote_boards_scraper.py`):
+  - Added `fetch_arbeitnow` public API ingestion and `resolve_ats_destination` redirect/anchor resolution alongside Remotive and Himalayas.
+  - Expanded overflow ATS forwarding (`ROUTABLE_ATS`) to include `recruitee`, `teamtailor`, `smartrecruiters`, and `jazzhr` in addition to Greenhouse, Lever, Ashby, and Workable.
+
 ## [1.0.64] — 2026-12-31
 
 Tab watchdog safety, CDP retry resilience, RemoteOK/Breezy/BambooHR routing, and expanded verified Q&A rules.
