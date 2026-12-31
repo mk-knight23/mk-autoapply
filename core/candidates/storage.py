@@ -892,6 +892,7 @@ class CandidateRegistry:
         auth_ok, auth_reason = ctx.authorization_is_valid()
         live_ok, live_reason = ctx.can_submit(send=True)
         submitted = 0
+        unknown = 0
         total_events = 0
         skipped = 0
         failed = 0
@@ -902,6 +903,8 @@ class CandidateRegistry:
                     st = (row.get("status") or "").strip().lower()
                     if st == "submitted":
                         submitted += 1
+                    elif st == "submission_unknown":
+                        unknown += 1
                     elif st == "skipped":
                         skipped += 1
                     elif st == "failed":
@@ -941,6 +944,7 @@ class CandidateRegistry:
             "answer_rules_count": len([v for v in answers.values() if str(v).strip()]),
             "readiness_pct": int(round((checks_passed / 5.0) * 100)),
             "submitted_count": submitted,
+            "unknown_count": unknown,
             "total_events": total_events,
             "skipped_count": skipped,
             "failed_count": failed,

@@ -11,6 +11,7 @@ import {
   Radio,
   Activity,
 } from 'lucide-react'
+import PublicReport from './components/PublicReport'
 import staticSnapshot from './data/snapshot.json'
 import OverviewSection from './components/OverviewSection'
 import PlatformsSection from './components/PlatformsSection'
@@ -43,6 +44,13 @@ export default function App() {
     setRefreshing(true)
     try {
       const res = await fetch('/api/overview', { signal, cache: 'no-store' })
+      if (res.status === 401 || res.status === 403) {
+        setData(staticSnapshot)
+        setLiveMode(false)
+        setStale(false)
+        setActiveTab('session')
+        return
+      }
       if (!res.ok) throw new Error('Overview unavailable')
       const fresh = await res.json()
       if (!fresh?.totals || !Number.isFinite(fresh.totals.loggedEvents)) throw new Error('Invalid overview')
@@ -75,6 +83,16 @@ export default function App() {
     }
   }, [syncFromLiveServer])
 
+  if (!liveMode && staticSnapshot.history) return (
+    <>
+      <div className="bg-slate-900 px-5 py-3 text-center text-sm text-white">
+        <a className="text-amber-300 underline" href="/login">Operator sign in</a>
+        {' · '}The public report is available below.
+      </div>
+      <PublicReport />
+    </>
+  )
+
   return (
     <div className="min-h-screen bg-[#060B18] bg-console-grid text-slate-100">
       {/* Top Sticky Console Bar */}
@@ -88,7 +106,7 @@ export default function App() {
               <div className="flex items-center gap-2">
                 <span className="font-bold tracking-tight text-white">MK AutoApply</span>
                 <span className="rounded bg-amber-400/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-200">
-                  v{data.version || '1.0.0'}
+                  v{data.version || staticSnapshot.version}
                 </span>
               </div>
               <p className="font-mono text-[11px] text-slate-400">
@@ -196,7 +214,7 @@ export default function App() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
             <div>
-              MK AutoApply v{data.version || '1.0.0'} — AI-Powered Job Application Automation ·
+              MK AutoApply v{data.version || staticSnapshot.version} — AI-Powered Job Application Automation ·
               {liveMode ? 'Local workspace' : 'Archived snapshot'} · {data.generatedAt || 'Date unavailable'}
             </div>
             <div className="flex items-center gap-4 font-mono">

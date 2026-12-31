@@ -27,6 +27,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from core.candidates import CandidateRegistry, distribute_shared_jobs, ingest_shared_jobs, resolve_candidate_context  # noqa: E402
 from core.common.errors import record_suppressed  # noqa: E402
+from core.version import __version__  # noqa: E402
 from core.common.metrics import compute_operational_metrics  # noqa: E402
 from core.common.milestones import load_ledger, summarize  # noqa: E402
 from scripts.ops.milestone import enrich_operational  # noqa: E402
@@ -138,7 +139,7 @@ _DASHBOARD_HTML = """<!doctype html>
   <button type="submit">+ Add Candidate</button>
  </form>
  <div class="tbl-wrap"><table id="ctbl"><thead><tr>
-  <th>ID</th><th>Candidate</th><th>Readiness</th><th>Mode / Auth</th><th>Apps</th><th>Status</th><th>CDP</th><th>Controls</th>
+  <th>ID</th><th>Candidate</th><th>Readiness</th><th>Mode / Auth</th><th>Application activity</th><th>Status</th><th>CDP</th><th>Controls</th>
  </tr></thead><tbody></tbody></table></div>
 </div>
 
@@ -220,7 +221,7 @@ async function loadCandidates(){
     tr.innerHTML = `<td><b>${esc(c.candidate_id)}</b></td><td>${esc(c.full_name)}<br><span class="mut">${esc(c.email)}</span></td>
      <td><div class="bar"><span style="width:${c.readiness_pct}%"></span></div>${c.readiness_pct}% (res:${c.resume_count}, ans:${c.answer_rules_count})</td>
      <td class="${cls(c.execution_mode)}">${esc(c.execution_mode)} · ${esc(c.authorization_status)}</td>
-     <td>${c.submitted_count}/${c.total_events}</td>
+     <td>${c.submitted_count} submitted · ${c.unknown_count} unknown<br>${c.total_events} events</td>
      <td class="${cls(c.status)}">${esc(c.status)}${c.stopped?' (STOP)':''}</td>
      <td>:${c.cdp_port}</td>
      <td>
@@ -608,9 +609,11 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def _send_html(self, html: str, status: int = 200) -> None:
-        raw = html.encode("utf-8")
+        raw = html.replace("</h1>", f" <small>v{__version__}</small></h1>", 1).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
@@ -752,7 +755,7 @@ class AutoApplyWebHandler(BaseHTTPRequestHandler):
             if cand_param:
                 try:
                     ctx = resolve_candidate_context(cand_param, repo_root=ROOT_DIR, data_dir=self.data_dir)
-                    self._send_json(build_overview_payload(ctx.workspace_dir))
+                    self._send_json({**build_overview_payload(ctx.workspace_dir), "version": __version__})
                 except (KeyError, ValueError) as exc:
                     self._send_json({"ok": False, "message": str(exc)}, status=404)
             else:
@@ -1125,7 +1128,7 @@ _ROSTER_HTML = r"""<!doctype html>
     </div>
   </header>
 
-  <h1>Five-candidate pilot roster</h1>
+  <h1>Candidate pilot roster</h1>
   <p class="sub">Read-only aggregation from the candidate registry, the owner workspace and the pilot routing/outcome files. No campaign is activated from this page.</p>
 
   <div class="kpis" id="kpis"></div>

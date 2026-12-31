@@ -34,7 +34,7 @@ export default function SessionSection({ report }) {
             <span className="text-xs font-semibold uppercase tracking-wide">Submitted today</span>
           </div>
           <div className="mt-2 text-4xl font-bold text-white">{report.submittedToday}</div>
-          <div className="mt-1 font-mono text-[11px] text-sky-300/80">confirmed by the platform, zero duplicates</div>
+          <div className="mt-1 font-mono text-[11px] text-sky-300/80">recorded in the workspace ledger</div>
         </div>
         <div className="rounded-2xl border border-amber-400/25 bg-amber-400/10 p-5">
           <div className="flex items-center gap-2 text-amber-200">
