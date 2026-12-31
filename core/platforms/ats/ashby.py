@@ -195,37 +195,32 @@ def _select_known_city(page: Page, answers: dict[str, str], profile: dict[str, A
     field = page.locator('[data-field-path="_systemfield_location"] input[role=combobox]:visible')
     if not field.count():
         return True
-    try:
-        if field.count() == 1 and (field.input_value() or "").strip():
-            return True
-    except PlaywrightError:
-        pass
     city = str(answers.get("City") or answers.get("City*") or answers.get("Current location")
                or profile.get("city") or "").split(",")[0].strip()
     country = str(profile.get("country") or answers.get("Country") or "").strip()
     if not city or city.casefold() in {"remote", "anywhere", country.casefold()} or field.count() != 1:
         return False
+    city_pattern = re.compile(r"^" + re.escape(city) + r"(?:,|$)", re.I)
+    country_pattern = _country_filter(country) if country else None
     try:
+        # Plain typed text may be left over from a previous failed selection.
+        # Only trust a prefilled label that matches both the city and country.
+        existing = field.input_value().strip()
+        if existing and existing.casefold() != city.casefold():
+            return bool(city_pattern.match(existing) and country_pattern and country_pattern.search(existing))
         field.fill(city)
-        city_pattern = re.compile(r"^" + re.escape(city) + r"(?:,|$)", re.I)
         options = page.get_by_role("option", name=city_pattern)
         options.first.wait_for(state="visible", timeout=3500)
-        if country:
-            filtered = options.filter(has_text=_country_filter(country))
-            if filtered.count() >= 1:
-                options = filtered
-            elif options.count() == 1:
-                # Country labels rarely match textually ("United States" vs
-                # "Portland, Oregon, USA"). A single unambiguous city match wins;
-                # never substitute a country for a city or guess between options.
-                logger.info("ashby: country label mismatch for %r; using unique city match", country)
-            else:
-                return False
-        if options.count() < 1:
+        if country_pattern:
+            options = options.filter(has_text=country_pattern)
+        # Multiple matching cities can exist even within one country.
+        if options.count() != 1:
             return False
-        options.first.click(timeout=2500)
+        label = options.inner_text(timeout=1500).strip()
+        options.click(timeout=2500)
         page.wait_for_timeout(550)
-        return bool(city_pattern.match((field.input_value() or "").strip()))
+        selected = field.input_value().strip()
+        return bool(city_pattern.match(selected) and selected.casefold() == label.casefold())
     except PlaywrightError:
         return False
 

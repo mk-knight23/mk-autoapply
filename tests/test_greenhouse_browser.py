@@ -78,6 +78,21 @@ class GreenhouseBrowserTests(unittest.TestCase):
         self.assertTrue(ashby._select_known_city(page, {"City": "Portland"}, {"country": "Australia"}))
         self.assertEqual(page.input_value("input"), "Portland, Victoria, Australia")
 
+    def test_ashby_rejects_ambiguous_and_conflicting_locations(self):
+        page = self.engine.new_page()
+        self.addCleanup(page.close)
+        page.set_content("""
+            <div data-field-path="_systemfield_location"><input role="combobox"></div>
+            <div role="option" onclick="document.body.dataset.chosen='yes'">Portland, Oregon, USA</div>
+            <div role="option" onclick="document.body.dataset.chosen='yes'">Portland, Maine, USA</div>""")
+        self.assertFalse(ashby._select_known_city(page, {"City": "Portland"}, {"country": "US"}))
+        page.locator('[role=option]').last.evaluate("el => el.remove()")
+        self.assertFalse(ashby._select_known_city(page, {"City": "Portland"}, {"country": "Australia"}))
+        self.assertIsNone(page.locator("body").get_attribute("data-chosen"))
+        page.locator("input").fill("Portland, Oregon, USA")
+        self.assertFalse(ashby._select_known_city(page, {"City": "Portland"}, {"country": "Australia"}))
+        self.assertTrue(ashby._select_known_city(page, {"City": "Portland"}, {"country": "United States"}))
+
     def test_ashby_city_country_alias_matches(self):
         """'UK' must match an option that ends with 'United Kingdom'."""
         page = self.engine.new_page()
