@@ -453,6 +453,7 @@ def _resolve_field_answer(
         or "residing state" in low
         or "province of residence" in low
         or "select a state" in low
+        or "location (state)" in low
         or bool(re.search(r"(?:^|\n)\s*state(?:\s*/\s*province)?\s*\*?$", low))
     ):
         if _is_us:
@@ -460,6 +461,11 @@ def _resolve_field_answer(
         if _country:
             return f"Outside US ({_country})"
         return None
+    if _is_legacy_owner and (
+        "restricted from communicating with, lobbying, or working on contracts" in low
+        or "close relative of a government official" in low
+    ):
+        return "No"
     if _is_legacy_owner and "azure" in low and ("gcp" in low or "aws" in low) and "years" in low and "experience" in low:
         return "2"
     if _is_legacy_owner and "which cloud" in low and "ai" in low and "platform" in low:

@@ -202,6 +202,36 @@ class AuditFixesV1066Tests(unittest.TestCase):
         # Verify ats_family_worker accepts secondary and specialized ATS families
         self.assertIn("secondary", Path(ROOT / "scripts/ops/ats_family_worker.py").read_text(encoding="utf-8"))
 
+    def test_v1074_phantom_protected_reaping_and_pay_government_qa(self) -> None:
+        import tempfile
+        from core.browser.tab_manager import TabLimits, TabManager
+        from core.common.answers import lookup
+
+        with tempfile.TemporaryDirectory() as td:
+            mgr = TabManager(td, candidate="MK-0001", limits=TabLimits(max_global_managed_tabs=1, max_application_tabs_per_candidate=1))
+            mgr._mutate(lambda d: d["tabs"].update({
+                "ghost-blank": {"state": "PROTECTED", "purpose": "application", "candidate": "MK-0001", "url": "about:blank", "owner_pid": 2_000_000_000, "protected": True},
+                "ghost-rsv": {"state": "RESERVED", "purpose": "application", "candidate": "MK-0001", "url": "", "owner_pid": 2_000_000_000},
+            }) or True)
+            ok, reason = mgr.admit_new_tab("application")
+            self.assertTrue(ok, reason)
+            tabs_after = mgr._load()["tabs"]
+            self.assertEqual(tabs_after["ghost-blank"]["state"], "CLOSED")
+            self.assertEqual(tabs_after["ghost-rsv"]["state"], "CLOSED")
+            # Live real-URL protected tab must remain protected
+            mgr._mutate(lambda d: d["tabs"].update({
+                "real-hitl": {"state": "PROTECTED", "purpose": "application", "candidate": "MK-0001", "url": "https://jobs.ashbyhq.com/acme/1", "owner_pid": 2_000_000_000, "protected": True},
+            }) or True)
+            ok2, _ = mgr.admit_new_tab("application")
+            self.assertTrue(ok2)
+            self.assertEqual(mgr._load()["tabs"]["real-hitl"]["state"], "PROTECTED")
+
+        prof = {"candidateId": "MK-0001", "country": "India"}
+        self.assertEqual(lookup("Desired Annual Pay (in USD) *", {"Desired Salary": "120000"}), "120000")
+        self.assertEqual(ff.resolve_field_answer("What is your current location (State)?*", {}, prof), "Outside US (India)")
+        self.assertEqual(ff.resolve_field_answer("Are you currently restricted from communicating with, lobbying, or working on contracts involving any specific government agency or official?*", {}, prof), "No")
+        self.assertEqual(ff.resolve_field_answer("Are you a close relative of a government official?", {}, prof), "No")
+
 
 if __name__ == "__main__":
     unittest.main()

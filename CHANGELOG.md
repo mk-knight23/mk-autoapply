@@ -1,3 +1,15 @@
+## [1.0.74] — 2027-01-01
+
+Dead-PID phantom tab reaping in `TabManager`, Wellfound closed-tab recovery, bounded SmartRecruiters interaction timeouts, and additional pay/location/compliance Q&A rules.
+
+- **Tab Registry Phantom Cleanup** (`core/browser/tab_manager.py`):
+  - Added `_reap_dead_phantoms()` and `reconcile_dead_targets()` to close orphaned `RESERVED`, non-protected terminal, and blank-URL (`about:blank`) `PROTECTED` / `SUBMISSION_PENDING` records owned by dead processes inside `admit_new_tab()`, `reserve_tab()`, and `enforce_tab_limits()`, while preserving live HITL protected tabs with real URLs.
+- **Wellfound & SmartRecruiters Resilience** (`scripts/run.py`, `core/platforms/ats/smartrecruiters.py`):
+  - Wrapped `wellfound.apply_to_job()` with closed-tab recovery via `page_recovery.is_closed_error` + `_ctx.new_page()` so mid-run tab closures recover instead of exiting `rc=1`.
+  - Set a bounded 6s default timeout and 5s click timeouts inside `smartrecruiters.apply_to_job()` so `oneclick-ui` elements cannot stall the secondary ATS worker.
+- **Screening Q&A Rules** (`core/common/answers.py`, `core/common/form_filler.py`, `tests/test_audit_fixes_v1066.py`):
+  - Added `desired annual pay` / `annual pay` salary intent matching, `location (state)` -> `Outside US (<country>)` fallback, and truthful `"No"` answers for government official family/restriction screening questions.
+
 ## [1.0.73] — 2027-01-01
 
 Closed-tab recovery for MyGreenhouse and card-board runners, Wellfound direct terminal-skip checkpointing and accurate missing-question attribution, Paylocity/BambooHR/Greenhouse/Recruitee Q&A fixes, The Hub queue locking, and secondary ATS family worker support.

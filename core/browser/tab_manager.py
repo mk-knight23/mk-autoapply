@@ -542,6 +542,45 @@ class TabManager:
                     out[purpose] += 1
         return out
 
+    def _reap_dead_phantoms(self, data: dict[str, Any], now: float, *, live_target_ids: set[str] | None = None) -> int:
+        """Close dead-PID blank/stale phantom records that otherwise starve tab admission.
+
+        Preserves any live owner, any unit-test unowned protected tab (``owner_pid == 0``),
+        and any dead-PID protected tab that holds a real URL (unless ``live_target_ids``
+        proves that its Chrome CDP target no longer exists).
+        """
+        reaped = 0
+        for tid, rec in (data.get("tabs") or {}).items():
+            if not isinstance(rec, dict) or rec.get("state") == TabState.CLOSED.value:
+                continue
+            opid = int(rec.get("owner_pid") or 0)
+            if opid <= 0 or _pid_alive(opid):
+                continue
+            st = str(rec.get("state") or "")
+            url = str(rec.get("url") or "").strip().lower()
+            is_blank = url in ("", "about:blank", "chrome://newtab/")
+            cdp_id = str(rec.get("target_id") or "").strip()
+            cdp_gone = bool(live_target_ids) and bool(cdp_id) and (cdp_id not in live_target_ids)
+
+            if st == TabState.RESERVED.value or st in (
+                TabState.ACTIVE.value, TabState.IDLE.value, TabState.BLANK.value,
+                TabState.ABANDONED.value, TabState.COMPLETED.value, TabState.FAILED.value,
+            ) and not (rec.get("protected") or rec.get("manual_review")):
+                self._mark_closed(data, tid, "dead_owner_phantom", now)
+                reaped += 1
+            elif st in (TabState.PROTECTED.value, TabState.SUBMISSION_PENDING.value, TabState.MANUAL_REVIEW.value) and (is_blank or cdp_gone):
+                self._mark_closed(data, tid, "dead_cdp_target" if cdp_gone else "dead_blank_phantom", now)
+                reaped += 1
+        return reaped
+
+    def reconcile_dead_targets(self, live_target_ids: set[str] | None = None) -> int:
+        """Reap phantom registry entries against dead PIDs and (optionally) live CDP targets."""
+        try:
+            now = self.clock()
+            return int(self._mutate(lambda d: self._reap_dead_phantoms(d, now, live_target_ids=live_target_ids)) or 0)
+        except Exception:
+            return 0
+
     def admit_new_tab(self, purpose: str = "application") -> tuple[bool, str]:
         """Check whether a new tab of this purpose may be created. Returns (allowed, reason).
 
@@ -551,7 +590,12 @@ class TabManager:
         """
         try:
             limits = self.limits
-            allowed, reason = self._mutate(lambda d: self._admit(d, purpose, limits))
+
+            def _op(data: dict[str, Any]) -> tuple[bool, str]:
+                self._reap_dead_phantoms(data, self.clock())
+                return self._admit(data, purpose, limits)
+
+            allowed, reason = self._mutate(_op)
             return bool(allowed), str(reason)
         except Exception as exc:  # noqa: BLE001 - registry trouble blocks admission by design
             return False, f"admission_unavailable:{type(exc).__name__}"
@@ -571,10 +615,11 @@ class TabManager:
             owner_token = owner or _default_owner()
 
             def _reserve(data: dict[str, Any]) -> tuple[bool, str]:
+                now = self.clock()
+                self._reap_dead_phantoms(data, now)
                 allowed, reason = self._admit(data, purpose, limits)
                 if not allowed:
                     return False, reason
-                now = self.clock()
                 rec = TabRecord(
                     tab_id=token, candidate=self.candidate, port=self.port, context_key=str(self.port),
                     worker_id=os.environ.get("MK_WORKER_ID", ""), url="", purpose=purpose or "regular",
@@ -1013,6 +1058,7 @@ class TabManager:
 
     def enforce_tab_limits(self) -> dict[str, Any]:
         """Release completed/expired tabs then report admission headroom per purpose."""
+        self.reconcile_dead_targets()
         closed = self.close_completed_tabs()
         closed += self.close_abandoned_tabs()
         out: dict[str, Any] = {"closed": closed, "admission": {}}

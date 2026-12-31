@@ -175,6 +175,10 @@ def apply_to_job(
     company: str = "",
 ) -> dict[str, Any]:
     """Navigate to a SmartRecruiters application page, fill fields, and submit if send=True."""
+    try:
+        page.set_default_timeout(6000)
+    except Exception:
+        pass
     target_url = _normalize_smartrecruiters_url(job_url)
     goto_with_retry(page, target_url)
     try:
@@ -209,7 +213,7 @@ def apply_to_job(
                     dest = urljoin(target_url, cta_href)
                     goto_with_retry(page, dest)
                 else:
-                    apply_cta.click()
+                    apply_cta.click(timeout=5000)
                 try:
                     page.wait_for_selector(
                         'input[name="firstName"], input[type="email"], oc-button, spl-button, button[type="submit"]',
@@ -228,7 +232,7 @@ def apply_to_job(
                     if cta_href and not cta_href.startswith("#"):
                         goto_with_retry(page, urljoin(target_url, cta_href))
                     else:
-                        interested.click()
+                        interested.click(timeout=5000)
                     page.wait_for_timeout(2000)
             except PlaywrightError:
                 pass
@@ -308,7 +312,7 @@ def apply_to_job(
     try:
         if paused_before_submit(page):
             return {"status": "skipped", "reason": "paused_before_submit", "url": page.url, "application_id": ""}
-        submit_btn.click()
+        submit_btn.click(timeout=5000)
     except PlaywrightError as exc:
         logger.warning("SmartRecruiters submit click outcome unknown (%s)", type(exc).__name__)
         return {"status": "submission_unknown", "reason": "smartrecruiters_no_confirmation", "url": job_url, "filled": filled}

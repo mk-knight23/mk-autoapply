@@ -20,7 +20,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from core.candidates import CandidateContext, resolve_candidate_context
 from core.candidates.context import apply_candidate_preferences
-from core.common import company_guard, human_intervention as _hi
+from core.common import company_guard, human_intervention as _hi, page_recovery
 from core.common.pause import is_paused
 from core.direct.ats import is_supported_ats
 from core.platforms import indeed, wellfound, ziprecruiter
@@ -255,18 +255,29 @@ def run_wellfound(
             if is_paused(_stop):
                 company_guard.release_company(_claim_company, csv_path=csv_path, title=title, url=url, job_id=job_id)
                 break
-            result = wellfound.apply_to_job(
-                page=page,
-                job_id=job_id,
-                answer_bank=answers,
-                cover=cover,
-                send=send,
-                answers_path=answers_path,
-                external_client=external_client,
-                cover_letter_only=cover_letter_only,
-                profile=profile,
-                csv_path=csv_path,
-            )
+            try:
+                result = wellfound.apply_to_job(
+                    page=page,
+                    job_id=job_id,
+                    answer_bank=answers,
+                    cover=cover,
+                    send=send,
+                    answers_path=answers_path,
+                    external_client=external_client,
+                    cover_letter_only=cover_letter_only,
+                    profile=profile,
+                    csv_path=csv_path,
+                )
+            except Exception as _wf_exc:
+                if page is not None and (page_recovery.is_closed_error(_wf_exc) or page.is_closed()):
+                    company_guard.release_company(_claim_company, csv_path=csv_path, title=title, url=url, job_id=job_id)
+                    try:
+                        page = page.context.new_page()
+                        page.goto("https://wellfound.com/jobs", wait_until="domcontentloaded", timeout=25000)
+                        continue
+                    except Exception:
+                        break
+                raise
             elapsed_ms = (time.monotonic() - started_at) * 1000.0
             company = result.get("company") or company
             status = result["status"]

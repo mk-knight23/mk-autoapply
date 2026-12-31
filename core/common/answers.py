@@ -67,7 +67,7 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ("School", "Undergraduate Institution", "What is your highest level of education completed?"),
     ),
     (
-        re.compile(r"\b(desired salary|desired compensation|salary expectation\w*|salary range|salary requirement\w*|compensation expectation\w*|annual.*salary|yearly salary|expected yearly|salary for (?:this|the) role|total compensation|target compensation|current pay expectation|expected compensation|compensation range|please enter the amount|monthly compensation|gross .* compensation)\b", re.I),
+        re.compile(r"\b(desired salary|desired compensation|desired annual pay|annual pay|salary expectation\w*|salary range|salary requirement\w*|compensation expectation\w*|annual.*salary|yearly salary|expected yearly|salary for (?:this|the) role|total compensation|target compensation|current pay expectation|expected compensation|compensation range|please enter the amount|monthly compensation|gross .* compensation)\b", re.I),
         ("What is your expected salary?", "Desired Salary"),
     ),
     (
