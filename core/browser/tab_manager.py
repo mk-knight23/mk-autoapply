@@ -560,7 +560,7 @@ class TabManager:
             url = str(rec.get("url") or "").strip().lower()
             is_blank = url in ("", "about:blank", "chrome://newtab/")
             cdp_id = str(rec.get("target_id") or "").strip()
-            cdp_gone = bool(live_target_ids) and bool(cdp_id) and (cdp_id not in live_target_ids)
+            cdp_gone = bool(live_target_ids is not None and cdp_id and (cdp_id not in live_target_ids))
 
             if st == TabState.RESERVED.value or st in (
                 TabState.ACTIVE.value, TabState.IDLE.value, TabState.BLANK.value,

@@ -32,7 +32,7 @@
       ]
     },
     {
-      "source": "/:page(ops|dashboard|registration-success|candidate-preview|admin-preview)",
+      "source": "/:page(ops|dashboard|registration-success|candidate-preview|admin-preview|login|signin|sign-in)",
       "headers": [
         {
           "key": "X-Robots-Tag",

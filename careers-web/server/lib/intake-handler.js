@@ -32,14 +32,14 @@ function rateOk(ip, now = Date.now()) {
   return true
 }
 
-function json(res, status, payload) {
+function json(res, status, payload, { head = false } = {}) {
   const body = JSON.stringify(payload)
   res.statusCode = status
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Referrer-Policy', 'no-referrer')
-  res.end(body)
+  res.end(head ? undefined : body)
 }
 
 function parseBody(req) {
@@ -74,7 +74,8 @@ export function createIntakeHandler({ store, env = process.env, sendEmail = send
 
     try {
       const url = new URL(req.url || '/api/intake', 'http://localhost')
-      const isHealth = req.method === 'GET' && /\/health$/.test(url.pathname)
+      const isHead = req.method === 'HEAD'
+      const isHealth = (req.method === 'GET' || isHead) && /\/health$/.test(url.pathname)
 
       if (req.method === 'GET' && url.searchParams.get('action') === 'status') {
         // Never treat a public reference number, URL or e-mail address as a credential.
@@ -107,7 +108,7 @@ export function createIntakeHandler({ store, env = process.env, sendEmail = send
           storage_kind: store?.kind || 'none',
           direct_upload: true,
           email: emailConfigured ? 'configured' : 'pending',
-        })
+        }, { head: isHead })
       }
 
       if (req.method !== 'POST') {

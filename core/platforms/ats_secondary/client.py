@@ -18,6 +18,7 @@ from curl_cffi import requests as cr
 
 
 def _get(url: str, timeout: int = 25) -> Any:
+    r: Any
     try:
         from core.discovery.http_cache import cached_get
 

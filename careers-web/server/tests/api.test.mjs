@@ -78,13 +78,21 @@ test('validation rejects non-PDF magic bytes and accepts DOCX', () => {
   assert.equal(clean.resume_ext, 'docx')
 })
 
-test('health returns 200 with a store and 503 without one', async () => {
-  const { handler } = makeStack()
+test('health returns 200 on GET and HEAD with a store and 503 without one', async () => {
+  const { handler, op } = makeStack()
   const res = await call(handler, { method: 'GET', url: '/api/intake/health' })
   assert.equal(res.statusCode, 200)
   assert.equal(res.json().ok, true)
   assert.equal(res.json().storage, 'ready')
   assert.equal(res.json().direct_upload, true)
+
+  const headRes = await call(handler, { method: 'HEAD', url: '/api/intake/health' })
+  assert.equal(headRes.statusCode, 200)
+  assert.equal(headRes.body, '')
+
+  const opHead = await call(op, { method: 'HEAD', url: '/api/operator?action=health' })
+  assert.equal(opHead.statusCode, 200)
+  assert.equal(opHead.body, '')
 
   const noStore = createIntakeHandler({ store: null, env: {} })
   const res2 = await call(noStore, { method: 'GET', url: '/api/intake/health' })

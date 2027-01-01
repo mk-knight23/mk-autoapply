@@ -13,6 +13,9 @@ const ROUTES = {
   '/services': { title: 'Services — Careers by Musharraf', el: Services },
   '/about': { title: 'About Musharraf Kazi — Careers by Musharraf', el: About },
   '/apply': { title: 'Apply for the free pilot — Careers by Musharraf', el: Apply },
+  '/register': { title: 'Apply for the free pilot — Careers by Musharraf', el: Apply, redirectTo: '/apply' },
+  '/signup': { title: 'Apply for the free pilot — Careers by Musharraf', el: Apply, redirectTo: '/apply' },
+  '/sign-up': { title: 'Apply for the free pilot — Careers by Musharraf', el: Apply, redirectTo: '/apply' },
   '/faq': { title: 'Questions and answers — Careers by Musharraf', el: Faq },
   '/privacy': { title: 'Privacy notice — Careers by Musharraf', el: Privacy },
   '/terms': { title: 'Terms of service — Careers by Musharraf', el: Terms },
@@ -22,18 +25,26 @@ const ROUTES = {
   '/candidate-preview': { title: 'Registration status — Careers by Musharraf', el: RegistrationStatus },
   '/admin-preview': { title: 'Private operator inbox — Careers by Musharraf', el: Ops },
   '/ops': { title: 'Candidate intake — Careers by Musharraf', el: Ops },
+  '/login': { title: 'Candidate intake — Careers by Musharraf', el: Ops, redirectTo: '/ops' },
+  '/signin': { title: 'Candidate intake — Careers by Musharraf', el: Ops, redirectTo: '/ops' },
+  '/sign-in': { title: 'Candidate intake — Careers by Musharraf', el: Ops, redirectTo: '/ops' },
 }
 
 export default function App() {
-  const { path } = useRouter()
+  const { path, navigate } = useRouter()
   const [accepted, setAccepted] = useState(null)
-  const route = ROUTES[path.replace(/\/+$/, '') || '/'] || { title: 'Page not found — Careers by Musharraf', el: NotFound }
+  const cleanPath = path.replace(/\/+$/, '') || '/'
+  const route = ROUTES[cleanPath] || { title: 'Page not found — Careers by Musharraf', el: NotFound }
   const Page = route.el
 
   useEffect(() => {
-    if (path !== '/registration-success') setAccepted(null)
+    if (route.redirectTo) {
+      navigate(route.redirectTo, { replace: true })
+      return
+    }
+    if (cleanPath !== '/registration-success') setAccepted(null)
     document.title = route.title
-  }, [path, route.title])
+  }, [cleanPath, navigate, route.redirectTo, route.title])
 
   return (
     <>

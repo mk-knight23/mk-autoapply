@@ -9,7 +9,7 @@ import { STATUSES, clean } from './core.js'
 const COOKIE = 'mk_ops'
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000
 
-function json(res, status, payload, extraHeaders = {}) {
+function json(res, status, payload, extraHeaders = {}, { head = false } = {}) {
   res.statusCode = status
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
   res.setHeader('Cache-Control', 'no-store')
@@ -17,7 +17,7 @@ function json(res, status, payload, extraHeaders = {}) {
   res.setHeader('Referrer-Policy', 'no-referrer')
   res.setHeader('X-Robots-Tag', 'noindex, nofollow')
   for (const [k, v] of Object.entries(extraHeaders)) res.setHeader(k, v)
-  res.end(JSON.stringify(payload))
+  res.end(head ? undefined : JSON.stringify(payload))
 }
 
 function parseCookies(header) {
@@ -102,8 +102,8 @@ export function createOperatorHandler({ store, env = process.env } = {}) {
       }
 
       // ---- unauthenticated endpoints
-      if (req.method === 'GET' && (action === 'session' || action === 'health' || url.pathname.endsWith('/health'))) {
-        return json(res, 200, { ok: true, configured: true, authed: isValidSession(req) })
+      if ((req.method === 'GET' || req.method === 'HEAD') && (action === 'session' || action === 'health' || url.pathname.endsWith('/health'))) {
+        return json(res, 200, { ok: true, configured: true, authed: isValidSession(req) }, {}, { head: req.method === 'HEAD' })
       }
       if (req.method === 'POST') {
         const body = parseBody(req)
