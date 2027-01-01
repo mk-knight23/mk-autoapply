@@ -1,3 +1,10 @@
+## [1.0.80] — 2027-01-01
+
+Tightened `http_cache.py` disk persistence bounds (`_DEFAULT_MAX_BODY_BYTES = 80_000`, `_DEFAULT_MAX_CACHE_ENTRIES = 100`) to eliminate multi-worker JSON serialization contention and ~500 MB RSS spikes during concurrent ATS board refreshes.
+
+- **Conditional HTTP Cache Bounds (`core/discovery/http_cache.py`)**:
+  - Reduced persisted body cap from `350 KB` to `80 KB` and max cached entries from `300` to `100`, keeping `logs/http_cache.json` compact (`< 2 MB`) across parallel `ats_family_worker` processes while continuing to parse full up-to-`30 MB` ATS JSON payloads without truncation.
+
 ## [1.0.79] — 2027-01-01
 
 Production hotfix for large ATS board JSON responses, Lever checkbox false positives, and live screening Q&A rules observed in `v1.0.78`.

@@ -1,31 +1,31 @@
 {
-  "generatedAt": "2026-12-31T21:58:45+05:30",
+  "generatedAt": "2027-01-01T09:48:17+05:30",
   "projectName": "MK AutoApply",
-  "version": "1.0.79",
+  "version": "1.0.80",
   "repositoryUrl": "https://github.com/mk-knight23/mk-autoapply",
   "siteUrl": "https://mk-knight23.github.io/mk-autoapply/",
   "totals": {
-    "loggedEvents": 88524,
-    "submitted": 3874,
-    "skipped": 77615,
-    "failed": 5489,
+    "loggedEvents": 90170,
+    "submitted": 4067,
+    "skipped": 79027,
+    "failed": 5519,
     "dryRun": 1416,
-    "blocked": 5,
+    "blocked": 6,
     "submissionUnknown": 57,
-    "needsReview": 68
+    "needsReview": 78
   },
   "history": {
     "totals": {
-      "failed": 5489,
-      "loggedEvents": 88524,
-      "skipped": 77615,
+      "failed": 5519,
+      "loggedEvents": 90170,
+      "skipped": 79027,
       "dryRun": 1416,
-      "submitted": 3874,
-      "submittedWithUrl": 3874,
-      "blocked": 5,
+      "submitted": 4067,
+      "submittedWithUrl": 4067,
+      "blocked": 6,
       "submissionUnknown": 57,
-      "needsReview": 68,
-      "distinctUrls": 3868
+      "needsReview": 78,
+      "distinctUrls": 4061
     },
     "daily": {
       "2026-12-06": {
@@ -162,6 +162,14 @@
         "failed": 200,
         "submissionUnknown": 4,
         "needsReview": 57
+      },
+      "2027-01-01": {
+        "skipped": 1412,
+        "loggedEvents": 1646,
+        "submitted": 193,
+        "needsReview": 10,
+        "failed": 30,
+        "blocked": 1
       }
     },
     "platforms": {
@@ -174,44 +182,44 @@
         "submissionUnknown": 3
       },
       "ATS": {
-        "submitted": 523,
-        "loggedEvents": 9133,
-        "failed": 3567,
-        "skipped": 4966,
+        "submitted": 707,
+        "loggedEvents": 10136,
+        "failed": 3571,
+        "skipped": 5775,
         "dryRun": 1,
         "submissionUnknown": 42,
-        "needsReview": 34
+        "needsReview": 40
       },
       "NaukriGulf": {
-        "submitted": 93,
-        "loggedEvents": 8531,
-        "skipped": 8277,
+        "submitted": 95,
+        "loggedEvents": 8766,
+        "skipped": 8510,
         "failed": 157,
         "dryRun": 3,
         "submissionUnknown": 1
       },
       "MyGreenhouse": {
-        "skipped": 7924,
-        "loggedEvents": 8327,
+        "skipped": 7940,
+        "loggedEvents": 8345,
         "dryRun": 4,
         "failed": 47,
-        "submitted": 352
+        "submitted": 354
       },
       "Wellfound": {
-        "failed": 1373,
-        "loggedEvents": 6454,
-        "skipped": 4728,
+        "failed": 1394,
+        "loggedEvents": 6733,
+        "skipped": 4986,
         "dryRun": 12,
         "submitted": 341
       },
       "SimplyHired": {
-        "failed": 13,
-        "loggedEvents": 3911,
-        "skipped": 2576,
-        "submitted": 1,
+        "failed": 17,
+        "loggedEvents": 3993,
+        "skipped": 2650,
+        "submitted": 4,
         "dryRun": 1316,
         "submissionUnknown": 4,
-        "blocked": 1
+        "blocked": 2
       },
       "Indeed": {
         "dryRun": 61,
@@ -221,12 +229,12 @@
         "submitted": 69
       },
       "HiringCafe": {
-        "skipped": 249,
-        "loggedEvents": 354,
-        "failed": 72,
-        "needsReview": 20,
+        "skipped": 269,
+        "loggedEvents": 381,
+        "failed": 73,
+        "needsReview": 24,
         "submissionUnknown": 7,
-        "submitted": 6
+        "submitted": 8
       },
       "Glassdoor": {
         "submitted": 24,
@@ -247,12 +255,12 @@
         "skipped": 23
       },
       "Dice": {
-        "skipped": 1,
-        "loggedEvents": 1
+        "skipped": 2,
+        "loggedEvents": 2
       },
       "Built In": {
-        "skipped": 1,
-        "loggedEvents": 1
+        "skipped": 2,
+        "loggedEvents": 2
       }
     }
   },
@@ -308,5 +316,5 @@
       }
     }
   },
-  "sharedUrls": 8
+  "sharedUrls": 13
 }

@@ -20,8 +20,8 @@ from core.common.filelock import locked_path
 from core.discovery.providers.base import is_public_http_url
 
 DEFAULT_USER_AGENT = "Mozilla/5.0 (compatible; MKAutoApply-Discovery/1.0)"
-_DEFAULT_MAX_CACHE_ENTRIES = 300
-_DEFAULT_MAX_BODY_BYTES = 350_000
+_DEFAULT_MAX_CACHE_ENTRIES = 100
+_DEFAULT_MAX_BODY_BYTES = 80_000
 
 _CLIENT_LOCK = threading.Lock()
 _CACHE_LOCK = threading.Lock()
