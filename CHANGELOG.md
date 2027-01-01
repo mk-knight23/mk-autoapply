@@ -1,3 +1,14 @@
+## [1.0.79] — 2027-01-01
+
+Production hotfix for large ATS board JSON responses, Lever checkbox false positives, and live screening Q&A rules observed in `v1.0.78`.
+
+- **HTTP Cache Body Limit (`core/discovery/http_cache.py`)**:
+  - Raised default `max_bytes` from `2,000,000` to `30,000,000` in `pooled_get()` and `cached_get()` so large Greenhouse/Lever/Ashby company JSON boards (`spacex`, `palantir`, `openai`, `cohere`, `ramp`, `notion`, `veeva`) are parsed completely instead of failing with `JSONDecodeError`.
+  - Lowered disk cache persistence cap (`_DEFAULT_MAX_BODY_BYTES = 350_000`, `_DEFAULT_MAX_CACHE_ENTRIES = 300`) so multi-megabyte JSON boards do not bloat `logs/http_cache.json`.
+- **Required Field & Q&A Hotfixes (`core/common/form_filler.py`)**:
+  - Scoped required radio-group checks in `_EMPTY_REQUIRED_JS` to explicit `fieldset[aria-required="true"], [role="radiogroup"][aria-required="true"]` containers so Lever/Ashby per-option checkbox/radio labels (`"Yes"`) never trigger false-positive `required_field_empty` interventions.
+  - Added deterministic owner answers for `1-5` technical scale ratings, percentage-of-time coding, and `"country are you based in"` prompts.
+
 ## [1.0.78] — 2027-01-01
 
 Scraping, conditional HTTP caching, parallel discovery, deduplication, verification ledger, and multi-candidate isolation upgrade.

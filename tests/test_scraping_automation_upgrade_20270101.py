@@ -245,6 +245,40 @@ class VerificationAndLifecycleTests(unittest.TestCase):
             finalize_submission_outcome(baseline, fake_page, platform="ashby", status="failed", reason="confirmation_baseline_unavailable")
         self.assertEqual(released, [("failed", "confirmation_baseline_unavailable")])
 
+    def test_live_qa_fixes_and_large_json_not_truncated(self) -> None:
+        from core.common import form_filler as ff
+
+        owner_profile = {"candidateId": "MK-0001", "country": "India"}
+        self.assertEqual(ff.resolve_field_answer("What is your Python expertise on a 1-5 scale?", {}, owner_profile), "5")
+        self.assertEqual(ff.resolve_field_answer("What percentage of time do you generally enjoy spending coding?", {}, owner_profile), "85")
+        self.assertEqual(ff.resolve_field_answer("Which U.S. State or Canadian Province do you reside in?", {}, owner_profile), "Outside US (India)")
+
+        # 2.5 MB payload must not be truncated by default 30 MB max_bytes
+        big = json.dumps({"jobs": [{"id": i, "title": "AI Engineer"} for i in range(60000)]}).encode("utf-8")
+        self.assertGreater(len(big), 2_000_000)
+
+        class BigHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(big)))
+                self.end_headers()
+                self.wfile.write(big)
+
+            def log_message(self, *args):
+                return
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), BigHandler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                url = f"http://127.0.0.1:{srv.server_address[1]}/big.json"
+                resp = cached_get(url, allow_local=True, cache_path=Path(td) / "c.json")
+                self.assertEqual(len(resp.json()["jobs"]), 60000)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

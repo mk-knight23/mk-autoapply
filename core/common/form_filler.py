@@ -787,6 +787,12 @@ def _resolve_field_answer(
             return "Yes"
         if "available start date" in low:
             return "Immediately"
+        if "1-5 scale" in low and any(k in low for k in ("python", "typescript", "javascript", "react", "ai", "llm", "software")):
+            return "5"
+        if "percentage of time" in low and "coding" in low:
+            return "85"
+        if any(k in low for k in ("country are you based", "country do you live", "what country are you in", "currently reside in what country")):
+            return _country or "India"
         if "built ai agents" in low:
             return "Yes — I build multi-agent workflows and RAG systems in production using Python, FastAPI, LangGraph, OpenAI Agents SDK, CrewAI, and MCP at Independent AI & Digital Solutions."
         if "troubleshooting technical issues" in low:
@@ -1311,34 +1317,12 @@ _EMPTY_REQUIRED_JS = """() => {
   const els = document.querySelectorAll(
     'input[aria-required="true"], input[required], textarea[aria-required="true"], textarea[required], select[aria-required="true"], select[required]'
   );
-  const checkedGroups = new Set();
   for (const el of els) {
     const type = (el.getAttribute('type') || '').toLowerCase();
-    if (type === 'file' || type === 'hidden') continue;
+    if (type === 'file' || type === 'hidden' || type === 'checkbox' || type === 'radio') continue;
     if (!vis(el)) continue;
     let empty = false;
-    if (type === 'radio') {
-      const rname = el.getAttribute('name') || '';
-      const groupKey = rname || (el.closest('fieldset, [role="radiogroup"], .application-question, .field') || el).outerHTML.slice(0, 80);
-      if (checkedGroups.has(groupKey)) continue;
-      checkedGroups.add(groupKey);
-      if (rname) {
-        const anyChecked = Array.from(document.querySelectorAll('input[type="radio"]')).some(r => r.name === rname && r.checked);
-        empty = !anyChecked;
-      } else {
-        const wrap = el.closest('fieldset, [role="radiogroup"], .application-question, .field');
-        empty = wrap ? !wrap.querySelector('input[type="radio"]:checked') : !el.checked;
-      }
-    } else if (type === 'checkbox') {
-      const cname = el.getAttribute('name') || '';
-      if (cname && Array.from(document.querySelectorAll('input[type="checkbox"]')).filter(c => c.name === cname).length > 1) {
-        if (checkedGroups.has('cb:' + cname)) continue;
-        checkedGroups.add('cb:' + cname);
-        empty = !Array.from(document.querySelectorAll('input[type="checkbox"]')).some(c => c.name === cname && c.checked);
-      } else {
-        empty = !el.checked;
-      }
-    } else if ((el.getAttribute('role') || '') === 'combobox') {
+    if ((el.getAttribute('role') || '') === 'combobox') {
       if ((el.id || '').includes('iti-')) continue;
       const ctl = el.closest('.select__control');
       const chosen = ctl ? ctl.querySelector('.select__single-value, .select__multi-value__label') : null;
@@ -1349,6 +1333,16 @@ _EMPTY_REQUIRED_JS = """() => {
       empty = !(el.value || '').trim();
     }
     if (empty) return labelFor(el) || el.id || el.name || el.tagName;
+  }
+  const rGroups = document.querySelectorAll('fieldset[aria-required="true"], [role="radiogroup"][aria-required="true"]');
+  for (const rg of rGroups) {
+    if (!vis(rg)) continue;
+    const radios = rg.querySelectorAll('input[type="radio"]');
+    if (radios.length > 0 && !rg.querySelector('input[type="radio"]:checked')) {
+      const q = rg.querySelector('legend, .application-label, h1, h2, h3, p, span[class*="label"]');
+      const txt = q ? (q.innerText || '').replace(/\\s+/g, ' ').trim() : '';
+      if (txt) return txt;
+    }
   }
   return '';
 }"""

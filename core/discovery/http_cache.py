@@ -20,8 +20,8 @@ from core.common.filelock import locked_path
 from core.discovery.providers.base import is_public_http_url
 
 DEFAULT_USER_AGENT = "Mozilla/5.0 (compatible; MKAutoApply-Discovery/1.0)"
-_DEFAULT_MAX_CACHE_ENTRIES = 600
-_DEFAULT_MAX_BODY_BYTES = 1_000_000
+_DEFAULT_MAX_CACHE_ENTRIES = 300
+_DEFAULT_MAX_BODY_BYTES = 350_000
 
 _CLIENT_LOCK = threading.Lock()
 _CACHE_LOCK = threading.Lock()
@@ -254,7 +254,7 @@ def pooled_get(
     timeout: float = 20.0,
     headers: dict[str, str] | None = None,
     allow_local: bool = False,
-    max_bytes: int = 2_000_000,
+    max_bytes: int = 30_000_000,
     prefer_curl: bool = False,
     allow_redirects: bool = True,
     requester: Callable[..., Any] | None = None,
@@ -291,7 +291,7 @@ def cached_get(
     ttl_sec: float = 300.0,
     use_cache: bool = True,
     prefer_curl: bool = False,
-    max_bytes: int = 2_000_000,
+    max_bytes: int = 30_000_000,
     cache_path: str | Path | None = None,
     requester: Callable[..., Any] | None = None,
 ) -> CachedResponse:

@@ -1,6 +1,6 @@
-# Regression Test Results (`v1.0.78`)
+# Regression Test Results (`v1.0.79`)
 
-Verified after all final code edits (`commit`-ready working tree, post `version_sync.py --bump` to `1.0.78` and `build_web_data.py`).
+Verified across `v1.0.78` full suite (`1280` tests) and post-hotfix `v1.0.79` full verification + `test_version` after all code edits.
 
 ## 1. Static Checks & Compilation
 
@@ -10,8 +10,8 @@ Verified after all final code edits (`commit`-ready working tree, post `version_
 ## 2. Automated Test Suite
 
 - **Full Suite Command**: `.venv/bin/python -m unittest discover -s tests -q`
-- **Observed Result**: `Ran 1280 tests in 81.164s` -> **`OK (skipped=32)`** (`0` failures, `0` errors).
-- **Version / Web Snapshot Consistency (`tests.test_version`)**: `Ran 5 tests in 0.273s` -> **`OK`**.
+- **Observed Result**: `Ran 1281 tests in 76.303s` -> **`OK (skipped=32)`** (`0` failures, `0` errors).
+- **Version / Web Snapshot Consistency (`tests.test_version`) & Upgrade Tests**: `Ran 14 tests in 1.659s` -> **`OK`**.
 - **New Upgrade Test Module (`tests/test_scraping_automation_upgrade_20270101.py`)**: `8` test cases covering:
   - Conditional `ETag` (`304`) revalidation, TTL cache short-circuit, SSRF blocking (`127.0.0.1` rejected unless `allow_local=True`)
   - Batch `record_overflow_urls()` canonical URL deduplication
