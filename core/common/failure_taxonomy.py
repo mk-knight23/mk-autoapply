@@ -265,7 +265,7 @@ _RULES: list[tuple[str, Cause]] = [
         ),
     ),
     (
-        r"^form_not_ready|form_did_not_load|not_ready",
+        r"^form_not_ready|form_did_not_load|not_ready|confirmation_baseline_unavailable",
         _cause("form_not_ready", TECHNICAL, REC_HIGH, OUTCOME_TECHNICAL_FAILURE, "form_engine", "Application form never became ready to fill"),
     ),
     # -- external limits ---------------------------------------------------------

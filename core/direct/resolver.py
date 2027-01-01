@@ -86,14 +86,26 @@ class CareerCache:
         except (OSError, json.JSONDecodeError):
             self.data = {}
 
-    def get(self, company: str) -> dict[str, Any] | None:
+    def get(self, company: str, *, max_age_sec: float | None = None) -> dict[str, Any] | None:
         key = company_key(company)
         if not key:
             return None
         with _CACHE_LOCK:
             self._load()
             entry = self.data.get(key)
-        return dict(entry) if isinstance(entry, dict) else None
+        if not isinstance(entry, dict):
+            return None
+        if max_age_sec is not None and max_age_sec > 0:
+            raw_ts = entry.get("updated_at") or ""
+            try:
+                from datetime import datetime
+
+                age = time.time() - datetime.fromisoformat(str(raw_ts)).timestamp()
+                if age > max_age_sec:
+                    return None
+            except Exception:
+                pass
+        return dict(entry)
 
     def put(self, company: str, **entry: Any) -> None:
         key = company_key(company)
@@ -115,18 +127,28 @@ class CareerCache:
 
 
 def http_probe(url: str, timeout: float = 30.0) -> dict[str, Any]:
-    """Fetch a career-page candidate with urllib; returns final URL, status, html snippet."""
-    import urllib.request
-
+    """Fetch a career-page candidate with pooled HTTPX; returns final URL, status, html snippet."""
     if urlparse(url).scheme.lower() not in {"http", "https"}:
         return {"ok": False, "status": 0, "url": url, "html": "", "error": "unsupported_url_scheme"}
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (MK AutoApply career probe)"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310
-            final = str(getattr(resp, "url", url) or url)
-            status = int(getattr(resp, "status", 200) or 200)
-            html = resp.read(60000).decode("utf-8", errors="ignore")
-            return {"ok": 200 <= status < 400, "status": status, "url": final, "html": html[:2000]}
+        from core.discovery.http_cache import cached_get
+
+        resp = cached_get(
+            url,
+            timeout=timeout,
+            headers={"User-Agent": "Mozilla/5.0 (MK AutoApply career probe)"},
+            max_bytes=65536,
+            ttl_sec=600.0,
+            use_cache=True,
+        )
+        return {
+            "ok": 200 <= resp.status_code < 400,
+            "status": resp.status_code,
+            "url": resp.url or url,
+            "html": resp.text[:65536],
+        }
+    except ValueError as exc:
+        return {"ok": False, "status": 0, "url": url, "html": "", "error": str(exc)[:120]}
     except Exception as exc:
         return {"ok": False, "status": 0, "url": url, "html": "", "error": str(exc)[:120]}
 
@@ -175,7 +197,10 @@ def resolve_career_target(
 
     # C. verified company cache entry (career page or ATS job url)
     if cache is not None and company:
-        entry = cache.get(company)
+        try:
+            entry = cache.get(company, max_age_sec=86400.0)
+        except TypeError:
+            entry = cache.get(company)
         if entry:
             cached_job = str(entry.get("job_url") or "")
             cached_careers = str(entry.get("careers_url") or "")
@@ -183,21 +208,30 @@ def resolve_career_target(
                 "url": cached_job,
                 "title": str(entry.get("listing_title") or ""),
             }
-            outcome = match_job(job, listing) if (cached_job and listing["title"]) else ""
-            if outcome == EXPIRED:
+            if cached_job and listing["title"]:
+                outcome = match_job(job, listing)
+                if outcome == EXPIRED:
+                    return {
+                        "url": "", "method": "cache", "ats": detect_ats(cached_job or cached_careers),
+                        "verified": True, "outcome": EXPIRED, "match": "cached listing expired",
+                    }
+                if outcome in (VERIFIED_MATCH, "EXACT_MATCH"):
+                    return {
+                        "url": cached_job,
+                        "method": "cache",
+                        "ats": detect_ats(cached_job),
+                        "verified": True,
+                        "outcome": outcome,
+                        "match": "verified career cache",
+                    }
+            elif not cached_job and cached_careers.startswith("http") and entry.get("verified", True):
                 return {
-                    "url": "", "method": "cache", "ats": detect_ats(cached_job or cached_careers),
-                    "verified": True, "outcome": EXPIRED, "match": "cached listing expired",
-                }
-            target = cached_job or cached_careers
-            if target.startswith("http") and outcome in (VERIFIED_MATCH, "EXACT_MATCH"):
-                return {
-                    "url": target,
+                    "url": cached_careers,
                     "method": "cache",
-                    "ats": detect_ats(target),
+                    "ats": str(entry.get("ats") or detect_ats(cached_careers)),
                     "verified": True,
-                    "outcome": outcome,
-                    "match": "verified career cache",
+                    "outcome": VERIFIED_MATCH,
+                    "match": "verified company careers cache",
                 }
 
     # D. career-page candidates on a known company domain

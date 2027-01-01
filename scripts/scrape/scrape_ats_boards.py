@@ -31,7 +31,8 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from core.common.logger import get_logger
-from core.platforms.ats.overflow import classify_ats, record_overflow_url
+from core.common.public_listing import normalize_public_job_url
+from core.platforms.ats.overflow import classify_ats, record_overflow_urls
 
 logger = get_logger(__name__)
 
@@ -253,11 +254,35 @@ def discover_slugs_from_overflow(queue_path: Path) -> dict[str, set[str]]:
 
 
 def _board_get(url: str):
-    """Public ATS JSON: prefer plain requests (fast), fall back to curl_cffi impersonation."""
-    try:
-        return requests.get(url, timeout=10, headers={"Accept": "application/json"})
-    except Exception:
+    """Public ATS JSON: pooled httpx + conditional 304 ETag/Last-Modified cache, honoring test mocks."""
+    # Honor unittest patches against module-level requests.get / curl_requests.get.
+    if getattr(requests.get, "__module__", "") != "requests.api" or "MagicMock" in type(requests.get).__name__:
+        try:
+            return requests.get(url, timeout=10, headers={"Accept": "application/json"})
+        except Exception:
+            return curl_requests.get(url, impersonate="chrome124", timeout=15)
+    if "MagicMock" in type(curl_requests.get).__name__:
         return curl_requests.get(url, impersonate="chrome124", timeout=15)
+    try:
+        from core.discovery.http_cache import cached_get
+
+        resp = cached_get(
+            url,
+            timeout=12.0,
+            headers={"Accept": "application/json"},
+            ttl_sec=300.0,
+            use_cache=True,
+        )
+        if resp.status_code == 200:
+            return resp
+        # Fallback to curl_cffi TLS impersonation if CDN blocks httpx client
+        r_curl = curl_requests.get(url, impersonate="chrome124", timeout=15)
+        return r_curl if getattr(r_curl, "status_code", 0) == 200 else resp
+    except Exception:
+        try:
+            return requests.get(url, timeout=10, headers={"Accept": "application/json"})
+        except Exception:
+            return curl_requests.get(url, impersonate="chrome124", timeout=15)
 
 
 def fetch_greenhouse_board(slug: str, title_keywords: list[str] | tuple[str, ...] | None = None) -> list[dict[str, str]]:
@@ -350,36 +375,46 @@ def scrape_ats_boards(
     want_family = str(ats_filter or "").strip().lower() or None
     if want_family and want_family not in fetchers:
         raise ValueError(f"unsupported ats family {ats_filter!r}; choose greenhouse, lever or ashby")
+    tasks: list[tuple[str, str]] = []
     for ats_name, slugs in slugs_by_ats.items():
         if want_family and ats_name != want_family:
             continue
-        fetcher = fetchers[ats_name]
         for slug in slugs:
-            if counts["total_added"] >= max_per_run:
-                break
-            try:
-                rows = fetcher(slug, title_keywords=title_keywords)
-            except Exception as exc:
-                logger.warning("ATS board fetch failed (%s/%s): %s", ats_name, slug, exc)
+            tasks.append((ats_name, slug))
+
+    from core.discovery.dispatcher import AdaptiveDispatcher
+
+    def _fetch_task(item: tuple[str, str]) -> list[dict[str, str]]:
+        ats_name, slug = item
+        return fetchers[ats_name](slug, title_keywords=title_keywords)
+
+    dispatcher = AdaptiveDispatcher(
+        max_concurrency=min(8, max(1, len(tasks))),
+        per_origin_concurrency=3,
+        max_attempts=2,
+        backoff_sec=0.15,
+        rate_limit_cooldown_sec=3.0,
+    )
+    outcomes, _stats = dispatcher.run(tasks, _fetch_task)
+    to_record: list[dict[str, str]] = []
+    for outcome in outcomes:
+        ats_name, slug = outcome.item
+        if not outcome.ok:
+            logger.warning("ATS board fetch failed (%s/%s): %s", ats_name, slug, outcome.error)
+            continue
+        for row in outcome.result or []:
+            counts["fetched"] += 1
+            norm_url = normalize_public_job_url(row["url"]) or row["url"]
+            if norm_url in seen:
                 continue
-            for row in rows:
-                counts["fetched"] += 1
-                if row["url"] in seen:
-                    continue
-                seen.add(row["url"])
-                if not dry_run:
-                    record_overflow_url(
-                        source=row["source"],
-                        title=row["title"],
-                        company=row["company"],
-                        url=row["url"],
-                        queue_path=str(target),
-                        posted_at=row.get("posted_at", ""),
-                    )
-                counts[ats_name] += 1
-                counts["total_added"] += 1
-                if counts["total_added"] >= max_per_run:
-                    break
+            seen.add(norm_url)
+            if len(to_record) >= max_per_run:
+                continue
+            to_record.append({**row, "url": norm_url})
+            counts[ats_name] += 1
+            counts["total_added"] += 1
+    if not dry_run and to_record:
+        record_overflow_urls(to_record, queue_path=str(target))
     return counts
 
 

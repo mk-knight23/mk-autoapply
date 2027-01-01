@@ -183,10 +183,18 @@ def _attr_of(node: Any, attr: str) -> str:
 def _extract_json_ld(selector: Any, base_url: str, provider: str) -> list[NormalizedJob]:
     """Read schema.org JobPosting JSON-LD blocks (highest-confidence structured source)."""
     out: list[NormalizedJob] = []
+    canonical_hint = ""
     try:
-        blocks = selector.css("script[type=\"application/ld+json\"]::text").getall()
+        canonical_hint = str(selector.css('link[rel="canonical"]::attr(href)').get() or "").strip()
+        if not canonical_hint:
+            canonical_hint = str(selector.css('meta[property="og:url"]::attr(content)').get() or "").strip()
+    except Exception:
+        canonical_hint = ""
+    try:
+        blocks = selector.css('script[type="application/ld+json"]::text').getall()
     except Exception:
         blocks = []
+    today_iso = time.strftime("%Y-%m-%d", time.gmtime())
     for raw in blocks or []:
         try:
             data = json.loads(raw)
@@ -203,14 +211,26 @@ def _extract_json_ld(selector: Any, base_url: str, provider: str) -> list[Normal
             if "JobPosting" not in kind:
                 continue
             org = item.get("hiringOrganization") or {}
-            loc = item.get("jobLocation") or {}
-            if isinstance(loc, list):
-                loc = loc[0] if loc else {}
-            address = (loc or {}).get("address") or {}
-            if isinstance(address, dict):
-                location = ", ".join(str(v) for v in (address.get("addressLocality"), address.get("addressRegion"), address.get("addressCountry")) if v)
-            else:
-                location = str(address or "")
+            loc_raw = item.get("jobLocation") or {}
+            locs = loc_raw if isinstance(loc_raw, list) else [loc_raw]
+            loc_parts: list[str] = []
+            for loc in locs:
+                if not isinstance(loc, dict):
+                    continue
+                address = loc.get("address") or {}
+                if isinstance(address, dict):
+                    part = ", ".join(
+                        str(v) for v in (
+                            address.get("addressLocality"),
+                            address.get("addressRegion"),
+                            address.get("addressCountry"),
+                        ) if v
+                    )
+                else:
+                    part = str(address or "")
+                if part and part not in loc_parts:
+                    loc_parts.append(part)
+            location = "; ".join(loc_parts)
             salary = ""
             base_salary = item.get("baseSalary") or {}
             if isinstance(base_salary, dict):
@@ -219,17 +239,26 @@ def _extract_json_ld(selector: Any, base_url: str, provider: str) -> list[Normal
                     salary = f"{value.get('value')} {base_salary.get('currency') or value.get('unitText') or ''}".strip()
                 elif base_salary.get("value"):
                     salary = str(base_salary.get("value"))
+            ident = item.get("identifier")
+            ident_url = ident if isinstance(ident, str) and ident.startswith(("http://", "https://", "/")) else ""
+            raw_same = item.get("sameAs")
+            same_as = raw_same[0] if isinstance(raw_same, list) and raw_same else (raw_same if isinstance(raw_same, str) else "")
+            job_url = str(item.get("url") or same_as or ident_url or canonical_hint or base_url or "").strip()
+            valid_through = str(item.get("validThrough") or "").strip()
+            is_expired = bool(valid_through and len(valid_through) >= 10 and valid_through[:10] < today_iso)
+            req_id = str(ident.get("value") if isinstance(ident, dict) else (ident or "")).strip()
             job = normalize_job(
                 {
                     "title": item.get("title") or "",
-                    "url": item.get("url") or item.get("identifier") if isinstance(item.get("identifier"), str) else item.get("url") or "",
+                    "url": job_url,
                     "company": org.get("name") if isinstance(org, dict) else str(org or ""),
                     "location": location,
                     "description": item.get("description") or "",
                     "employment_type": item.get("employmentType") or "",
                     "posted_at": item.get("datePosted") or "",
                     "salary": salary,
-                    "requisition_id": str(item.get("identifier") or "") if not isinstance(item.get("identifier"), dict) else str(item.get("identifier", {}).get("value") or ""),
+                    "requisition_id": req_id,
+                    "expired": is_expired,
                     "remote_eligible": bool(item.get("jobLocationType") == "TELECOMMUTE"),
                 },
                 provider=provider,
@@ -339,10 +368,14 @@ class ScraplingProvider(DiscoveryProvider):
                 raise RetryableError("listing extraction failed (selector + adaptive)", retryable=False)
 
         seen: set[str] = set()
+        seen_signatures: set[tuple[str, str]] = set()
         for job in jobs:
-            if job.job_key in seen:
+            sig = (job.title.strip().lower(), job.company.strip().lower())
+            if job.job_key in seen or (sig[0] and sig[1] and sig in seen_signatures):
                 continue
             seen.add(job.job_key)
+            if sig[0] and sig[1]:
+                seen_signatures.add(sig)
             if request.max_items and len(result.jobs) >= request.max_items:
                 break
             result.jobs.append(job)

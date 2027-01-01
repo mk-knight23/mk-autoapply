@@ -160,8 +160,8 @@ class OfficialAtsProvider(DiscoveryProvider):
             return out
 
         dispatcher = AdaptiveDispatcher(
-            max_concurrency=min(4, max(1, len(boards))),
-            per_origin_concurrency=2,
+            max_concurrency=min(8, max(1, len(boards))),
+            per_origin_concurrency=3,
             max_attempts=2,
             backoff_sec=0.2,
             rate_limit_cooldown_sec=5.0,

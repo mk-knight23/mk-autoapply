@@ -21,7 +21,12 @@ from core.common.form_filler import (
     is_expired_posting,
     is_visible_captcha,
 )
-from core.common.lifecycle import capture_submission_baseline, extract_visible_validation_error, receipt_blocker
+from core.common.lifecycle import (
+    capture_submission_baseline,
+    extract_visible_validation_error,
+    finalize_submission_outcome,
+    receipt_blocker,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -474,8 +479,15 @@ def _apply_to_job_impl(
 
     dismiss_cookie_banner(page)
     baseline = capture_submission_baseline(page, page, confirm_re=_CONFIRM_RE)
+
+    def _finish(status: str, reason: str, **extra: Any) -> dict[str, Any]:
+        finalize_submission_outcome(baseline, page, platform="ashby", status=status, reason=reason)
+        payload: dict[str, Any] = {"status": status, "reason": reason, "url": job_url, "filled": filled}
+        payload.update(extra)
+        return payload
+
     if not baseline.baseline_available:
-        return {"status": "failed", "reason": "confirmation_baseline_unavailable", "url": job_url, "filled": filled}
+        return _finish("failed", "confirmation_baseline_unavailable")
     # Snapshot the pre-submit body so only NEW confirmation wording can count later.
     pre_submit_text = _read_body_text(page)
     try:
@@ -488,7 +500,7 @@ def _apply_to_job_impl(
         submit_btn.click()
     except PlaywrightError as exc:
         logger.warning("Ashby submit click outcome unknown (%s)", type(exc).__name__)
-        return {"status": "submission_unknown", "reason": "ashby_unknown_result_after_submit", "url": job_url, "filled": filled}
+        return _finish("submission_unknown", "ashby_unknown_result_after_submit")
 
     for _ in range(max(1, _CONFIRM_POLL_ATTEMPTS)):
         try:
@@ -496,44 +508,42 @@ def _apply_to_job_impl(
         except PlaywrightError:
             break
         if is_visible_captcha(page):
-            return {"status": "blocked", "reason": "captcha_after_submit", "url": job_url, "filled": filled}
+            return _finish("blocked", "captcha_after_submit")
 
         body_text = _read_body_text(page)
         origin = getattr(baseline, "origin", "")
         current = urlparse(getattr(page, "url", "") or "")
         if origin and origin != f"{current.scheme}://{current.netloc}".lower():
-            return {"status": "submission_unknown", "reason": "ashby_redirect_requires_review", "url": job_url, "filled": filled}
+            return _finish("submission_unknown", "ashby_redirect_requires_review")
         blocker = receipt_blocker(body_text)
         if blocker:
-            return {"status": "submission_unknown", "reason": f"ashby_{blocker}", "url": job_url, "filled": filled}
+            return _finish("submission_unknown", f"ashby_{blocker}")
         inline_err = extract_visible_validation_error(page)
         if inline_err and not _CONFIRM_RE.search(inline_err):
             if (_path_confirms_submission(getattr(page, "url", "") or "", baseline.old_path)
                     or _new_confirmation_phrases(body_text, pre_submit_text, baseline)):
-                return {"status": "submission_unknown", "reason": "ashby_conflicting_validation", "url": job_url, "filled": filled}
+                return _finish("submission_unknown", "ashby_conflicting_validation")
             field = _first_ashby_field_error(page)
-            return {"status": "failed", "reason": _ashby_validation_reason(inline_err, page),
-                    "validation": {"field": field, "stage": "post_submit"}, "url": job_url, "filled": filled}
+            return _finish(
+                "failed",
+                _ashby_validation_reason(inline_err, page),
+                validation={"field": field, "stage": "post_submit"},
+            )
         # 1) URL moved to a known confirmation route (query params/unchanged path never count).
         if _path_confirms_submission(getattr(page, "url", "") or "", baseline.old_path):
             evidence.save_submission_evidence(page, job_url, "ashby", "ashby_submitted")
-            return {"status": "submitted", "reason": "ashby_submitted", "url": job_url, "filled": filled}
+            return _finish("submitted", "ashby_submitted")
 
         # 2) New confirmation wording in the full visible body (not a short head slice).
         if _new_confirmation_phrases(body_text, pre_submit_text, baseline):
             evidence.save_submission_evidence(page, job_url, "ashby", "ashby_submitted")
-            return {"status": "submitted", "reason": "ashby_submitted", "url": job_url, "filled": filled}
+            return _finish("submitted", "ashby_submitted")
         # 2b) Heading fallback for when the body text is unreadable or clipped.
         heading = _visible_confirmation_heading(page)
         if heading and _new_confirmation_phrases(heading, pre_submit_text, baseline):
             evidence.save_submission_evidence(page, job_url, "ashby", "ashby_submitted")
-            return {"status": "submitted", "reason": "ashby_submitted", "url": job_url, "filled": filled}
+            return _finish("submitted", "ashby_submitted")
 
     # Submit was clicked but nothing confirmable appeared: record as submission_unknown
     # so the run-level guard excludes it from automatic retries until reconciled.
-    return {
-        "status": "submission_unknown",
-        "reason": "ashby_unknown_result_after_submit",
-        "url": job_url,
-        "filled": filled,
-    }
+    return _finish("submission_unknown", "ashby_unknown_result_after_submit")

@@ -1667,7 +1667,15 @@ def apply_from_search_pages(
     def _result_payload() -> dict[str, Any]:
         return {**counts, "blocked": blocked_reason}
 
-    for kw in keywords_list:
+    ordered_keywords = list(keywords_list)
+    if len(ordered_keywords) > 1:
+        from core.common.query_rotation import QueryRotationCursor, rotate_queries
+
+        cursor_path = Path(checkpoint_path or "logs/indeed_checkpoint.json").parent / "query_cursor.json"
+        offset = QueryRotationCursor(cursor_path, platform="indeed").claim_next_offset(len(ordered_keywords))
+        ordered_keywords = rotate_queries(ordered_keywords, offset)
+
+    for kw in ordered_keywords:
         for page_num in range(1, max(1, int(max_pages)) + 1):
             if stop_check and stop_check():
                 return _result_payload()

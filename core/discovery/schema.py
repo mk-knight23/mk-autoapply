@@ -124,9 +124,10 @@ def normalize_job(
     get = lambda *keys: next((raw.get(k) for k in keys if raw.get(k) not in (None, "")), "")  # noqa: E731
     title = str(get("title", "job_title", "name", "text") or "").strip()
     url = str(get("apply_url", "url", "job_url", "absolute_url", "hostedUrl", "applicationUrl") or "").strip()
-    if url and base_url and url.startswith("/"):
-        base = base_url[:-1] if base_url.endswith("/") else base_url
-        url = base + url
+    if url and base_url and not url.startswith(("http://", "https://")):
+        from urllib.parse import urljoin
+
+        url = urljoin(base_url if base_url.endswith("/") else base_url + "/", url) if url.startswith("/") else urljoin(base_url, url)
     career = str(get("career_url", "original_url", "employer_url") or "").strip()
     company = str(get("company", "employer", "company_name", "organization") or default_company or "").strip()
     location = str(get("location", "job_location", "city") or default_location or "").strip()
@@ -179,7 +180,16 @@ def normalize_job(
         expired=expired,
         raw_meta=dict(raw.get("raw_meta") or {}) if isinstance(raw.get("raw_meta"), dict) else {},
     )
-    fingerprint = "|".join([job.apply_url, job.title.lower(), job.company.lower(), job.location.lower()])
+    fingerprint = "|".join([
+        job.apply_url,
+        job.title.lower(),
+        job.company.lower(),
+        job.location.lower(),
+        job.requisition_id,
+        job.salary.lower(),
+        job.employment_type.lower(),
+        job.description[:400].lower(),
+    ])
     job.content_hash = hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()[:24]
     job.job_key = compute_shared_job_key({
         "url": job.apply_url,

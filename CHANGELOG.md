@@ -1,3 +1,15 @@
+## [1.0.78] — 2027-01-01
+
+Scraping, conditional HTTP caching, parallel discovery, deduplication, verification ledger, and multi-candidate isolation upgrade.
+
+- **Pooled Conditional HTTP (`304` ETag / Last-Modified) & Parallel Discovery** (`core/discovery/http_cache.py`, `core/discovery/providers/base.py`, `core/discovery/providers/official_ats.py`, `core/platforms/ats_secondary/client.py`, `scripts/scrape/scrape_ats_boards.py`, `scripts/scrape/scrape_remote_boards.py`, `requirements.txt`):
+  - Added SSRF-guarded shared HTTP connection pooling and atomic on-disk `ETag` / `Last-Modified` (`304`) caching (`core/discovery/http_cache.py`); wired into `fetch_url_with_httpx`, ATS board scraping (`AdaptiveDispatcher` concurrency `8`), secondary ATS feeds (with `smartrecruiters_feed` offset pagination), and remote board discovery (with `fetch_himalayas` offset pagination and pre-redirect URL deduplication).
+- **Resolver, Normalization, Overflow Batching & Role Boundaries** (`core/direct/resolver.py`, `core/discovery/schema.py`, `core/discovery/manager.py`, `core/discovery/providers/scrapling_provider.py`, `core/platforms/ats/overflow.py`, `core/common/target_roles.py`, `core/candidates/discovery_store.py`, `core/common/eligibility.py`, `core/platforms/indeed/driver.py`, `core/platforms/simplyhired/driver.py`):
+  - Fixed `resolve_career_target` Step C cached `careers_url` lookup + TTL and expanded `http_probe` to 64 KB pooled HTML scans.
+  - Added `DiscoveryManager` auto-fetch for URL-only `html_listing` requests, `urljoin` normalization + richer `content_hash`, JSON-LD `sameAs`/canonical/`validThrough` expiration + multi-location parsing, batch `record_overflow_urls` with normalized URL deduplication, word-boundary role matching across modules, `QueryRotationCursor` rotation on Indeed, and `GB` (`simplyhired.co.uk`) host support.
+- **Verification Ledger & Multi-Candidate Runtime Isolation** (`core/common/lifecycle.py`, `core/platforms/ats/ashby.py`, `core/platforms/mygreenhouse/driver.py`, `core/common/form_filler.py`, `core/common/failure_taxonomy.py`, `scripts/run.py`):
+  - Unified post-submit verification ledger + `submission_pending` tab unlock in `finalize_submission_outcome()` across Ashby and MyGreenhouse; added required radio-group and checkbox checks in `first_empty_required()`; isolated `MK_LOG_DIR`, `MK_VERIFICATION_DIR`, `MK_FORMS_AUDIT_DIR`, `MK_TAB_STATE_ROOT`, `MK_LIMITS_STATE`, and `MK_VERIFICATION_SKIP_PATH` per resolved candidate workspace in `scripts/run.py`.
+
 ## [1.0.77] — 2027-01-01
 
 Calibrated `TabManager.enforce_cdp_tab_cap()` thresholds and eviction priority so excess protected/dead/duplicate Chrome tabs close immediately without evicting active worker tabs.

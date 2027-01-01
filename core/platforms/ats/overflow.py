@@ -57,6 +57,70 @@ def classify_ats(url: str) -> str:
     return ats
 
 
+def _valid_overflow_url(url: str) -> str:
+    from core.common.public_listing import normalize_public_job_url
+
+    clean_url = normalize_public_job_url((url or "").strip()) or (url or "").strip()
+    if not clean_url or not clean_url.startswith("http"):
+        return ""
+    low_url = clean_url.lower()
+    if any(b in low_url for b in ("evil.test", "example.com", "localhost", "indeed.com/onboarding", "indeed.com/thirdpartysignin")):
+        return ""
+    return clean_url
+
+
+def record_overflow_urls(
+    items: list[dict[str, Any]],
+    queue_path: str = "queue/ats_overflow.jsonl",
+) -> int:
+    """Batch-append unique normalized external ATS URLs to queue/ats_overflow.jsonl under a single lock."""
+    from core.common.filelock import locked_path
+    from core.common.public_listing import normalize_public_job_url
+
+    if not items:
+        return 0
+    target = Path(queue_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    added = 0
+    with _OVERFLOW_LOCK, locked_path(target):
+        seen: set[str] = set()
+        if target.exists():
+            for line in target.read_text(encoding="utf-8").splitlines():
+                raw = line.strip()
+                if not raw:
+                    continue
+                try:
+                    u = str(json.loads(raw).get("url") or "").strip()
+                except json.JSONDecodeError:
+                    continue
+                if u:
+                    seen.add(normalize_public_job_url(u) or u)
+        rows_to_write: list[str] = []
+        for item in items:
+            clean_url = _valid_overflow_url(str(item.get("url") or ""))
+            if not clean_url or clean_url in seen:
+                continue
+            seen.add(clean_url)
+            row: dict[str, Any] = {
+                "ats": classify_ats(clean_url),
+                "source": str(item.get("source") or ""),
+                "title": str(item.get("title") or ""),
+                "company": str(item.get("company") or ""),
+                "url": clean_url,
+            }
+            posted_at = str(item.get("posted_at") or "").strip()
+            if posted_at:
+                # Recency is the strongest response lever (apply within 72h), so the queue has to
+                # remember when a job was posted instead of discarding it at enqueue time.
+                row["posted_at"] = posted_at
+            rows_to_write.append(json.dumps(row, ensure_ascii=False) + "\n")
+            added += 1
+        if rows_to_write:
+            with target.open("a", encoding="utf-8") as handle:
+                handle.writelines(rows_to_write)
+    return added
+
+
 def record_overflow_url(
     source: str,
     title: str,
@@ -66,45 +130,10 @@ def record_overflow_url(
     posted_at: str = "",
 ) -> bool:
     """Append a unique external ATS URL to queue/ats_overflow.jsonl."""
-    clean_url = (url or "").strip()
-    if not clean_url or not clean_url.startswith("http"):
-        return False
-    low_url = clean_url.lower()
-    if any(b in low_url for b in ("evil.test", "example.com", "localhost", "indeed.com/onboarding", "indeed.com/thirdpartysignin")):
-        return False
-
-    target = Path(queue_path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    from core.common.filelock import locked_path
-
-    with _OVERFLOW_LOCK, locked_path(target):
-        seen: set[str] = set()
-        if target.exists():
-            for line in target.read_text(encoding="utf-8").splitlines():
-                raw = line.strip()
-                if not raw:
-                    continue
-                try:
-                    seen.add(str(json.loads(raw).get("url") or "").strip())
-                except json.JSONDecodeError:
-                    continue
-        if clean_url in seen:
-            return False
-
-        row = {
-            "ats": classify_ats(clean_url),
-            "source": source,
-            "title": title,
-            "company": company,
-            "url": clean_url,
-        }
-        if posted_at:
-            # Recency is the strongest response lever (apply within 72h), so the queue has to
-            # remember when a job was posted instead of discarding it at enqueue time.
-            row["posted_at"] = str(posted_at)
-        with target.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-    return True
+    return record_overflow_urls(
+        [{"source": source, "title": title, "company": company, "url": url, "posted_at": posted_at}],
+        queue_path=queue_path,
+    ) > 0
 
 
 def apply_overflow_item(

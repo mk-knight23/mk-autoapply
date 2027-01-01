@@ -53,54 +53,45 @@ def main() -> int:
         except Exception as exc:  # never let the filter break discovery
             print(f"indeed {country}: role filter skipped ({str(exc)[:60]})")
 
+    from core.common.filelock import locked_path
+    from core.platforms.ats.overflow import record_overflow_urls
+
     out = ROOT / "queue" / f"portal_indeed_{country.lower()}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
-    existing: set[str] = set()
-    if out.exists():
-        for line in out.read_text(encoding="utf-8").splitlines():
-            try:
-                existing.add(json.loads(line).get("job_id", ""))
-            except json.JSONDecodeError:
-                continue
-
     added = 0
-    with out.open("a", encoding="utf-8") as fh:
-        for rec in records:
-            if rec["job_id"] in existing:
-                continue
-            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
-            existing.add(rec["job_id"])
-            added += 1
+    with locked_path(out):
+        existing: set[str] = set()
+        if out.exists():
+            for line in out.read_text(encoding="utf-8").splitlines():
+                try:
+                    existing.add(json.loads(line).get("job_id", ""))
+                except json.JSONDecodeError:
+                    continue
+        with out.open("a", encoding="utf-8") as fh:
+            for rec in records:
+                if rec["job_id"] in existing:
+                    continue
+                fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                existing.add(rec["job_id"])
+                added += 1
 
     print(f"indeed {country}: fetched={len(records)} queued={added} -> {out.name}")
 
     # Off-Indeed postings carry the employer's own URL: feed them to the ATS queue,
     # which is the highest-response channel and was empty.
     ats_path = ROOT / "queue" / "ats_overflow.jsonl"
-    ats_existing: set[str] = set()
-    if ats_path.exists():
-        for line in ats_path.read_text(encoding="utf-8").splitlines():
-            try:
-                ats_existing.add(json.loads(line).get("url", ""))
-            except json.JSONDecodeError:
-                continue
-    ats_added = 0
-    with ats_path.open("a", encoding="utf-8") as fh:
-        for rec in records:
-            direct = rec.get("direct_url") or ""
-            if not direct or direct in ats_existing:
-                continue
-            fh.write(json.dumps({
-                "platform": "indeed",
-                "source": "indeed",
-                "country": country.upper(),
-                "title": rec.get("title", ""),
-                "company": rec.get("company", ""),
-                "url": direct,
-                "posted_at": rec.get("posted_at", ""),
-            }, ensure_ascii=False) + "\n")
-            ats_existing.add(direct)
-            ats_added += 1
+    ats_items = [
+        {
+            "source": "indeed",
+            "title": rec.get("title", ""),
+            "company": rec.get("company", ""),
+            "url": rec.get("direct_url") or "",
+            "posted_at": rec.get("posted_at", ""),
+        }
+        for rec in records
+        if rec.get("direct_url")
+    ]
+    ats_added = record_overflow_urls(ats_items, queue_path=str(ats_path)) if ats_items else 0
     print(f"  employer/ATS links queued: {ats_added}")
 
     if records:

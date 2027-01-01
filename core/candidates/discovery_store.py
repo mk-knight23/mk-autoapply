@@ -11,7 +11,6 @@ from core.candidates.context import _read_json_dict
 from core.candidates.storage import CandidateRegistry
 from core.common.public_listing import _EXPIRED_TITLE_RE, compute_shared_job_key, normalize_public_job_url
 from core.direct.ats import detect_ats, is_supported_ats
-from core.platforms.ats.overflow import record_overflow_url
 
 
 def ingest_shared_jobs(registry: CandidateRegistry, jobs: list[dict[str, Any]]) -> dict[str, int]:
@@ -59,18 +58,17 @@ def ingest_shared_jobs(registry: CandidateRegistry, jobs: list[dict[str, Any]]) 
 
 
 def _matches_role_term(title_low: str, term: str) -> bool:
-    clean = str(term or "").strip().lower()
-    if not clean:
+    clean = " ".join(re.sub(r"[^a-z0-9+ ]+", " ", str(term or "").lower()).split())
+    norm_title = " ".join(re.sub(r"[^a-z0-9+ ]+", " ", str(title_low or "").lower()).split())
+    if not clean or not norm_title:
         return False
-    if len(clean) <= 4 and clean.isalpha():
-        return bool(re.search(rf"\b{re.escape(clean)}\b", title_low))
-    if clean in title_low:
+    if re.search(rf"(?<![a-z0-9]){re.escape(clean)}(?![a-z0-9])", norm_title):
         return True
     tokens = [tok for tok in clean.split() if len(tok) >= 2]
     if not tokens:
         return False
     return all(
-        (bool(re.search(rf"\b{re.escape(tok)}\b", title_low)) if len(tok) <= 3 else tok in title_low)
+        re.search(rf"(?<![a-z0-9]){re.escape(tok)}(?![a-z0-9])", norm_title) is not None
         for tok in tokens
     )
 
@@ -182,6 +180,7 @@ def distribute_shared_jobs(
         ats_added = 0
         skipped = 0
         new_lines: list[str] = []
+        ats_batch: list[dict[str, Any]] = []
         for job in jobs:
             ok, _reason = matches_candidate_preferences(job, prefs, prof)
             if not ok:
@@ -209,15 +208,18 @@ def distribute_shared_jobs(
             target_url = str(record["url"] or "")
             ats = str(record["ats_provider"] or "").lower()
             if target_url and (is_supported_ats(ats) or ats == "mygreenhouse"):
-                if record_overflow_url(
-                    source=f"shared:{record['source_platform'] or 'catalog'}",
-                    title=str(record["title"]),
-                    company=str(record["company"]),
-                    url=target_url,
-                    queue_path=str(overflow_file),
-                    posted_at=str(job.get("discovered_at") or ""),
-                ):
-                    ats_added += 1
+                ats_batch.append({
+                    "source": f"shared:{record['source_platform'] or 'catalog'}",
+                    "title": str(record["title"]),
+                    "company": str(record["company"]),
+                    "url": target_url,
+                    "posted_at": str(job.get("discovered_at") or ""),
+                })
+
+        if ats_batch:
+            from core.platforms.ats.overflow import record_overflow_urls
+
+            ats_added = record_overflow_urls(ats_batch, queue_path=str(overflow_file))
 
         if new_lines:
             with q_file.open("a", encoding="utf-8") as fh:

@@ -169,16 +169,8 @@ def fetch_url_with_httpx(
         if hasattr(resp, "headers"):
             ctype = str(resp.headers.get("content-type", "") or "")
         return text[:max_bytes], ctype
-    try:
-        import httpx  # type: ignore
+    from core.discovery.http_cache import pooled_get
 
-        with httpx.Client(follow_redirects=True, timeout=timeout) as client:
-            resp = client.get(url, headers=hdrs)
-            resp.raise_for_status()
-            return resp.text[:max_bytes], str(resp.headers.get("content-type", ""))
-    except ImportError:
-        import requests
-
-        resp = requests.get(url, headers=hdrs, timeout=timeout)
-        resp.raise_for_status()
-        return resp.text[:max_bytes], str(resp.headers.get("content-type", ""))
+    resp = pooled_get(url, timeout=timeout, headers=hdrs, allow_local=allow_local, max_bytes=max_bytes)
+    resp.raise_for_status()
+    return resp.text, resp.content_type

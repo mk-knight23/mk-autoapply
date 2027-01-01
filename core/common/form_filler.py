@@ -1311,12 +1311,34 @@ _EMPTY_REQUIRED_JS = """() => {
   const els = document.querySelectorAll(
     'input[aria-required="true"], input[required], textarea[aria-required="true"], textarea[required], select[aria-required="true"], select[required]'
   );
+  const checkedGroups = new Set();
   for (const el of els) {
     const type = (el.getAttribute('type') || '').toLowerCase();
-    if (type === 'file' || type === 'hidden' || type === 'checkbox' || type === 'radio') continue;
+    if (type === 'file' || type === 'hidden') continue;
     if (!vis(el)) continue;
     let empty = false;
-    if ((el.getAttribute('role') || '') === 'combobox') {
+    if (type === 'radio') {
+      const rname = el.getAttribute('name') || '';
+      const groupKey = rname || (el.closest('fieldset, [role="radiogroup"], .application-question, .field') || el).outerHTML.slice(0, 80);
+      if (checkedGroups.has(groupKey)) continue;
+      checkedGroups.add(groupKey);
+      if (rname) {
+        const anyChecked = Array.from(document.querySelectorAll('input[type="radio"]')).some(r => r.name === rname && r.checked);
+        empty = !anyChecked;
+      } else {
+        const wrap = el.closest('fieldset, [role="radiogroup"], .application-question, .field');
+        empty = wrap ? !wrap.querySelector('input[type="radio"]:checked') : !el.checked;
+      }
+    } else if (type === 'checkbox') {
+      const cname = el.getAttribute('name') || '';
+      if (cname && Array.from(document.querySelectorAll('input[type="checkbox"]')).filter(c => c.name === cname).length > 1) {
+        if (checkedGroups.has('cb:' + cname)) continue;
+        checkedGroups.add('cb:' + cname);
+        empty = !Array.from(document.querySelectorAll('input[type="checkbox"]')).some(c => c.name === cname && c.checked);
+      } else {
+        empty = !el.checked;
+      }
+    } else if ((el.getAttribute('role') || '') === 'combobox') {
       if ((el.id || '').includes('iti-')) continue;
       const ctl = el.closest('.select__control');
       const chosen = ctl ? ctl.querySelector('.select__single-value, .select__multi-value__label') : null;

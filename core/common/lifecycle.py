@@ -298,6 +298,20 @@ def extract_visible_validation_error(root: Any, page: Any | None = None) -> str:
     return ""
 
 
+def finalize_submission_outcome(
+    baseline: SubmissionBaseline | None,
+    page: Any,
+    *,
+    platform: str,
+    status: str,
+    reason: str,
+) -> None:
+    """Record verification outcome and resolve submission-pending tab protection (never raises)."""
+    if baseline is not None:
+        _record_verification_outcome(baseline, page, platform, status, reason)
+    resolve_submission_tab(page, status=status, reason=reason)
+
+
 def verify_post_submit_outcome(
     root: Any,
     page: Any,
@@ -327,8 +341,7 @@ def verify_post_submit_outcome(
         poll_attempts=poll_attempts,
         poll_interval_ms=poll_interval_ms,
     )
-    _record_verification_outcome(baseline, page, platform, status, reason)
-    resolve_submission_tab(page, status=status, reason=reason)
+    finalize_submission_outcome(baseline, page, platform=platform, status=status, reason=reason)
     return status, reason
 
 

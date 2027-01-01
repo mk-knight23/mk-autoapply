@@ -25,7 +25,11 @@ from core.common.form_filler import (
     find_visible_submit_button,
     is_visible_captcha,
 )
-from core.common.lifecycle import capture_submission_baseline, extract_visible_validation_error
+from core.common.lifecycle import (
+    capture_submission_baseline,
+    extract_visible_validation_error,
+    finalize_submission_outcome,
+)
 from core.common.logger import get_logger
 from core.common.resumes import select_resume_for_job
 from core.platforms.ats.overflow import record_overflow_url
@@ -1198,8 +1202,13 @@ def _apply_to_job_impl(
         return {"status": "dry_run", "reason": "send_disabled", "url": job_url, "filled": filled}
 
     baseline = capture_submission_baseline(page, page, confirm_re=_CONFIRM_RE)
+
+    def _finish(status: str, reason: str) -> dict[str, Any]:
+        finalize_submission_outcome(baseline, page, platform="mygreenhouse", status=status, reason=reason)
+        return {"status": status, "reason": reason, "url": job_url, "filled": filled}
+
     if not baseline.baseline_available:
-        return {"status": "failed", "reason": "confirmation_baseline_unavailable", "url": job_url, "filled": filled}
+        return _finish("failed", "confirmation_baseline_unavailable")
 
     submit_btn.scroll_into_view_if_needed()
     try:
@@ -1208,13 +1217,13 @@ def _apply_to_job_impl(
         submit_btn.click(timeout=5000)
     except PlaywrightError as exc:
         logger.warning("MyGreenhouse submit click outcome unknown (%s)", type(exc).__name__)
-        return {"status": "submission_unknown", "reason": "mygreenhouse_no_confirmation", "url": job_url, "filled": filled}
+        return _finish("submission_unknown", "mygreenhouse_no_confirmation")
 
     body_text = ""
     for _ in range(6):
         page.wait_for_timeout(1000)
         if is_blocked(page):
-            return {"status": "blocked", "reason": "captcha_after_submit", "url": job_url, "filled": filled}
+            return _finish("blocked", "captcha_after_submit")
         try:
             body_text = (page.locator("body").inner_text() or "")[:18000]
         except PlaywrightError:
@@ -1223,7 +1232,7 @@ def _apply_to_job_impl(
         body_low = body_text.lower()
         if "verification code" in body_low or "security code" in body_low:
             record_email_verification_wall(_verif_key)
-            return {"status": "submission_unknown", "reason": _VERIFICATION_REASON, "url": job_url, "filled": filled}
+            return _finish("submission_unknown", _VERIFICATION_REASON)
         form_gone = page.locator("form#application-form").count() == 0
         path_confirmed = bool(
             cur_path
@@ -1233,9 +1242,9 @@ def _apply_to_job_impl(
         new_receipt = {m.casefold() for m in _CONFIRM_RE.findall(body_text)} - baseline.previous_matches
         if path_confirmed or new_receipt or (form_gone and ("applied · just now" in body_low or "you applied" in body_low)):
             evidence.save_submission_evidence(page, job_url, "mygreenhouse", "mygreenhouse_submitted")
-            return {"status": "submitted", "reason": "mygreenhouse_submitted", "url": job_url, "filled": filled}
+            return _finish("submitted", "mygreenhouse_submitted")
 
     err_text = extract_visible_validation_error(form_root, page)
     if err_text:
-        return {"status": "failed", "reason": f"mygreenhouse_validation: {err_text}", "url": job_url, "filled": filled}
-    return {"status": "submission_unknown", "reason": "mygreenhouse_no_confirmation", "url": job_url, "filled": filled}
+        return _finish("failed", f"mygreenhouse_validation: {err_text}")
+    return _finish("submission_unknown", "mygreenhouse_no_confirmation")

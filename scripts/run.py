@@ -1108,8 +1108,23 @@ def main() -> int:
         repo_root=base_root,
         data_dir=getattr(args, "data_dir", None),
     )
+    os.environ["MK_CANDIDATE_ID"] = ctx.candidate_id
     os.environ["MK_CANDIDATE_STOP_FILE"] = str(ctx.stop_file)
     os.environ["MK_EVIDENCE_DIR"] = str(ctx.evidence_dir)
+    _ctx_logs = Path(ctx.workspace_dir) / "logs"
+    _iso_env = {
+        "MK_LOG_DIR": str(_ctx_logs),
+        "MK_VERIFICATION_DIR": str(_ctx_logs / "verification"),
+        "MK_FORMS_AUDIT_DIR": str(_ctx_logs / "forms_audit"),
+        "MK_TAB_STATE_ROOT": str(ctx.workspace_dir),
+        "MK_LIMITS_STATE": str(_ctx_logs / "platform_limits.json"),
+        "MK_VERIFICATION_SKIP_PATH": str(_ctx_logs / "ats_email_verification.json"),
+    }
+    if Path(ctx.workspace_dir).resolve() != base_root.resolve():
+        os.environ.update(_iso_env)
+    else:
+        for _k, _v in _iso_env.items():
+            os.environ.setdefault(_k, _v)
     if ctx.cdp_port:
         os.environ["MK_CDP_PORT"] = str(ctx.cdp_port)
 
@@ -1233,7 +1248,7 @@ def main() -> int:
             args.platforms = selected
 
     from core.common import rate_limits as _rl  # skip cooled-down platforms
-    selected = _rl.gate_and_report(selected)
+    selected = _rl.gate_and_report(selected, path=str(Path(ctx.workspace_dir) / "logs" / "platform_limits.json"))
     if not selected:
         return 0
     args.platforms = selected

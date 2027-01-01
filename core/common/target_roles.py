@@ -68,9 +68,7 @@ def _phrase_hit(phrase: str, norm_title: str) -> bool:
     p = normalize(phrase)
     if not p:
         return False
-    if len(p) <= 3:  # short tokens need word boundaries
-        return re.search(rf"\b{re.escape(p)}\b", norm_title) is not None
-    return p in norm_title
+    return re.search(rf"(?<![a-z0-9]){re.escape(p)}(?![a-z0-9])", norm_title) is not None
 
 
 def load_target_roles(config: dict[str, Any] | None = None) -> list[str]:

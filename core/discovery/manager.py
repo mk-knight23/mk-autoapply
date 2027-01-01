@@ -105,8 +105,40 @@ class DiscoveryManager:
             selection = f"explicit:{provider}"
         else:
             p, selection = self.select(request)
+        effective_request = request
+        if (
+            request.kind == "html_listing"
+            and p.capabilities.name == "scrapling"
+            and str(request.url or "").strip()
+            and not str((request.extra or {}).get("html") or "").strip()
+        ):
+            try:
+                from core.discovery.http_cache import cached_get
+
+                fetched = cached_get(
+                    request.url,
+                    allow_local=request.allow_local,
+                    ttl_sec=180.0,
+                    use_cache=True,
+                )
+                if 200 <= fetched.status_code < 400 and fetched.text:
+                    extra_copy = dict(request.extra or {})
+                    extra_copy["html"] = fetched.text
+                    effective_request = DiscoveryRequest(
+                        kind=request.kind,
+                        url=request.url,
+                        boards=request.boards,
+                        title_keywords=request.title_keywords,
+                        profile=request.profile,
+                        base_url=request.base_url or fetched.url or request.url,
+                        max_items=request.max_items,
+                        allow_local=request.allow_local,
+                        extra=extra_copy,
+                    )
+            except Exception:
+                pass
         try:
-            result = p.discover(request)
+            result = p.discover(effective_request)
         except Exception as exc:  # noqa: BLE001 - record provider failures instead of crashing the caller
             result = DiscoveryResult(provider=p.capabilities.name,
                                      errors=[f"{type(exc).__name__}: {str(exc)[:200]}"])

@@ -140,11 +140,11 @@ _HARD_SENIORITY_RE = re.compile(
 _AMBIGUOUS_SENIORITY_RE = re.compile(r"\b(?:senior|sr\.?|lead)\b", re.I)
 _AI_WORD_RE = re.compile(
     r"(?<![A-Za-z0-9])(?:ai|genai|gen\s+ai|llm|ml|machine\s+learning|artificial\s+intelligence|"
-    r"rag|nlp|mlops|agentic)(?![A-Za-z0-9])",
+    r"rag|nlp|mlops|agentic|prompt\s+engineer|llm\s+research)(?![A-Za-z0-9])",
     re.I,
 )
 _ENGINEERING_NOUN_RE = re.compile(
-    r"\b(?:engineer|developer|specialist|scientist|architect|builder)\b",
+    r"\b(?:engineer|developer|specialist|scientist|researcher|architect|builder)\b",
     re.I,
 )
 _REQUIRED_YEARS_RE = re.compile(

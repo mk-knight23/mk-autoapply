@@ -25,7 +25,11 @@ import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-HOSTS = {"US": "www.simplyhired.com", "CA": "www.simplyhired.ca"}
+HOSTS = {
+    "US": "www.simplyhired.com",
+    "CA": "www.simplyhired.ca",
+    "GB": "www.simplyhired.co.uk",
+}
 
 HEADERS = {
     "user-agent": ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "

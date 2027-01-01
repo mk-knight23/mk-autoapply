@@ -100,22 +100,35 @@ def main() -> int:
             print(f"  {r['posted_at']}  {r['title'][:46]:48} {r['company'][:22]}")
         return 0
 
-    with out.open("a", encoding="utf-8") as fh:
-        for r in fresh:
-            rec = {
-                "source": "hiringcafe",
-                "job_id": r["job_id"],
-                "title": r["title"],
-                "company": r.get("company", ""),
-                "location": r.get("location", ""),
-                "workplace": r.get("workplace", ""),
-                "employment_type": r.get("employment_type", ""),
-                "seniority": r.get("seniority", ""),
-                "posted_at": r.get("posted_at", ""),
-                "url": r["url"],
-                "apply_destination": "hiringcafe_job_page",
-            }
-            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    from core.common.filelock import locked_path
+
+    with locked_path(out):
+        existing_now: set[str] = set(existing)
+        if out.exists():
+            for line in out.read_text(encoding="utf-8").splitlines():
+                try:
+                    existing_now.add(json.loads(line).get("job_id", ""))
+                except json.JSONDecodeError:
+                    continue
+        with out.open("a", encoding="utf-8") as fh:
+            for r in fresh:
+                if r["job_id"] in existing_now:
+                    continue
+                rec = {
+                    "source": "hiringcafe",
+                    "job_id": r["job_id"],
+                    "title": r["title"],
+                    "company": r.get("company", ""),
+                    "location": r.get("location", ""),
+                    "workplace": r.get("workplace", ""),
+                    "employment_type": r.get("employment_type", ""),
+                    "seniority": r.get("seniority", ""),
+                    "posted_at": r.get("posted_at", ""),
+                    "url": r["url"],
+                    "apply_destination": "hiringcafe_job_page",
+                }
+                fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                existing_now.add(r["job_id"])
     print(f"queued {len(fresh)} -> {out.name}")
     return 0
 
