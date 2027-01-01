@@ -232,6 +232,24 @@ class AuditFixesV1066Tests(unittest.TestCase):
         self.assertEqual(ff.resolve_field_answer("Are you currently restricted from communicating with, lobbying, or working on contracts involving any specific government agency or official?*", {}, prof), "No")
         self.assertEqual(ff.resolve_field_answer("Are you a close relative of a government official?", {}, prof), "No")
 
+    def test_v1075_conflict_school_and_language_proficient_qa(self) -> None:
+        from core.common.answers import lookup
+
+        prof = {"candidateId": "MK-0001", "country": "India"}
+        self.assertEqual(
+            ff.resolve_field_answer(
+                "Do you currently hold any outside employment, board seats, consulting roles, or financial interests that could create a conflict of interest with Legion?*",
+                {},
+                prof,
+            ),
+            "No",
+        )
+        self.assertEqual(ff.resolve_field_answer("Please select all the languages you are proficient in", {}, prof), "English")
+        self.assertEqual(
+            lookup("Please select your college or University: *", {"School": "M.S. Bidve Engineering College, Latur"}),
+            "M.S. Bidve Engineering College, Latur",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

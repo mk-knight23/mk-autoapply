@@ -1,3 +1,11 @@
+## [1.0.75] — 2027-01-01
+
+Conflict-of-interest, college/university prompt, and language proficiency Q&A additions for MyGreenhouse and SimplyHired/Indeed SmartApply.
+
+- **Screening Q&A Enhancements** (`core/common/answers.py`, `core/common/form_filler.py`, `tests/test_audit_fixes_v1066.py`):
+  - Expanded college/university intent matching (`"Please select your college or University:"`) and outside-employment/board-seat conflict-of-interest intent matching.
+  - Added truthful `"No"` fallback for outside-employment conflict-of-interest questions and `"English"` fallback for `"languages you are proficient in"`.
+
 ## [1.0.74] — 2027-01-01
 
 Dead-PID phantom tab reaping in `TabManager`, Wellfound closed-tab recovery, bounded SmartRecruiters interaction timeouts, and additional pay/location/compliance Q&A rules.

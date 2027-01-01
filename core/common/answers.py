@@ -63,7 +63,7 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ("Have you ever worked for this company before?", "Have you previously applied for a role with us?"),
     ),
     (
-        re.compile(r"^(school|university|college|institution)\b|\b(school|university) (name|attended)\b", re.I),
+        re.compile(r"^(school|university|college|institution)\b|\b(school|university) (name|attended)\b|\b(select|enter|name of) (your )?(college or university|university|school)\b", re.I),
         ("School", "Undergraduate Institution", "What is your highest level of education completed?"),
     ),
     (
@@ -859,7 +859,7 @@ _INTENT_CANONICAL_KEYS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
         ("First-generation professional status",),
     ),
     (
-        re.compile(r"\b(outside business activit|outside business interests|advisory,? consulting,? or board roles)\b", re.I),
+        re.compile(r"\b(outside business activit|outside business interests|advisory,? consulting,? or board roles|outside employment,? board seats|conflict of interest with)\b", re.I),
         ("Outside business activities",),
     ),
     (

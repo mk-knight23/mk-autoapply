@@ -464,8 +464,11 @@ def _resolve_field_answer(
     if _is_legacy_owner and (
         "restricted from communicating with, lobbying, or working on contracts" in low
         or "close relative of a government official" in low
+        or ("outside employment" in low and "conflict of interest" in low)
     ):
         return "No"
+    if _is_legacy_owner and "languages you are proficient in" in low:
+        return "English"
     if _is_legacy_owner and "azure" in low and ("gcp" in low or "aws" in low) and "years" in low and "experience" in low:
         return "2"
     if _is_legacy_owner and "which cloud" in low and "ai" in low and "platform" in low:
