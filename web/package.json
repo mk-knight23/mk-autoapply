@@ -1,6 +1,6 @@
 {
   "name": "mk-autoapply-showcase",
-  "version": "1.0.76",
+  "version": "1.0.77",
   "private": true,
   "type": "module",
   "scripts": {

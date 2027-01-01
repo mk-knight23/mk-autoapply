@@ -1,3 +1,10 @@
+## [1.0.77] — 2027-01-01
+
+Calibrated `TabManager.enforce_cdp_tab_cap()` thresholds and eviction priority so excess protected/dead/duplicate Chrome tabs close immediately without evicting active worker tabs.
+
+- **Tab Cap Calibration** (`core/browser/tab_manager.py`, `tests/test_audit_fixes_v1066.py`):
+  - Raised default excess-tab cap floor from `8` to `14` (tightening to `10` only at `>= 5.5 GB` / critical Chrome RSS instead of `2.5 GB`), and prioritized dead-owner and oldest excess HITL protected tabs ahead of pinned portal (`Wellfound`/`MyGreenhouse`) or active worker tabs.
+
 ## [1.0.76] — 2027-01-01
 
 Immediate excess-tab closing in `TabManager` + `supervisor` to prevent Chrome tab/memory runaway, plus debarment Q&A rule.

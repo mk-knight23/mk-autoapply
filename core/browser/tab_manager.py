@@ -611,13 +611,15 @@ class TabManager:
         self.reconcile_dead_targets(live_target_ids=live_ids)
 
         now = self.clock()
-        cap = max_open_tabs if max_open_tabs is not None else max(int(self.limits.max_global_managed_tabs), 8)
-        prot_cap = max_protected_tabs if max_protected_tabs is not None else max(4, cap // 2)
+        cap = max_open_tabs if max_open_tabs is not None else max(int(self.limits.max_global_managed_tabs), 14)
+        prot_cap = max_protected_tabs if max_protected_tabs is not None else max(4, min(6, cap // 2))
         if targets is None:
             mem_mb = chrome_memory_mb(self.port)
-            if mem_mb >= float(self.limits.browser_memory_warning_mb):
-                cap = min(cap, 8)
-                prot_cap = min(prot_cap, 4)
+            # Only tighten aggressively on genuine high-RSS pressure (>= 5.5 GB), never at
+            # normal multi-worker footprint (~3-5 GB) so active worker tabs are not evicted.
+            if mem_mb >= max(5500.0, float(self.limits.browser_memory_critical_mb) * 1.8):
+                cap = min(cap, 10)
+                prot_cap = min(prot_cap, 3)
 
         tabs_data = (self._load().get("tabs") or {})
         by_target: dict[str, tuple[str, dict[str, Any]]] = {}
@@ -704,6 +706,10 @@ class TabManager:
             r = pair[1]
             return bool(r.get("protected") or r.get("manual_review") or r.get("state") in (TabState.PROTECTED.value, TabState.MANUAL_REVIEW.value))
 
+        def _is_pinned_platform_tab(url: str) -> bool:
+            lu = (url or "").lower()
+            return any(h in lu for h in ("wellfound.com/jobs", "wellfound.com/profile", "my.greenhouse.io/jobs", "my.greenhouse.io/profile"))
+
         def _is_live_active(cid: str) -> bool:
             pair = by_target.get(cid)
             if not pair:
@@ -719,15 +725,18 @@ class TabManager:
         def _priority_key(cid: str) -> tuple[int, float]:
             pair = by_target.get(cid)
             if not pair:
-                return (0, 0.0)
+                # Untracked ATS/redirect tabs get cleaned after dead-owner & protected excess,
+                # ahead of active workers. Pin core portal tabs unless severely over cap.
+                u = str(page_by_id[cid].get("url") or "")
+                return (3 if _is_pinned_platform_tab(u) else 2, 0.0)
             r = pair[1]
             ts = float(r.get("last_activity_at") or r.get("created_at") or 0.0)
             if _is_protected(cid):
-                return (3, ts)
+                return (1, ts)
             opid = int(r.get("owner_pid") or 0)
             if opid <= 0 or not _pid_alive(opid):
-                return (1, ts)
-            return (2, ts)
+                return (0, ts)
+            return (4, ts)
 
         open_prot = [cid for cid in remaining_ids if cid not in closed_set and _is_protected(cid)]
         if len(open_prot) > prot_cap:
