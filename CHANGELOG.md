@@ -1,3 +1,13 @@
+## [1.0.76] — 2027-01-01
+
+Immediate excess-tab closing in `TabManager` + `supervisor` to prevent Chrome tab/memory runaway, plus debarment Q&A rule.
+
+- **Excess CDP Tab Enforcement** (`core/browser/tab_manager.py`, `core/orchestration/supervisor.py`):
+  - Added `TabManager.enforce_cdp_tab_cap()` to reconcile closed CDP targets immediately, close extra blank/duplicate-auth/terminal/dead-owner tabs, and cap open HITL protected tabs (`prot_cap`) and total Chrome tabs (`max_global_managed_tabs`, tightening further under high Chrome RSS) oldest-first while preserving active worker tabs and at least one Chrome page.
+  - Wired `enforce_cdp_tab_cap()` into `supervisor._tab_hygiene()` so Chrome tabs never pile up across ATS passes.
+- **Screening Q&A Addition** (`core/common/form_filler.py`, `tests/test_audit_fixes_v1066.py`):
+  - Added truthful `"No"` response for government debarment / suspension / ineligibility screening questions.
+
 ## [1.0.75] — 2027-01-01
 
 Conflict-of-interest, college/university prompt, and language proficiency Q&A additions for MyGreenhouse and SimplyHired/Indeed SmartApply.

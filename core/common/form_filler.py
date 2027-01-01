@@ -465,6 +465,7 @@ def _resolve_field_answer(
         "restricted from communicating with, lobbying, or working on contracts" in low
         or "close relative of a government official" in low
         or ("outside employment" in low and "conflict of interest" in low)
+        or ("debarred" in low and "suspended" in low and "declared ineligible" in low)
     ):
         return "No"
     if _is_legacy_owner and "languages you are proficient in" in low:

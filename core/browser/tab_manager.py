@@ -581,6 +581,177 @@ class TabManager:
         except Exception:
             return 0
 
+    def enforce_cdp_tab_cap(
+        self,
+        *,
+        max_open_tabs: int | None = None,
+        max_protected_tabs: int | None = None,
+        targets: list[dict[str, Any]] | None = None,
+        close_target_fn: Callable[[int, str], bool] | None = None,
+    ) -> dict[str, Any]:
+        """Close junk, duplicate-login, dead, and excess Chrome CDP tabs immediately.
+
+        Protects currently active worker tabs (live PID + recent activity), keeps at
+        least one auth tab per URL, and preserves at least one Chrome tab so the browser
+        window never exits. When open Chrome tabs or open HITL protected tabs exceed the
+        configured cap, oldest excess tabs are closed via CDP while their on-disk
+        intervention checkpoints remain intact for ``human_intervention.py resume``.
+        """
+        report: dict[str, Any] = {"closed": [], "reasons": {}, "open_before": 0, "open_after": 0}
+        if not self.port and targets is None:
+            return report
+        pages = list(targets) if targets is not None else cdp_list_targets(self.port)
+        pages = [t for t in pages if isinstance(t, dict) and t.get("id") and t.get("type", "page") == "page"]
+        report["open_before"] = len(pages)
+        if len(pages) <= 1:
+            report["open_after"] = len(pages)
+            return report
+
+        live_ids = {str(t["id"]) for t in pages}
+        self.reconcile_dead_targets(live_target_ids=live_ids)
+
+        now = self.clock()
+        cap = max_open_tabs if max_open_tabs is not None else max(int(self.limits.max_global_managed_tabs), 8)
+        prot_cap = max_protected_tabs if max_protected_tabs is not None else max(4, cap // 2)
+        if targets is None:
+            mem_mb = chrome_memory_mb(self.port)
+            if mem_mb >= float(self.limits.browser_memory_warning_mb):
+                cap = min(cap, 8)
+                prot_cap = min(prot_cap, 4)
+
+        tabs_data = (self._load().get("tabs") or {})
+        by_target: dict[str, tuple[str, dict[str, Any]]] = {}
+        for tid, rec in tabs_data.items():
+            if not isinstance(rec, dict) or rec.get("state") == TabState.CLOSED.value:
+                continue
+            cid = str(rec.get("target_id") or "")
+            if cid:
+                by_target[cid] = (tid, rec)
+
+        closer = close_target_fn or _cdp_close_target
+        remaining_ids = [str(t["id"]) for t in pages]
+        page_by_id = {str(t["id"]): t for t in pages}
+        closed_set: set[str] = set()
+
+        def _is_auth_url(u: str) -> bool:
+            lu = (u or "").lower()
+            return any(h in lu for h in ("accounts.google.com", "mail.google.com", "secure.indeed.com/auth", "/login", "/signin"))
+
+        def _is_blank_url(u: str) -> bool:
+            lu = (u or "").strip().lower()
+            return lu in ("", "about:blank", "chrome://newtab/", "chrome://new-tab-page/")
+
+        def _close_cdp(target_id: str, reason: str) -> bool:
+            if target_id in closed_set:
+                return False
+            if len(remaining_ids) - len(closed_set) <= 1:
+                return False
+            if not closer(self.port, target_id):
+                return False
+            closed_set.add(target_id)
+            report["closed"].append(target_id)
+            report["reasons"][target_id] = reason
+            pair = by_target.get(target_id)
+            if pair is not None:
+                reg_tid = pair[0]
+                self._mutate(lambda d: self._mark_closed(d, reg_tid, reason, now))
+            return True
+
+        # 1. Close terminal/dead registry tabs, duplicate auth tabs, and extra blank tabs immediately.
+        seen_auth_urls: set[str] = set()
+        kept_blank = False
+        for t in pages:
+            cid = str(t["id"])
+            url = str(t.get("url") or "")
+            pair = by_target.get(cid)
+            rec = pair[1] if pair else None
+            if _is_auth_url(url):
+                norm_u = url.split("#")[0].lower()
+                if norm_u in seen_auth_urls:
+                    _close_cdp(cid, "duplicate_auth_tab")
+                else:
+                    seen_auth_urls.add(norm_u)
+                continue
+            if rec is not None:
+                st = str(rec.get("state") or "")
+                opid = int(rec.get("owner_pid") or 0)
+                if st in (TabState.COMPLETED.value, TabState.FAILED.value, TabState.ABANDONED.value) and not (
+                    rec.get("protected") or rec.get("submission_pending") or rec.get("manual_review")
+                ):
+                    _close_cdp(cid, "terminal_cdp_sweep")
+                    continue
+                if opid > 0 and not _pid_alive(opid) and not (
+                    rec.get("protected") or rec.get("submission_pending") or rec.get("manual_review")
+                ):
+                    _close_cdp(cid, "dead_owner_cdp_sweep")
+                    continue
+            if _is_blank_url(url):
+                is_live_owned = bool(
+                    rec and int(rec.get("owner_pid") or 0) > 0 and _pid_alive(int(rec.get("owner_pid") or 0))
+                    and (now - float(rec.get("heartbeat_at") or rec.get("created_at") or 0)) < float(self.limits.blank_tab_timeout_seconds)
+                )
+                if not is_live_owned:
+                    if kept_blank:
+                        _close_cdp(cid, "extra_blank_tab")
+                    else:
+                        kept_blank = True
+
+        # 2. Enforce excess open protected HITL cap and total open Chrome tab cap (oldest first).
+        def _is_protected(cid: str) -> bool:
+            pair = by_target.get(cid)
+            if not pair:
+                return False
+            r = pair[1]
+            return bool(r.get("protected") or r.get("manual_review") or r.get("state") in (TabState.PROTECTED.value, TabState.MANUAL_REVIEW.value))
+
+        def _is_live_active(cid: str) -> bool:
+            pair = by_target.get(cid)
+            if not pair:
+                return False
+            r = pair[1]
+            opid = int(r.get("owner_pid") or 0)
+            st = str(r.get("state") or "")
+            age = now - float(r.get("heartbeat_at") or r.get("last_activity_at") or r.get("created_at") or 0)
+            if st == TabState.SUBMISSION_PENDING.value and age < 180.0:
+                return True
+            return st == TabState.ACTIVE.value and opid > 0 and _pid_alive(opid) and age < 180.0
+
+        def _priority_key(cid: str) -> tuple[int, float]:
+            pair = by_target.get(cid)
+            if not pair:
+                return (0, 0.0)
+            r = pair[1]
+            ts = float(r.get("last_activity_at") or r.get("created_at") or 0.0)
+            if _is_protected(cid):
+                return (3, ts)
+            opid = int(r.get("owner_pid") or 0)
+            if opid <= 0 or not _pid_alive(opid):
+                return (1, ts)
+            return (2, ts)
+
+        open_prot = [cid for cid in remaining_ids if cid not in closed_set and _is_protected(cid)]
+        if len(open_prot) > prot_cap:
+            open_prot.sort(key=lambda cid: float((by_target[cid][1].get("last_activity_at") or by_target[cid][1].get("created_at") or 0.0)))
+            for cid in open_prot:
+                if sum(1 for x in remaining_ids if x not in closed_set and _is_protected(x)) <= prot_cap:
+                    break
+                _close_cdp(cid, "excess_protected_tab_cap")
+
+        open_now = [cid for cid in remaining_ids if cid not in closed_set]
+        if len(open_now) > cap:
+            candidates = [
+                cid for cid in open_now
+                if not _is_auth_url(str(page_by_id[cid].get("url") or "")) and not _is_live_active(cid)
+            ]
+            candidates.sort(key=_priority_key)
+            for cid in candidates:
+                if sum(1 for x in remaining_ids if x not in closed_set) <= cap:
+                    break
+                _close_cdp(cid, "excess_tab_cap")
+
+        report["open_after"] = sum(1 for x in remaining_ids if x not in closed_set)
+        return report
+
     def admit_new_tab(self, purpose: str = "application") -> tuple[bool, str]:
         """Check whether a new tab of this purpose may be created. Returns (allowed, reason).
 

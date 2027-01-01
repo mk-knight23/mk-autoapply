@@ -316,6 +316,14 @@ class Supervisor:
             closed = rep.get("closed") or []
             if closed:
                 self.printer(f"[tabs] watchdog closed {len(closed)} tab(s): {rep.get('reasons')}")
+            if port:
+                cap_rep = mgr.enforce_cdp_tab_cap()
+                cap_closed = cap_rep.get("closed") or []
+                if cap_closed:
+                    self.printer(
+                        f"[tabs] excess sweep closed {len(cap_closed)} tab(s) "
+                        f"({cap_rep.get('open_before')}->{cap_rep.get('open_after')}): {cap_rep.get('reasons')}"
+                    )
         except Exception:
             return
 

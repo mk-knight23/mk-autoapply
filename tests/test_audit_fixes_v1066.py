@@ -250,6 +250,63 @@ class AuditFixesV1066Tests(unittest.TestCase):
             "M.S. Bidve Engineering College, Latur",
         )
 
+    def test_v1076_enforce_cdp_tab_cap_closes_excess_and_debarred_qa(self) -> None:
+        import os
+        import tempfile
+        from core.browser.tab_manager import TabLimits, TabManager
+
+        with tempfile.TemporaryDirectory() as td:
+            mgr = TabManager(
+                td,
+                candidate="MK-0001",
+                port=9222,
+                limits=TabLimits(max_global_managed_tabs=4, max_application_tabs_per_candidate=2),
+            )
+            now = mgr.clock()
+            # 1 live active tab, 6 protected tabs, 2 extra blanks, 2 duplicate login tabs = 11 open CDP targets
+            targets = [
+                {"id": "live-act", "type": "page", "url": "https://jobs.ashbyhq.com/cohere/1"},
+                {"id": "auth-1", "type": "page", "url": "https://secure.indeed.com/auth"},
+                {"id": "auth-2", "type": "page", "url": "https://secure.indeed.com/auth"},
+                {"id": "blank-1", "type": "page", "url": "about:blank"},
+                {"id": "blank-2", "type": "page", "url": "about:blank"},
+            ] + [
+                {"id": f"prot-{i}", "type": "page", "url": f"https://boards.greenhouse.io/acme/jobs/{i}"}
+                for i in range(6)
+            ]
+            mgr._mutate(lambda d: d["tabs"].update({
+                "t-live": {"state": "ACTIVE", "purpose": "application", "candidate": "MK-0001", "url": "https://jobs.ashbyhq.com/cohere/1", "target_id": "live-act", "owner_pid": os.getpid(), "heartbeat_at": now, "created_at": now},
+                **{
+                    f"t-prot-{i}": {"state": "PROTECTED", "protected": True, "purpose": "application", "candidate": "MK-0001", "url": f"https://boards.greenhouse.io/acme/jobs/{i}", "target_id": f"prot-{i}", "owner_pid": os.getpid(), "last_activity_at": now - (100 - i), "created_at": now - (100 - i)}
+                    for i in range(6)
+                },
+            }) or True)
+            closed_targets: list[str] = []
+            rep = mgr.enforce_cdp_tab_cap(
+                max_open_tabs=6,
+                max_protected_tabs=3,
+                targets=targets,
+                close_target_fn=lambda _p, tid: closed_targets.append(tid) or True,
+            )
+            self.assertIn("auth-2", closed_targets)
+            self.assertIn("blank-2", closed_targets)
+            self.assertNotIn("live-act", closed_targets)
+            self.assertNotIn("auth-1", closed_targets)
+            self.assertLessEqual(rep["open_after"], 6)
+            # Oldest protected tabs closed while newest protected tabs survive
+            self.assertIn("prot-0", closed_targets)
+            self.assertNotIn("prot-5", closed_targets)
+
+        prof = {"candidateId": "MK-0001", "country": "India"}
+        self.assertEqual(
+            ff.resolve_field_answer(
+                "Have you ever been debarred, suspended, or declared ineligible from participating in government contracts or regulated industry activities?*",
+                {},
+                prof,
+            ),
+            "No",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
